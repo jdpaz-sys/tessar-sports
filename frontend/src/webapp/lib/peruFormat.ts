@@ -52,13 +52,61 @@ export function formatDateTimeLima(iso: string | null | undefined): string {
     return "";
   }
   const datePart = formatDateLima(iso);
-  const timePart = new Intl.DateTimeFormat("es-PE", {
+  const timePart = formatTimeLima(iso);
+  return timePart ? `${datePart} · ${timePart}` : datePart;
+}
+
+export function formatTimeLima(iso: string | null | undefined): string {
+  if (!iso) {
+    return "";
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  const parts = new Intl.DateTimeFormat("es-PE", {
     timeZone: "America/Lima",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
-  }).format(date);
-  return `${datePart} · ${timePart}`;
+    hourCycle: "h23",
+  }).formatToParts(date);
+
+  const hour = parts.find((p) => p.type === "hour")?.value ?? "00";
+  const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
+  return `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`;
+}
+
+export function getTodayIsoDateLima(now: Date = new Date()): string {
+  const safeNow = Number.isNaN(now.getTime()) ? new Date() : now;
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Lima",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(safeNow);
+
+  const year = parts.find((p) => p.type === "year")?.value ?? "2026";
+  const month = parts.find((p) => p.type === "month")?.value ?? "01";
+  const day = parts.find((p) => p.type === "day")?.value ?? "01";
+  return `${year}-${month}-${day}`;
+}
+
+export function getDaysRemainingLima(
+  iso: string | null | undefined,
+  now: Date = new Date()
+): number | null {
+  if (!iso) {
+    return null;
+  }
+  const target = new Date(iso);
+  if (Number.isNaN(target.getTime())) {
+    return null;
+  }
+  const diffMs = target.getTime() - now.getTime();
+  if (diffMs < 0) {
+    return Math.floor(diffMs / 86_400_000);
+  }
+  return Math.ceil(diffMs / 86_400_000);
 }
 
 export function toCentimos(amount: number): number {

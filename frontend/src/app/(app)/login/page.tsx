@@ -1,12 +1,20 @@
 import type { Metadata } from "next";
-import { PublicLoginPlaceholderView } from "@/webapp/features/auth/PublicLoginPlaceholderView";
+import { Suspense } from "react";
+import {
+  LoginPageSkeleton,
+  LoginView,
+} from "@/webapp/features/auth/LoginView";
 
 export const metadata: Metadata = {
   title: "Iniciar Sesión",
   description:
-    "Ingreso para jugadores y dueños de complejos deportivos afiliados.",
+    "Panel de acceso unificado para complejos deportivos afiliados y jugadores.",
 };
 
 export default function LoginPage() {
-  return <PublicLoginPlaceholderView />;
+  return (
+    <Suspense fallback={<LoginPageSkeleton />}>
+      <LoginView />
+    </Suspense>
+  );
 }

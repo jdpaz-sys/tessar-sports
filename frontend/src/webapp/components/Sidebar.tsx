@@ -15,6 +15,9 @@ import { useAuth } from "@/webapp/features/auth/AuthContext";
 interface SidebarProps {
   items: readonly NavItemConfig[];
   pathname: string;
+  variant?: "light" | "dark";
+  subtitle?: string;
+  showLandingLink?: boolean;
 }
 
 function getRoleBadgeLabel(rol: string | undefined): string {
@@ -33,7 +36,7 @@ function getRoleBadgeLabel(rol: string | undefined): string {
   return "Acceso Invitado";
 }
 
-function getInitials(name: string | undefined): string {
+export function getInitials(name: string | undefined): string {
   if (!name) {
     return "FD";
   }
@@ -47,10 +50,17 @@ function getInitials(name: string | undefined): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-export function Sidebar({ items, pathname }: SidebarProps) {
+export function Sidebar({
+  items,
+  pathname,
+  variant = "light",
+  subtitle,
+  showLandingLink = true,
+}: SidebarProps) {
   const { user, isAuthenticated, signOut } = useAuth();
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
+  const isDark = variant === "dark";
 
   const handleLogout = async () => {
     if (signingOut) {
@@ -69,10 +79,24 @@ export function Sidebar({ items, pathname }: SidebarProps) {
   return (
     <aside
       aria-label="Navegación lateral escritorio"
-      className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex"
+      className={`fixed inset-y-0 left-0 z-30 hidden flex-col lg:flex ${
+        isDark
+          ? "w-60 border-r border-white/10 bg-[#0F172A] text-white"
+          : "w-64 border-r border-slate-200 bg-white text-[#0F172A]"
+      }`}
     >
-      <div className="flex items-center gap-3 border-b border-slate-200 px-5 py-5">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-[#F8FAFC]">
+      <div
+        className={`flex items-center gap-3 px-4 py-5 ${
+          isDark ? "border-b border-white/10" : "border-b border-slate-200 px-5"
+        }`}
+      >
+        <div
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+            isDark
+              ? "border-white/15 bg-white/10"
+              : "border-slate-200 bg-[#F8FAFC]"
+          }`}
+        >
           <Image
             src={SITE_CONFIG.media.logo}
             alt={SITE_CONFIG.shortName}
@@ -81,13 +105,33 @@ export function Sidebar({ items, pathname }: SidebarProps) {
             className="h-7 w-7 object-contain"
           />
         </div>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-bold text-[#0F172A]">
+        <div className="min-w-0 flex-1">
+          <p
+            className={`truncate text-sm font-bold ${
+              isDark ? "text-white" : "text-[#0F172A]"
+            }`}
+          >
             {SITE_CONFIG.name}
           </p>
-          <span className="inline-flex items-center rounded-md bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-semibold text-[#1E40AF]">
-            {getRoleBadgeLabel(user?.rol)}
-          </span>
+          {subtitle ? (
+            <p
+              className={`mt-0.5 truncate text-xs font-medium ${
+                isDark ? "text-slate-300" : "text-[#64748B]"
+              }`}
+            >
+              {subtitle}
+            </p>
+          ) : (
+            <span
+              className={`mt-0.5 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                isDark
+                  ? "bg-[#1E40AF]/40 text-blue-200 ring-1 ring-[#1E40AF]/60"
+                  : "bg-[#EFF6FF] text-[#1E40AF]"
+              }`}
+            >
+              {getRoleBadgeLabel(user?.rol)}
+            </span>
+          )}
         </div>
       </div>
 
@@ -95,54 +139,106 @@ export function Sidebar({ items, pathname }: SidebarProps) {
         {items.map((item) => {
           const active = isNavItemActive(pathname, item);
           const Icon = item.icon;
+          const badgeCount =
+            typeof item.badge === "number" && item.badge > 0 ? item.badge : 0;
+
           return (
             <Link
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+              className={`flex min-h-11 items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
                 active
                   ? "bg-[#1E40AF] text-white shadow-xs"
-                  : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                  : isDark
+                    ? "text-slate-300 hover:bg-white/[0.07] hover:text-white"
+                    : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
               }`}
             >
-              <Icon
-                className={`h-5 w-5 shrink-0 ${
-                  active ? "text-white" : "text-[#64748B]"
-                }`}
-                strokeWidth={active ? 2.2 : 1.9}
-              />
-              <span>{item.label}</span>
+              <span className="flex min-w-0 items-center gap-3">
+                <Icon
+                  className={`h-5 w-5 shrink-0 ${
+                    active
+                      ? "text-white"
+                      : isDark
+                        ? "text-slate-400"
+                        : "text-[#64748B]"
+                  }`}
+                  strokeWidth={active ? 2.2 : 1.9}
+                />
+                <span className="truncate">{item.label}</span>
+              </span>
+
+              {badgeCount > 0 && (
+                <span
+                  aria-label={`${badgeCount} solicitudes pendientes`}
+                  className={`tabular-nums inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold ${
+                    active
+                      ? "bg-white text-[#1E40AF]"
+                      : "bg-[#D97706] text-white"
+                  }`}
+                >
+                  {badgeCount > 99 ? "99+" : badgeCount}
+                </span>
+              )}
             </Link>
           );
         })}
 
-        <div className="pt-3">
-          <Link
-            href="/"
-            className="flex min-h-[44px] items-center justify-between rounded-xl px-3.5 py-2 text-xs font-medium text-[#64748B] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A]"
-          >
-            <span>Sitio principal</span>
-            <ArrowUpRight className="h-4 w-4 shrink-0" />
-          </Link>
-        </div>
+        {showLandingLink && (
+          <div className="pt-3">
+            <Link
+              href="/"
+              className={`flex min-h-11 items-center justify-between rounded-xl px-3.5 py-2 text-xs font-medium transition-colors ${
+                isDark
+                  ? "text-slate-400 hover:bg-white/[0.06] hover:text-white"
+                  : "text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+              }`}
+            >
+              <span>Sitio principal</span>
+              <ArrowUpRight className="h-4 w-4 shrink-0" />
+            </Link>
+          </div>
+        )}
       </nav>
 
-      <div className="border-t border-slate-200 p-3.5">
+      <div
+        className={`p-3.5 ${
+          isDark ? "border-t border-white/10" : "border-t border-slate-200"
+        }`}
+      >
         {isAuthenticated && user ? (
           <div className="space-y-2.5">
             <Link
               href="/cuenta"
-              className="flex min-h-[48px] items-center gap-3 rounded-xl p-2 transition-colors hover:bg-[#F8FAFC]"
+              className={`flex min-h-12 items-center gap-3 rounded-xl p-2 transition-colors ${
+                isDark ? "hover:bg-white/[0.06]" : "hover:bg-[#F8FAFC]"
+              }`}
             >
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#ECFDF5] text-xs font-bold text-[#059669] ring-1 ring-[#A7F3D0]">
+              <div
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                  isDark
+                    ? "bg-[#10B981]/20 text-[#6EE7B7] ring-1 ring-[#10B981]/40"
+                    : "bg-[#ECFDF5] text-[#059669] ring-1 ring-[#A7F3D0]"
+                }`}
+              >
                 {getInitials(user.nombre_completo)}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-[#0F172A]">
+                <p
+                  className={`truncate text-sm font-semibold ${
+                    isDark ? "text-white" : "text-[#0F172A]"
+                  }`}
+                >
                   {user.nombre_completo}
                 </p>
-                <p className="truncate text-xs text-[#64748B]">{user.email}</p>
+                <p
+                  className={`truncate text-xs ${
+                    isDark ? "text-slate-400" : "text-[#64748B]"
+                  }`}
+                >
+                  {user.email}
+                </p>
               </div>
             </Link>
 
@@ -150,7 +246,11 @@ export function Sidebar({ items, pathname }: SidebarProps) {
               type="button"
               onClick={handleLogout}
               disabled={signingOut}
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#475569] transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#DC2626] disabled:opacity-60"
+              className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                isDark
+                  ? "border-white/15 bg-white/[0.05] text-slate-200 hover:border-[#DC2626]/50 hover:bg-[#DC2626]/15 hover:text-red-200"
+                  : "border-slate-200 bg-white text-[#475569] hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#DC2626]"
+              }`}
             >
               <LogOut className="h-4 w-4" />
               <span>{signingOut ? "Cerrando sesión..." : "Cerrar sesión"}</span>
@@ -159,7 +259,7 @@ export function Sidebar({ items, pathname }: SidebarProps) {
         ) : (
           <Link
             href="/login"
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1E40AF] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1E40AF] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
           >
             <LogIn className="h-4 w-4" />
             <span>Iniciar sesión</span>

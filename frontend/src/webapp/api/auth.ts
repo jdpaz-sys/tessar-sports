@@ -62,6 +62,34 @@ export function login(
   });
 }
 
+export function loginUnified(
+  input: LoginRequest,
+  signal?: AbortSignal
+): Promise<AuthUser> {
+  return withSessionLock(async () => {
+    signal?.throwIfAborted();
+    removeLegacySession();
+    const tokens = await apiRequest<AuthTokensResponse>("/auth/login", {
+      method: "POST",
+      body: { email: input.email.trim(), password: input.password },
+      auth: false,
+      credentials: "include",
+    });
+
+    if (!tokens.user.activo) {
+      await endSession();
+      throw new ApiClientError({
+        status: 403,
+        code: "ACCOUNT_INACTIVE",
+        message: "La cuenta se encuentra desactivada",
+      });
+    }
+
+    setSession(tokens, true);
+    return tokens.user;
+  });
+}
+
 export async function logout(scope = getSessionScope()): Promise<void> {
   try {
     await withSessionLock(async () => {

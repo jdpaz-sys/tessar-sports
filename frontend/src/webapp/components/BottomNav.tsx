@@ -3,10 +3,13 @@
 import {
   Building2,
   CalendarCheck2,
-  CalendarClock,
+  CalendarDays,
+  CheckCircle2,
   Compass,
+  House,
   LayoutGrid,
   type LucideIcon,
+  Settings,
   Tag,
   User,
   UserCog,
@@ -19,6 +22,7 @@ export interface NavItemConfig {
   href: string;
   icon: LucideIcon;
   exact?: boolean;
+  badge?: number;
 }
 
 export function resolveNavItems(
@@ -36,8 +40,10 @@ export function resolveNavItems(
 
   if (rol === "DUENO") {
     return [
-      { label: "Inicio", href: "/dueno", icon: CalendarClock },
-      { label: "Cuenta", href: "/cuenta", icon: UserCog },
+      { label: "Inicio", href: "/dueno", icon: House, exact: true },
+      { label: "Agenda", href: "/dueno/agenda", icon: CalendarDays },
+      { label: "Validar", href: "/dueno/validar", icon: CheckCircle2 },
+      { label: "Config", href: "/dueno/config", icon: Settings },
     ];
   }
 
@@ -75,7 +81,7 @@ export function BottomNav({ items, pathname }: BottomNavProps) {
   return (
     <nav
       aria-label="Navegación principal móvil"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/98 backdrop-blur-sm lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E2E8F0] bg-white/98 backdrop-blur-sm lg:hidden"
       style={{
         paddingBottom: "env(safe-area-inset-bottom, 0px)",
       }}
@@ -89,12 +95,15 @@ export function BottomNav({ items, pathname }: BottomNavProps) {
         {items.map((item) => {
           const active = isNavItemActive(pathname, item);
           const Icon = item.icon;
+          const badgeCount =
+            typeof item.badge === "number" && item.badge > 0 ? item.badge : 0;
+
           return (
             <li key={item.href} className="flex">
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex min-h-[44px] w-full flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-semibold transition-colors ${
+                className={`relative flex min-h-11 w-full flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-semibold transition-colors ${
                   active
                     ? "text-[#1E40AF]"
                     : "text-[#64748B] hover:text-[#0F172A]"
@@ -106,10 +115,20 @@ export function BottomNav({ items, pathname }: BottomNavProps) {
                     className="absolute top-0 h-0.5 w-8 rounded-b-full bg-[#1E40AF]"
                   />
                 )}
-                <Icon
-                  className="h-5 w-5 shrink-0"
-                  strokeWidth={active ? 2.4 : 1.9}
-                />
+                <span className="relative inline-flex items-center justify-center">
+                  <Icon
+                    className="h-5 w-5 shrink-0"
+                    strokeWidth={active ? 2.4 : 1.9}
+                  />
+                  {badgeCount > 0 && (
+                    <span
+                      aria-label={`${badgeCount} pendientes`}
+                      className="tabular-nums absolute -top-1.5 -right-3 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#D97706] px-1 text-[10px] leading-none font-bold text-white ring-2 ring-white"
+                    >
+                      {badgeCount > 99 ? "99+" : badgeCount}
+                    </span>
+                  )}
+                </span>
                 <span className="truncate leading-none">{item.label}</span>
               </Link>
             </li>
