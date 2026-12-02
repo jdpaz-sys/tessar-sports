@@ -8,10 +8,12 @@ import { DUENO_CACHE_KEYS, getDuenoComplejo } from "@/webapp/api/dueno";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
 import { DuenoErrorState } from "@/webapp/features/dueno/components/DuenoInicioSkeleton";
 import { ConfigCanchasTab } from "@/webapp/features/dueno/config/ConfigCanchasTab";
+import { ConfigCobrosTab } from "@/webapp/features/dueno/config/ConfigCobrosTab";
+import { ConfigCuponesTab } from "@/webapp/features/dueno/config/ConfigCuponesTab";
 import { ConfigFotosTab } from "@/webapp/features/dueno/config/ConfigFotosTab";
 import { ConfigHorariosTab } from "@/webapp/features/dueno/config/ConfigHorariosTab";
 import { ConfigPerfilReglasTab } from "@/webapp/features/dueno/config/ConfigPerfilReglasTab";
-import { ConfigTabProximamente } from "@/webapp/features/dueno/config/ConfigTabProximamente";
+import { ConfigRecepcionistasTab } from "@/webapp/features/dueno/config/ConfigRecepcionistasTab";
 import { ConfigTarifasTab } from "@/webapp/features/dueno/config/ConfigTarifasTab";
 import {
   DUENO_CONFIG_TABS,
@@ -163,14 +165,9 @@ export function DuenoConfigView() {
         {activeTab === "canchas" && <ConfigCanchasTab />}
         {activeTab === "horarios" && <ConfigHorariosTab />}
         {activeTab === "tarifas" && <ConfigTarifasTab />}
-        {(activeTab === "cobros" ||
-          activeTab === "cupones" ||
-          activeTab === "recepcionistas") && (
-          <ConfigTabProximamente
-            tab={activeTab}
-            onSelectTab={handleSelectTab}
-          />
-        )}
+        {activeTab === "cobros" && <ConfigCobrosTab />}
+        {activeTab === "cupones" && <ConfigCuponesTab />}
+        {activeTab === "recepcionistas" && <ConfigRecepcionistasTab />}
       </div>
     </div>
   );

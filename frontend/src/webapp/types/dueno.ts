@@ -188,19 +188,9 @@ export interface DuenoOperativoHoyBundle {
   resumenErrorMessage: string | null;
 }
 
-export type ModalidadCancha =
-  | "5v5"
-  | "6v6"
-  | "7v7"
-  | "8v8"
-  | "9v9"
-  | "11v11";
+export type ModalidadCancha = "5v5" | "6v6" | "7v7" | "8v8" | "9v9" | "11v11";
 
-export type SuperficieCancha =
-  | "SINTETICO"
-  | "GRASS_NATURAL"
-  | "LOZA"
-  | "PARQUET";
+export type SuperficieCancha = "SINTETICO" | "GRASS_NATURAL" | "LOZA" | "PARQUET";
 
 export interface DuenoCanchaItem {
   id: string;
@@ -347,3 +337,5 @@ export type DuenoConfigTabId =
   | "cobros"
   | "cupones"
   | "recepcionistas";
+
+export type * from "@/webapp/types/duenoOperacionConfig";

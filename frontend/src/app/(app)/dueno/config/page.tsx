@@ -5,6 +5,8 @@ import {
   DuenoConfigView,
 } from "@/webapp/features/dueno/config/DuenoConfigView";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Configuración del Complejo",
   robots: {

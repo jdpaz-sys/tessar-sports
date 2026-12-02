@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { RoleGuard } from "@/webapp/features/auth/RoleGuard";
 import { DuenoShell } from "@/webapp/features/dueno/components/DuenoShell";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   robots: {
     index: false,
