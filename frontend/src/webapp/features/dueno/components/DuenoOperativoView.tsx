@@ -29,6 +29,8 @@ import type {
 
 interface DuenoOperativoViewProps {
   complejo: DuenoComplejoPerfil;
+  nowMs: number;
+  porValidarErrorMessage: string | null;
   porValidarData: DuenoReservasListResponse | undefined;
   operativoHoy: DuenoOperativoHoyBundle | undefined;
   isLoadingOperativo: boolean;
@@ -39,6 +41,8 @@ interface DuenoOperativoViewProps {
 
 export function DuenoOperativoView({
   complejo,
+  nowMs,
+  porValidarErrorMessage,
   porValidarData,
   operativoHoy,
   isLoadingOperativo,
@@ -48,11 +52,12 @@ export function DuenoOperativoView({
 }: DuenoOperativoViewProps) {
   const heading = formatComplejoHeading(complejo);
   const cobroPill = formatModalidadCobroPill(complejo);
-  const sla = evaluateSlaSolicitudes(porValidarData);
+  const sla = evaluateSlaSolicitudes(porValidarData, nowMs);
   const kpis = computeOperativoKpis(sla.total, operativoHoy);
-  const partidosHoy = selectProximosPartidosHoy(operativoHoy?.agendaHoy?.items);
+  const partidosHoy = selectProximosPartidosHoy(operativoHoy?.agendaHoy?.items, nowMs);
 
   const partialWarning =
+    porValidarErrorMessage ||
     operativoErrorMessage ||
     operativoHoy?.agendaErrorMessage ||
     operativoHoy?.resumenErrorMessage;
@@ -70,7 +75,7 @@ export function DuenoOperativoView({
                 aria-hidden="true"
                 className="h-2 w-2 rounded-full bg-[#16A34A]"
               />
-              <span>Publicado · En línea</span>
+              <span>Publicado</span>
             </span>
             <span className="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-3 py-1 text-xs font-semibold text-[#6B7280]">
               <Wallet className="h-3.5 w-3.5 text-[#124696]" />
@@ -173,16 +178,14 @@ export function DuenoOperativoView({
         <article className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_3px_rgba(11,34,57,0.03)] sm:p-5">
           <p className="text-xs font-semibold text-[#6B7280]">Partidos hoy</p>
           <p className="tabular-nums mt-2 text-2xl font-bold tracking-tight text-[#124696] sm:text-3xl">
-            {isLoadingOperativo && !operativoHoy ? "—" : kpis.partidosHoy}
+            {kpis.partidosHoy ?? "—"}
           </p>
         </article>
 
         <article className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_3px_rgba(11,34,57,0.03)] sm:p-5">
           <p className="text-xs font-semibold text-[#6B7280]">Cobrado hoy</p>
           <p className="tabular-nums mt-2 text-xl font-bold tracking-tight text-[#16A34A] sm:text-2xl xl:text-3xl">
-            {isLoadingOperativo && !operativoHoy
-              ? "—"
-              : formatSoles(kpis.cobradoHoy, 0)}
+            {kpis.cobradoHoy === null ? "—" : formatSoles(kpis.cobradoHoy)}
           </p>
         </article>
 
@@ -191,9 +194,7 @@ export function DuenoOperativoView({
             Por cobrar en puerta
           </p>
           <p className="tabular-nums mt-2 text-xl font-bold tracking-tight text-[#111827] sm:text-2xl xl:text-3xl">
-            {isLoadingOperativo && !operativoHoy
-              ? "—"
-              : formatSoles(kpis.porCobrarPuerta, 0)}
+            {kpis.porCobrarPuerta === null ? "—" : formatSoles(kpis.porCobrarPuerta)}
           </p>
         </article>
       </section>

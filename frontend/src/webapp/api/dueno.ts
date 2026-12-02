@@ -24,6 +24,16 @@ export const DUENO_CACHE_KEYS = {
 
 const inFlightMap = new Map<string, Promise<unknown>>();
 
+export function invalidateDuenoResources(prefix: string): void {
+  const scopedPrefix = `${getSessionScope()}:${prefix}`;
+  for (const key of inFlightMap.keys()) {
+    if (key.startsWith(scopedPrefix)) {
+      inFlightMap.delete(key);
+    }
+  }
+  invalidateCache(prefix);
+}
+
 export function dedupeDuenoGet<T>(
   dedupeKey: string,
   runner: () => Promise<T>,
@@ -31,11 +41,11 @@ export function dedupeDuenoGet<T>(
 ): Promise<T> {
   const scopeKey = `${getSessionScope()}:${dedupeKey}`;
   const existing = inFlightMap.get(scopeKey) as Promise<T> | undefined;
-  const shared =
-    existing ??
-    runner().finally(() => {
+  const shared = existing ?? runner().finally(() => {
+    if (inFlightMap.get(scopeKey) === shared) {
       inFlightMap.delete(scopeKey);
-    });
+    }
+  });
 
   if (!existing) {
     inFlightMap.set(scopeKey, shared);
@@ -141,10 +151,15 @@ export async function publishDuenoComplejo(
   });
   const normalized = normalizeComplejoPerfil(raw);
   if (scope === getSessionScope()) {
-    setCachedData(DUENO_CACHE_KEYS.complejo, normalized);
-    invalidateCache("dueno:operativo:");
+    cacheDuenoComplejo(normalized);
   }
   return normalized;
+}
+
+export function cacheDuenoComplejo(complejo: DuenoComplejoPerfil): void {
+  invalidateDuenoResources(DUENO_CACHE_KEYS.complejo);
+  setCachedData(DUENO_CACHE_KEYS.complejo, complejo);
+  invalidateDuenoResources("dueno:operativo:");
 }
 
 export function getDuenoFotos(signal?: AbortSignal): Promise<ComplejoFotoItem[]> {
@@ -200,12 +215,23 @@ export async function getDuenoReservas(
   return normalizeReservasList(raw);
 }
 
+async function getAllDuenoReservas(query: ListDuenoReservasQuery): Promise<DuenoReservasListResponse> {
+  const firstPage = await getDuenoReservas({ ...query, limit: 100 });
+  const items = [...firstPage.items];
+  while (items.length < firstPage.total) {
+    const page = await getDuenoReservas({ ...query, limit: 100, offset: items.length });
+    if (page.items.length === 0) break;
+    items.push(...page.items);
+  }
+  return { ...firstPage, items };
+}
+
 export function getDuenoSolicitudesPorValidar(
   signal?: AbortSignal
 ): Promise<DuenoReservasListResponse> {
   return dedupeDuenoGet(
     DUENO_CACHE_KEYS.porValidar,
-    () => getDuenoReservas({ estado: "POR_VALIDAR", limit: 50 }),
+    () => getAllDuenoReservas({ estado: "POR_VALIDAR" }),
     signal
   );
 }
@@ -252,10 +278,9 @@ export function getDuenoOperativoHoyBundle(
     DUENO_CACHE_KEYS.operativoHoy(fechaLima),
     async () => {
       const [agendaSettled, resumenSettled] = await Promise.allSettled([
-        getDuenoReservas({
+        getAllDuenoReservas({
           fecha_desde: fechaLima,
           fecha_hasta: fechaLima,
-          limit: 100,
         }),
         getDuenoReporteResumen(fechaLima, fechaLima),
       ]);

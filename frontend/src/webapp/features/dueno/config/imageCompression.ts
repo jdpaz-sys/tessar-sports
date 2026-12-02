@@ -125,16 +125,16 @@ export async function compressImageForUpload(
     let chosenMime = "image/webp";
     let chosenExt = ".webp";
 
-    const probeWebp = await canvasToBlobAsync(canvas, "image/webp", qualities[0]);
+    const probeWebp = await canvasToBlobAsync(canvas, "image/webp", qualities[0]).catch(() => null);
     const supportsWebp =
-      probeWebp !== null && probeWebp.type === "image/webp";
+      probeWebp !== null && probeWebp.type === "image/webp" && probeWebp.size > 0;
 
     if (supportsWebp && probeWebp) {
       chosenBlob = probeWebp;
       if (chosenBlob.size > TARGET_MAX_COMPRESSED_BYTES) {
         for (const q of qualities.slice(1)) {
           const candidate = await canvasToBlobAsync(canvas, "image/webp", q);
-          if (candidate && candidate.type === "image/webp") {
+          if (candidate?.type === "image/webp" && candidate.size > 0) {
             chosenBlob = candidate;
             if (candidate.size <= TARGET_MAX_COMPRESSED_BYTES) {
               break;
@@ -147,7 +147,7 @@ export async function compressImageForUpload(
       chosenExt = ".jpg";
       for (const q of qualities) {
         const candidate = await canvasToBlobAsync(canvas, "image/jpeg", q);
-        if (candidate) {
+        if (candidate?.type === "image/jpeg" && candidate.size > 0) {
           chosenBlob = candidate;
           if (candidate.size <= TARGET_MAX_COMPRESSED_BYTES) {
             break;

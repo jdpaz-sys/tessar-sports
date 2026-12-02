@@ -13,9 +13,9 @@ export interface SlaPorValidarSummary {
 
 export interface OperativoKpis {
   porValidar: number;
-  partidosHoy: number;
-  cobradoHoy: number;
-  porCobrarPuerta: number;
+  partidosHoy: number | null;
+  cobradoHoy: number | null;
+  porCobrarPuerta: number | null;
 }
 
 export function evaluateSlaSolicitudes(
@@ -38,17 +38,11 @@ export function evaluateSlaSolicitudes(
     if (item.estado !== "POR_VALIDAR") {
       continue;
     }
-    let minutos = item.minutos_espera_validacion ?? 0;
-    if (!minutos && item.por_validar_desde) {
-      const parsed = new Date(item.por_validar_desde).getTime();
-      if (Number.isFinite(parsed) && nowMs > parsed) {
-        minutos = Math.floor((nowMs - parsed) / 60_000);
-      }
-    }
-    if (minutos > maxMinutosEspera) {
-      maxMinutosEspera = minutos;
-    }
-    if (item.alerta_demora || minutos > 30) {
+    const startedAt = item.por_validar_desde ? Date.parse(item.por_validar_desde) : NaN;
+    const elapsedMs = Number.isFinite(startedAt) ? nowMs - startedAt : 0;
+    const serverMinutes = item.minutos_espera_validacion ?? 0;
+    maxMinutosEspera = Math.max(maxMinutosEspera, serverMinutes, Math.floor(elapsedMs / 60_000));
+    if (item.alerta_demora || serverMinutes > 30 || elapsedMs > 30 * 60_000) {
       demoradasCount += 1;
     }
   }
@@ -79,32 +73,26 @@ export function computeOperativoKpis(
     };
   }
 
-  const items = bundle?.agendaHoy?.items ?? [];
-  let partidosHoy = 0;
-  let cobradoHoy = 0;
-  let porCobrarPuerta = 0;
-
-  for (const item of items) {
-    if (item.origen === "BLOQUEO_MANTENIMIENTO") {
-      continue;
-    }
-    if (item.estado === "CONFIRMADA") {
-      partidosHoy += 1;
-      cobradoHoy += item.monto_adelanto;
-      porCobrarPuerta += item.saldo_pendiente;
-    }
-  }
+  const agenda = bundle?.agendaHoy;
+  const porCobrarPuerta = agenda && agenda.items.length >= agenda.total
+    ? agenda.items.reduce((saldo, item) => (
+        item.origen !== "BLOQUEO_MANTENIMIENTO" && item.estado === "CONFIRMADA"
+          ? saldo + item.saldo_pendiente
+          : saldo
+      ), 0)
+    : null;
 
   return {
     porValidar: porValidarTotal,
-    partidosHoy,
-    cobradoHoy,
+    partidosHoy: null,
+    cobradoHoy: null,
     porCobrarPuerta,
   };
 }
 
 export function selectProximosPartidosHoy(
-  items: readonly DuenoReservaItem[] | undefined
+  items: readonly DuenoReservaItem[] | undefined,
+  nowMs: number = Date.now()
 ): DuenoReservaItem[] {
   if (!items || items.length === 0) {
     return [];
@@ -112,10 +100,10 @@ export function selectProximosPartidosHoy(
   return items
     .filter(
       (item) =>
+        Date.parse(item.inicio) >= nowMs &&
         item.origen !== "BLOQUEO_MANTENIMIENTO" &&
         (item.estado === "CONFIRMADA" || item.estado === "POR_VALIDAR")
     )
-    .slice()
     .sort((a, b) => {
       const tsA = new Date(a.inicio).getTime();
       const tsB = new Date(b.inicio).getTime();

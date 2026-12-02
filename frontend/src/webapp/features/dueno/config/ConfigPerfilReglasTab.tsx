@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Check, CheckCircle2, Info, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Info, Loader2 } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { updateDuenoComplejo } from "@/webapp/api/duenoConfig";
 import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
@@ -10,10 +10,9 @@ import {
   isAbortError,
   type RequisitoPublicacion,
 } from "@/webapp/types/api";
+import { formatSoles } from "@/webapp/lib/peruFormat";
 import type {
   DuenoComplejoPerfil,
-  ModalidadPagoComplejo,
-  TipoAdelantoComplejo,
 } from "@/webapp/types/dueno";
 
 const DEFAULT_TERMINOS_SUGERIDOS =
@@ -25,29 +24,70 @@ interface ConfigPerfilReglasTabProps {
   complejo: DuenoComplejoPerfil;
 }
 
-export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) {
-  const initialTerminos =
-    complejo.terminos_reserva?.trim() || DEFAULT_TERMINOS_SUGERIDOS;
+const MAX_MONTO_FIJO = 99_999_999.99;
+const PAYMENT_OPTIONS = [
+  { value: "parcial", label: "Pedir adelanto para separar", badge: "Recomendado", description: "El jugador separa su turno con un porcentaje o un monto fijo." },
+  { value: "total", label: "Cobrar 100% por adelantado", badge: null, description: "El jugador paga el turno completo antes de asistir." },
+  { value: "recinto", label: "Cobro 100% al llegar a la cancha", badge: null, description: "El jugador paga el turno en el complejo." },
+] as const;
 
-  const [nombre, setNombre] = useState(complejo.nombre);
-  const [telefono, setTelefono] = useState(complejo.telefono_contacto ?? "");
-  const [descripcion, setDescripcion] = useState(complejo.descripcion ?? "");
-  const [terminos, setTerminos] = useState(initialTerminos);
-  const [modalidadPago, setModalidadPago] = useState<ModalidadPagoComplejo>(
-    complejo.modalidad_pago
-  );
-  const [tipoAdelanto, setTipoAdelanto] = useState<TipoAdelantoComplejo>(
-    complejo.tipo_adelanto || "PORCENTAJE"
-  );
-  const [valorAdelantoStr, setValorAdelantoStr] = useState(
-    String(complejo.valor_adelanto > 0 ? complejo.valor_adelanto : 50)
-  );
-  const [margenMin, setMargenMin] = useState<number>(
-    complejo.margen_anticipacion_min >= 0 ? complejo.margen_anticipacion_min : 60
-  );
-  const [exigir4Faltas, setExigir4Faltas] = useState<boolean>(
-    complejo.exigir_adelanto_si_4_faltas
-  );
+function profileFields(complejo: DuenoComplejoPerfil) {
+  const tipoAdelanto = complejo.tipo_adelanto;
+  const valor = complejo.valor_adelanto;
+  const isFull = tipoAdelanto === "PORCENTAJE" && valor === 100;
+  const payment: (typeof PAYMENT_OPTIONS)[number]["value"] = complejo.modalidad_pago === "SIN_ADELANTO"
+    ? "recinto" : isFull ? "total" : "parcial";
+
+  return {
+    nombre: complejo.nombre,
+    telefono: complejo.telefono_contacto ?? "",
+    descripcion: complejo.descripcion ?? "",
+    terminos: complejo.terminos_reserva?.trim() || DEFAULT_TERMINOS_SUGERIDOS,
+    payment,
+    tipoAdelanto,
+    valorAdelantoStr: String(valor),
+    margenMin: complejo.margen_anticipacion_min,
+    exigir4Faltas: complejo.exigir_adelanto_si_4_faltas,
+  };
+}
+
+type ProfileFields = ReturnType<typeof profileFields>;
+
+function parseAdvance(raw: string): number {
+  const clean = raw.trim().replace(",", ".");
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(clean)) return NaN;
+  return Math.round(Number(clean) * 100) / 100;
+}
+
+export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) {
+  const [server, setServer] = useState(complejo);
+  const [fields, setFields] = useState<ProfileFields>(() => profileFields(complejo));
+  const { nombre, telefono, descripcion, terminos, payment, tipoAdelanto, valorAdelantoStr, margenMin, exigir4Faltas } = fields;
+
+  const baseline = profileFields(server);
+  const hasEdits = Object.keys(baseline).some((key) => {
+    const field = key as keyof ProfileFields;
+    return fields[field] !== baseline[field];
+  });
+  const isDirty = hasEdits || !server.terminos_reserva?.trim();
+
+  if (server !== complejo) {
+    setServer(complejo);
+    if (!hasEdits) {
+      setFields(profileFields(complejo));
+    }
+  }
+
+  function editField<K extends keyof ProfileFields>(key: K, value: ProfileFields[K]) {
+    setFields((prev) => ({ ...prev, [key]: value }));
+  }
+
+  const editingAdvance = payment === "parcial" || (payment === "recinto" && exigir4Faltas);
+  const valorAdelanto = parseAdvance(valorAdelantoStr);
+  const maxPercent = payment === "parcial" ? 99.99 : 100;
+  const advanceIsValid = Number.isFinite(valorAdelanto) && (tipoAdelanto === "PORCENTAJE"
+    ? valorAdelanto >= 1 && valorAdelanto <= maxPercent
+    : valorAdelanto >= 0.01 && valorAdelanto <= MAX_MONTO_FIJO);
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -71,37 +111,6 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
     }
     return Array.from(set).sort((a, b) => a - b);
   }, [complejo.margen_anticipacion_min]);
-
-  const isDirty = useMemo(() => {
-    const serverTerminos = (complejo.terminos_reserva ?? "").trim();
-    const parsedValor = Number(valorAdelantoStr.replace(",", "."));
-    const adelantoChanged =
-      modalidadPago === "CON_ADELANTO" &&
-      (tipoAdelanto !== complejo.tipo_adelanto ||
-        parsedValor !== complejo.valor_adelanto);
-
-    return (
-      nombre.trim() !== complejo.nombre.trim() ||
-      telefono.trim() !== (complejo.telefono_contacto ?? "").trim() ||
-      descripcion.trim() !== (complejo.descripcion ?? "").trim() ||
-      terminos.trim() !== serverTerminos ||
-      modalidadPago !== complejo.modalidad_pago ||
-      margenMin !== complejo.margen_anticipacion_min ||
-      exigir4Faltas !== complejo.exigir_adelanto_si_4_faltas ||
-      adelantoChanged
-    );
-  }, [
-    complejo,
-    nombre,
-    telefono,
-    descripcion,
-    terminos,
-    modalidadPago,
-    tipoAdelanto,
-    valorAdelantoStr,
-    margenMin,
-    exigir4Faltas,
-  ]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -127,32 +136,24 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
         "Ingresa las reglas o términos básicos de reserva (máx. 10000 caracteres).";
     }
 
-    let safeTipoAdelanto: TipoAdelantoComplejo =
-      complejo.tipo_adelanto || "PORCENTAJE";
-    let safeValorAdelanto =
-      complejo.valor_adelanto > 0 ? complejo.valor_adelanto : 50;
-
-    if (modalidadPago === "CON_ADELANTO") {
-      safeTipoAdelanto = tipoAdelanto;
-      const parsedVal = Number(valorAdelantoStr.replace(",", "."));
-      if (!Number.isFinite(parsedVal)) {
-        nextFieldErrors.valor_adelanto = "Ingresa un monto o porcentaje válido.";
-      } else if (
-        tipoAdelanto === "PORCENTAJE" &&
-        (parsedVal < 1 || parsedVal > 100)
-      ) {
-        nextFieldErrors.valor_adelanto =
-          "El porcentaje de adelanto debe estar entre 1% y 100%.";
-      } else if (
-        tipoAdelanto === "MONTO_FIJO" &&
-        (parsedVal <= 0 || parsedVal > 99_999_999.99)
-      ) {
-        nextFieldErrors.valor_adelanto =
-          "El monto fijo de adelanto debe ser mayor a S/ 0.00.";
-      } else {
-        safeValorAdelanto = Math.round(parsedVal * 100) / 100;
-      }
+    if (editingAdvance && !advanceIsValid) {
+      nextFieldErrors.valor_adelanto = tipoAdelanto === "PORCENTAJE"
+        ? `Ingresa un porcentaje entre 1% y ${maxPercent}%.`
+        : "Ingresa un monto entre S/ 0.01 y S/ 99,999,999.99.";
     }
+
+    const storedAdvanceIsValid = Number.isFinite(complejo.valor_adelanto) &&
+      (complejo.tipo_adelanto === "PORCENTAJE"
+        ? complejo.valor_adelanto >= 1 && complejo.valor_adelanto <= 100
+        : complejo.tipo_adelanto === "MONTO_FIJO" &&
+          complejo.valor_adelanto >= 0.01 && complejo.valor_adelanto <= MAX_MONTO_FIJO);
+    const advance = payment === "total"
+      ? { tipo_adelanto: "PORCENTAJE" as const, valor_adelanto: 100 }
+      : editingAdvance
+        ? { tipo_adelanto: tipoAdelanto, valor_adelanto: valorAdelanto }
+        : storedAdvanceIsValid
+          ? {}
+          : { tipo_adelanto: "PORCENTAJE" as const, valor_adelanto: 50 };
 
     if (Object.keys(nextFieldErrors).length > 0) {
       setFieldErrors(nextFieldErrors);
@@ -175,23 +176,22 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
     setMissingReqs([]);
 
     try {
-      await updateDuenoComplejo(
+      const saved = await updateDuenoComplejo(
         {
           nombre: cleanNombre,
           telefono_contacto: cleanTelefono,
           descripcion: cleanDescripcion,
           terminos_reserva: cleanTerminos,
-          modalidad_pago: modalidadPago,
-          tipo_adelanto: safeTipoAdelanto,
-          valor_adelanto: safeValorAdelanto,
+          modalidad_pago: payment === "recinto" ? "SIN_ADELANTO" : "CON_ADELANTO",
+          ...advance,
           margen_anticipacion_min: margenMin,
           exigir_adelanto_si_4_faltas: exigir4Faltas,
-        },
-        controller.signal
+        }
       );
       if (controller.signal.aborted) {
         return;
       }
+      setFields(profileFields(saved));
       showTransientBanner("Perfil y reglas de cobro guardados correctamente.");
     } catch (err: unknown) {
       if (controller.signal.aborted || isAbortError(err)) {
@@ -260,7 +260,7 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
               maxLength={150}
               required
               value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
+              onChange={(e) => editField("nombre", e.target.value)}
               disabled={saving}
               placeholder="Ej. Complejo El Golazo"
               className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none disabled:opacity-60"
@@ -285,7 +285,7 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
               inputMode="tel"
               maxLength={20}
               value={telefono}
-              onChange={(e) => setTelefono(e.target.value)}
+              onChange={(e) => editField("telefono", e.target.value)}
               disabled={saving}
               placeholder="Ej. 987 654 321"
               className="tabular-nums min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none disabled:opacity-60"
@@ -309,7 +309,7 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
               rows={3}
               maxLength={4000}
               value={descripcion}
-              onChange={(e) => setDescripcion(e.target.value)}
+              onChange={(e) => editField("descripcion", e.target.value)}
               disabled={saving}
               placeholder="Ej. 3 canchas de grass sintético con iluminación LED y estacionamiento."
               className="w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-3.5 text-sm text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none disabled:opacity-60"
@@ -333,7 +333,7 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
               rows={3}
               maxLength={10000}
               value={terminos}
-              onChange={(e) => setTerminos(e.target.value)}
+              onChange={(e) => editField("terminos", e.target.value)}
               disabled={saving}
               placeholder="Indica las normas de ingreso, puntualidad y calzado permitido."
               className="w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-3.5 text-sm text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none disabled:opacity-60"
@@ -351,65 +351,61 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
 
         {/* Columna derecha: Reglas de reserva y cobro */}
         <section className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_3px_rgba(11,34,57,0.04)] sm:p-6">
-          <h2 className="text-base font-bold text-[#111827] sm:text-lg">
-            Reglas de reserva y cobro
-          </h2>
+          <header className="space-y-2">
+            <h2 className="text-base font-bold text-[#111827] sm:text-lg">
+              Reglas de reserva y cobro
+            </h2>
+            <p className="text-sm text-[#6B7280]">
+              Aquí defines cómo el jugador separa su turno. El precio por hora de cada cancha se configura aparte en la pestaña Tarifas.
+            </p>
+          </header>
 
-          <div>
-            <span className="mb-2 block text-xs font-semibold text-[#111827]">
-              Selector de pago
-            </span>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {(
-                [
-                  {
-                    value: "SIN_ADELANTO",
-                    label: "Cobro 100% en recinto",
-                  },
-                  {
-                    value: "CON_ADELANTO",
-                    label: "Exigir adelanto",
-                  },
-                ] as const
-              ).map((opt) => {
-                const selected = modalidadPago === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setModalidadPago(opt.value)}
-                    disabled={saving}
-                    aria-pressed={selected}
-                    className={`flex min-h-12 items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-sm font-semibold transition-colors ${
-                      selected
-                        ? "border-[#124696] bg-[#EFF6FF] text-[#124696]"
-                        : "border-[#E5E7EB] bg-white text-[#111827] hover:bg-[#F8FAFC]"
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
-                        selected
-                          ? "border-[#16A34A] bg-[#16A34A] text-white"
-                          : "border-[#6B7280]/50 bg-white"
-                      }`}
-                    >
-                      {selected && <Check className="h-3.5 w-3.5 stroke-[2.8]" />}
-                    </span>
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-xs font-semibold text-[#111827]">Modalidad de cobro</legend>
+            {PAYMENT_OPTIONS.map((option) => (
+              <label
+                key={option.value}
+                className={`flex items-start gap-3 rounded-xl border px-3.5 py-3 text-[#111827] ${payment === option.value ? "border-[#124696] ring-1 ring-[#124696]" : "border-[#6B7280]/35"}`}
+              >
+                <input
+                  type="radio"
+                  name="modalidad-cobro"
+                  checked={payment === option.value}
+                  onChange={() => {
+                    if (option.value === "parcial" && tipoAdelanto === "PORCENTAJE" && valorAdelanto === 100) {
+                      setFields((prev) => ({ ...prev, payment: option.value, valorAdelantoStr: "50" }));
+                    } else {
+                      editField("payment", option.value);
+                    }
+                  }}
+                  disabled={saving}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#124696]"
+                />
+                <span>
+                  <span className="flex flex-wrap items-center gap-2 text-sm font-bold">
+                    {option.label}
+                    {option.badge && (
+                      <span className={`rounded-full px-2 py-0.5 text-xs ${option.value === "parcial" ? "bg-[#DCFCE7] text-[#16A34A]" : "text-[#6B7280]"}`}>
+                        {option.badge}
+                      </span>
+                    )}
+                  </span>
+                  <span className="mt-1 block text-xs text-[#6B7280]">{option.description}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
 
-          {modalidadPago === "CON_ADELANTO" && (
+          {editingAdvance && (
             <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-4 transition-all">
+              {payment === "recinto" && (
+                <p className="text-sm font-semibold text-[#111827]">Adelanto para jugadores con 4 o más faltas</p>
+              )}
               <div className="flex flex-wrap gap-2">
                 {(
                   [
-                    { value: "PORCENTAJE", label: "Porcentaje (%)" },
-                    { value: "MONTO_FIJO", label: "Monto fijo (S/)" },
+                    { value: "PORCENTAJE", label: "Porcentaje del turno (%)" },
+                    { value: "MONTO_FIJO", label: "Monto fijo de separación (S/)" },
                   ] as const
                 ).map((item) => {
                   const active = tipoAdelanto === item.value;
@@ -417,7 +413,7 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
                     <button
                       key={item.value}
                       type="button"
-                      onClick={() => setTipoAdelanto(item.value)}
+                      onClick={() => editField("tipoAdelanto", item.value)}
                       disabled={saving}
                       aria-pressed={active}
                       className={`min-h-11 rounded-xl border px-3.5 text-xs font-bold transition-colors ${
@@ -438,19 +434,16 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
                   className="mb-1.5 block text-xs font-semibold text-[#111827]"
                 >
                   {tipoAdelanto === "PORCENTAJE"
-                    ? "Porcentaje a cobrar por adelantado (1% – 100%)"
+                    ? `Porcentaje a cobrar por adelantado (1% a ${maxPercent}%)`
                     : "Monto fijo a cobrar por adelantado (S/)"}
                 </label>
                 <div className="relative">
                   <input
                     id="cfg-valor-adelanto"
-                    type="number"
+                    type="text"
                     inputMode="decimal"
-                    min={tipoAdelanto === "PORCENTAJE" ? 1 : 0.5}
-                    max={tipoAdelanto === "PORCENTAJE" ? 100 : 99999}
-                    step={tipoAdelanto === "PORCENTAJE" ? "1" : "0.50"}
                     value={valorAdelantoStr}
-                    onChange={(e) => setValorAdelantoStr(e.target.value)}
+                    onChange={(e) => editField("valorAdelantoStr", e.target.value)}
                     disabled={saving}
                     className="tabular-nums min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3.5 pr-12 text-sm font-semibold text-[#111827] focus:border-[#124696] focus:ring-2 focus:ring-[#124696]/15 focus:outline-none"
                   />
@@ -458,18 +451,28 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
                     {tipoAdelanto === "PORCENTAJE" ? "%" : "S/"}
                   </span>
                 </div>
+                <p className="mt-1 text-xs text-[#6B7280]">Es solo el adelanto para separar el turno, no el precio total de la cancha.</p>
                 {fieldErrors.valor_adelanto && (
                   <p className="mt-1 text-xs font-medium text-[#DC2626]">
                     {fieldErrors.valor_adelanto}
                   </p>
                 )}
               </div>
+              {payment === "parcial" && (
+                <output className="tabular-nums block rounded-xl border border-[#124696]/25 bg-white px-3 py-2.5 text-sm text-[#111827]">
+                  {!advanceIsValid
+                    ? "Ingresa un adelanto válido para ver el ejemplo con un turno de S/ 100.00."
+                    : valorAdelanto >= 100
+                      ? `En un turno de S/ 100.00, el jugador adelanta S/ 100.00. El cobro se limita al precio del turno.`
+                      : `Ejemplo en un turno de S/ 100.00: el jugador adelanta ${formatSoles(valorAdelanto)} ${tipoAdelanto === "PORCENTAJE" ? "por Yape/Plin" : "para separar"} y paga ${formatSoles(100 - valorAdelanto)} al llegar.`}
+                </output>
+              )}
             </div>
           )}
 
           <div>
             <span className="mb-2 block text-xs font-semibold text-[#111827]">
-              Margen mínimo de anticipación
+              Anticipación mínima para reservar
             </span>
             <div className="flex flex-wrap gap-2">
               {anticipacionChips.map((mins) => {
@@ -478,7 +481,7 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
                   <button
                     key={mins}
                     type="button"
-                    onClick={() => setMargenMin(mins)}
+                    onClick={() => editField("margenMin", mins)}
                     disabled={saving}
                     aria-pressed={selected}
                     className={`tabular-nums min-h-11 rounded-xl border px-3.5 text-xs font-bold transition-colors ${
@@ -492,6 +495,11 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
                 );
               })}
             </div>
+            <p className="mt-2 text-xs text-[#6B7280]">
+              {margenMin === 0
+                ? "Con 0 min, se puede reservar hasta la hora de inicio del turno."
+                : `Con ${margenMin} min, nadie podrá reservar un turno que empiece en menos de ${margenMin === 60 ? "1 hora" : margenMin === 120 ? "2 horas" : `${margenMin} minutos`}.`}
+            </p>
           </div>
 
           <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 py-2.5">
@@ -507,7 +515,7 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
               aria-checked={exigir4Faltas}
               aria-labelledby="label-exigir-faltas"
               disabled={saving}
-              onClick={() => setExigir4Faltas((prev) => !prev)}
+              onClick={() => editField("exigir4Faltas", !exigir4Faltas)}
               className="inline-flex min-h-11 min-w-12 shrink-0 items-center justify-end"
             >
               <span

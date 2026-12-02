@@ -10,7 +10,7 @@ import {
   Pencil,
   Plus,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DUENO_CACHE_KEYS } from "@/webapp/api/dueno";
 import {
   getDuenoCanchas,
@@ -23,7 +23,6 @@ import {
   formatModalidadLabel,
   formatSuperficieLabel,
 } from "@/webapp/features/dueno/config/configTabs";
-import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
 import { useTransientBanner } from "@/webapp/hooks/useTransientBanner";
 import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import type { DuenoCanchaItem } from "@/webapp/types/dueno";
@@ -34,9 +33,9 @@ export function ConfigCanchasTab() {
   const activasCount = canchas.filter((c) => c.activa).length;
 
   const { feedbackBanner, showTransientBanner } = useTransientBanner(5_000);
-  const acquireToggle = useSubmitLock();
+  const toggles = useRef(new Set<string>());
 
-  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [togglingIds, setTogglingIds] = useState<ReadonlySet<string>>(new Set());
   const [toggleError, setToggleError] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingCancha, setEditingCancha] = useState<DuenoCanchaItem | null>(
@@ -49,23 +48,23 @@ export function ConfigCanchasTab() {
   };
 
   const handleOpenEdit = (cancha: DuenoCanchaItem) => {
+    if (toggles.current.has(cancha.id)) return;
     setEditingCancha(cancha);
     setDrawerOpen(true);
   };
 
   const handleToggleActiva = async (cancha: DuenoCanchaItem) => {
-    const release = acquireToggle();
-    if (!release) {
+    if (toggles.current.has(cancha.id) || (drawerOpen && editingCancha?.id === cancha.id)) {
       return;
     }
 
     const nextActiva = !cancha.activa;
     setToggleError(null);
-    setTogglingId(cancha.id);
+    toggles.current.add(cancha.id);
+    setTogglingIds(new Set(toggles.current));
 
     try {
       await updateDuenoCancha(cancha.id, { activa: nextActiva });
-      await canchasSwr.revalidate();
       showTransientBanner(
         nextActiva
           ? `"${cancha.nombre}" activada para recibir reservas.`
@@ -86,8 +85,8 @@ export function ConfigCanchasTab() {
         );
       }
     } finally {
-      release();
-      setTogglingId(null);
+      toggles.current.delete(cancha.id);
+      setTogglingIds(new Set(toggles.current));
     }
   };
 
@@ -169,7 +168,7 @@ export function ConfigCanchasTab() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {canchas.map((cancha) => {
             const photoSrc = resolvePublicMediaUrl(cancha.foto_url);
-            const isToggling = togglingId === cancha.id;
+            const isToggling = togglingIds.has(cancha.id);
 
             return (
               <article
@@ -269,6 +268,7 @@ export function ConfigCanchasTab() {
                     <button
                       type="button"
                       onClick={() => handleOpenEdit(cancha)}
+                      disabled={isToggling}
                       className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-bold text-[#124696] transition-colors hover:bg-[#F8FAFC]"
                     >
                       <Pencil className="h-3.5 w-3.5" />
@@ -287,12 +287,9 @@ export function ConfigCanchasTab() {
           key={editingCancha?.id ?? "new"}
           open={drawerOpen}
           cancha={editingCancha}
-          nextSuggestedOrder={canchas.length}
+          nextSuggestedOrder={Math.min(32767, canchas.reduce((max, item) => Math.max(max, item.orden), -1) + 1)}
           onClose={() => setDrawerOpen(false)}
-          onSaved={(msg) => {
-            showTransientBanner(msg);
-            void canchasSwr.revalidate();
-          }}
+          onSaved={showTransientBanner}
         />
       )}
     </div>

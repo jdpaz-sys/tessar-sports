@@ -59,6 +59,9 @@ export function CanchaFormDrawer({
   );
   const [techada, setTechada] = useState<boolean>(cancha?.techada ?? false);
 
+  const [createdCancha, setCreatedCancha] = useState<DuenoCanchaItem | null>(null);
+  const savedCancha = cancha ?? createdCancha;
+
   const [pendingPhotoFile, setPendingPhotoFile] = useState<File | null>(null);
   const [localPhotoPreview, setLocalPhotoPreview] = useState<string | null>(
     null
@@ -73,6 +76,7 @@ export function CanchaFormDrawer({
   const acquireSubmit = useSubmitLock();
   const abortRef = useRef<AbortController | null>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const photoJobRef = useRef<AbortController | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   const revokePreview = () => {
@@ -85,6 +89,7 @@ export function CanchaFormDrawer({
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      photoJobRef.current?.abort();
       revokePreview();
     };
   }, []);
@@ -108,13 +113,16 @@ export function CanchaFormDrawer({
 
   const handleSelectPhoto = async (event: ChangeEvent<HTMLInputElement>) => {
     const raw = event.target.files?.[0];
-    if (!raw) {
+    if (!raw || photoJobRef.current || submitting) {
       return;
     }
+    const job = new AbortController();
+    photoJobRef.current = job;
     setErrorMsg(null);
     setOptimizingPhoto(true);
     try {
       const compressed = await compressImageForUpload(raw);
+      if (job.signal.aborted) return;
       revokePreview();
       const nextUrl = URL.createObjectURL(compressed.file);
       previewUrlRef.current = nextUrl;
@@ -122,13 +130,15 @@ export function CanchaFormDrawer({
       setPendingPhotoFile(compressed.file);
       setRemoveExistingPhoto(false);
     } catch (err: unknown) {
+      if (job.signal.aborted) return;
       setErrorMsg(
         err instanceof Error
           ? err.message
           : "No se pudo procesar la foto de la cancha."
       );
     } finally {
-      setOptimizingPhoto(false);
+      photoJobRef.current = null;
+      if (!job.signal.aborted) setOptimizingPhoto(false);
       if (photoInputRef.current) {
         photoInputRef.current.value = "";
       }
@@ -137,6 +147,7 @@ export function CanchaFormDrawer({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (photoJobRef.current) return;
     const cleanNombre = nombre.trim();
     if (cleanNombre.length < 1 || cleanNombre.length > 100) {
       setFieldErrors({
@@ -159,30 +170,18 @@ export function CanchaFormDrawer({
     setFieldErrors({});
 
     try {
-      const saved = isEditing
-        ? await updateDuenoCancha(
-            cancha.id,
-            {
-              nombre: cleanNombre,
-              modalidad,
-              superficie,
-              iluminacion,
-              techada,
-            },
-            controller.signal
-          )
-        : await createDuenoCancha(
-            {
-              nombre: cleanNombre,
-              modalidad,
-              superficie,
-              iluminacion,
-              techada,
-              orden: nextSuggestedOrder,
-              activa: true,
-            },
-            controller.signal
-          );
+      const details = { nombre: cleanNombre, modalidad, superficie, iluminacion, techada };
+      const saved = savedCancha
+        ? await updateDuenoCancha(savedCancha.id, details)
+        : await createDuenoCancha({
+            ...details,
+            orden: nextSuggestedOrder,
+            activa: true,
+          });
+
+      if (!savedCancha && !controller.signal.aborted) {
+        setCreatedCancha(saved);
+      }
 
       if (controller.signal.aborted) {
         return;
@@ -191,11 +190,10 @@ export function CanchaFormDrawer({
       if (pendingPhotoFile) {
         await uploadDuenoCanchaFoto(
           saved.id,
-          pendingPhotoFile,
-          controller.signal
+          pendingPhotoFile
         );
-      } else if (isEditing && removeExistingPhoto && cancha.foto_url) {
-        await deleteDuenoCanchaFoto(saved.id, controller.signal);
+      } else if (removeExistingPhoto && saved.foto_url) {
+        await deleteDuenoCanchaFoto(saved.id);
       }
 
       if (controller.signal.aborted) {
@@ -228,7 +226,7 @@ export function CanchaFormDrawer({
 
   const currentPhotoSrc =
     localPhotoPreview ??
-    (!removeExistingPhoto ? resolvePublicMediaUrl(cancha?.foto_url) : null);
+    (!removeExistingPhoto ? resolvePublicMediaUrl(savedCancha?.foto_url) : null);
 
   return (
     <div

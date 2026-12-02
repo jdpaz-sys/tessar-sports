@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertCircle, Loader2, RefreshCw, Rocket } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { publishDuenoComplejo } from "@/webapp/api/dueno";
 import { ChecklistRn03List } from "@/webapp/features/dueno/components/ChecklistRn03List";
@@ -37,7 +38,7 @@ export function DuenoBorradorView({
   onPublishedSuccess,
 }: DuenoBorradorViewProps) {
   const heading = formatComplejoHeading(complejo);
-  const checklist = buildRn03Checklist(complejo, fotosCount, fotosLoaded);
+  const checklist = buildRn03Checklist(complejo);
 
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
@@ -73,10 +74,7 @@ export function DuenoBorradorView({
     setMissingRequirements([]);
 
     try {
-      await publishDuenoComplejo(controller.signal);
-      if (controller.signal.aborted) {
-        return;
-      }
+      await publishDuenoComplejo();
       onPublishedSuccess();
     } catch (err: unknown) {
       if (controller.signal.aborted || isAbortError(err)) {
@@ -101,13 +99,11 @@ export function DuenoBorradorView({
   };
 
   const pendingStepsCount = checklist.totalCount - checklist.completedCount;
-  const helperButtonMessage =
-    complejo.estado_suscripcion !== "ACTIVA" &&
-    complejo.estado_suscripcion !== "PRUEBA"
-      ? "Necesitas una suscripción activa o en prueba para publicar tu complejo."
-      : pendingStepsCount > 0
-        ? `Completa ${pendingStepsCount === 1 ? "el paso pendiente" : `los ${pendingStepsCount} pasos pendientes`} para habilitar la publicación.`
-        : "Todo listo. Al publicar, tu complejo aparecerá en el buscador de jugadores.";
+  const helperButtonMessage = pendingStepsCount > 0
+    ? `Completa ${pendingStepsCount === 1 ? "el paso pendiente" : `los ${pendingStepsCount} pasos pendientes`} para habilitar la publicación.`
+    : checklist.canPublish
+      ? "Todo listo. Al publicar, tu complejo podrá aparecer en el buscador de jugadores."
+      : "Actualiza el checklist para verificar el estado de publicación.";
 
   const publishButton = (
     <div>
@@ -149,7 +145,7 @@ export function DuenoBorradorView({
                 aria-hidden="true"
                 className="h-2 w-2 rounded-full bg-[#F59E0B]"
               />
-              <span>Borrador · No visible</span>
+              <span>En proceso · No visible</span>
             </span>
           </div>
           <p className="mt-1 text-sm text-[#6B7280]">
@@ -263,6 +259,17 @@ export function DuenoBorradorView({
               steps={checklist.steps}
               showOptionalCobrosNote={checklist.showOptionalCobrosNote}
             />
+            <Link
+              href="/dueno/config?tab=fotos"
+              className="mt-3 flex min-h-11 items-center justify-between gap-2 rounded-xl border border-[#6B7280]/25 bg-white px-3.5 py-2.5 text-sm font-semibold text-[#124696]"
+            >
+              Fotos del complejo
+              <span className="text-xs text-[#6B7280]">
+                {fotosLoaded && fotosCount > 0
+                  ? `${fotosCount} ${fotosCount === 1 ? "foto cargada" : "fotos cargadas"}`
+                  : "Recomendado"}
+              </span>
+            </Link>
             <div className="mt-5 lg:hidden">{publishButton}</div>
           </div>
         </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckCircle2 } from "lucide-react";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   DUENO_CACHE_KEYS,
   getDuenoComplejo,
@@ -20,7 +20,19 @@ import { useTransientBanner } from "@/webapp/hooks/useTransientBanner";
 import { getTodayIsoDateLima } from "@/webapp/lib/peruFormat";
 
 export function DuenoInicioView() {
-  const todayLima = useMemo(() => getTodayIsoDateLima(), []);
+  const [nowMs, setNowMs] = useState(Date.now);
+  const todayLima = useMemo(() => getTodayIsoDateLima(new Date(nowMs)), [nowMs]);
+
+  useEffect(() => {
+    const updateClock = () => setNowMs(Date.now());
+    const timer = window.setInterval(updateClock, 10_000);
+    window.addEventListener("focus", updateClock);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", updateClock);
+    };
+  }, []);
+
   const { feedbackBanner, showTransientBanner } = useTransientBanner(6_000);
 
   const complejoSwr = useSwrResource(
@@ -67,19 +79,9 @@ export function DuenoInicioView() {
 
   const handlePublishedSuccess = useCallback(() => {
     showTransientBanner(
-      "¡Tu complejo fue publicado con éxito y ya recibe reservas en línea!"
+      "Tu complejo se publicó correctamente."
     );
-    void Promise.all([
-      complejoSwr.revalidate(),
-      porValidarSwr.revalidate(),
-      operativoHoySwr.revalidate(),
-    ]);
-  }, [
-    showTransientBanner,
-    complejoSwr,
-    porValidarSwr,
-    operativoHoySwr,
-  ]);
+  }, [showTransientBanner]);
 
   if (complejoSwr.isLoading) {
     return <DuenoInicioSkeleton />;
@@ -118,7 +120,9 @@ export function DuenoInicioView() {
       {complejoSwr.data.publicado ? (
         <DuenoOperativoView
           complejo={complejoSwr.data}
+          nowMs={nowMs}
           porValidarData={porValidarSwr.data}
+          porValidarErrorMessage={porValidarSwr.error?.message ?? null}
           operativoHoy={operativoHoySwr.data}
           isLoadingOperativo={operativoHoySwr.isLoading}
           operativoErrorMessage={operativoHoySwr.error?.message ?? null}

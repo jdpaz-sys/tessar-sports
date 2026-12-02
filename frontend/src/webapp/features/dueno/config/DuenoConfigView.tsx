@@ -103,7 +103,7 @@ export function DuenoConfigView() {
                 aria-hidden="true"
                 className="h-2 w-2 rounded-full bg-[#16A34A]"
               />
-              <span>Publicado · En línea</span>
+              <span>Publicado</span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F59E0B] bg-[#FEF3C7] px-3 py-1.5 text-xs font-bold text-[#92400E]">
@@ -111,7 +111,7 @@ export function DuenoConfigView() {
                 aria-hidden="true"
                 className="h-2 w-2 rounded-full bg-[#F59E0B]"
               />
-              <span>Borrador · No visible</span>
+              <span>En proceso · No visible</span>
             </span>
           )}
         </div>

@@ -33,8 +33,6 @@ import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
 import { useTransientBanner } from "@/webapp/hooks/useTransientBanner";
 import { ApiClientError, isAbortError } from "@/webapp/types/api";
 
-const MAX_FOTOS_GALERIA = 10;
-
 export function ConfigFotosTab() {
   const fotosSwr = useSwrResource(DUENO_CACHE_KEYS.fotos, getDuenoFotos);
   const fotos = fotosSwr.data ?? [];
@@ -73,15 +71,10 @@ export function ConfigFotosTab() {
   };
 
   const isBusy = uploadStage !== "idle" || busyFotoId !== null;
-  const reachedMax = fotos.length >= MAX_FOTOS_GALERIA;
+  const canUpload = fotosSwr.data !== undefined && !isBusy;
 
   const processSelectedFile = async (rawFile: File) => {
-    if (reachedMax) {
-      setErrorMessage(
-        `Alcanzaste el tope de ${MAX_FOTOS_GALERIA} fotos en la galería.`
-      );
-      return;
-    }
+    if (!canUpload) return;
 
     const release = acquireAction();
     if (!release) {
@@ -115,16 +108,14 @@ export function ConfigFotosTab() {
         {
           file: optimized.file,
           es_portada: shouldBePortada,
-          orden: fotos.length,
-        },
-        controller.signal
+          orden: Math.min(32767, fotos.reduce((max, foto) => Math.max(max, foto.orden), -1) + 1),
+        }
       );
 
       if (controller.signal.aborted) {
         return;
       }
 
-      await fotosSwr.revalidate();
       showTransientBanner(
         `Foto subida con éxito (${formatFileSizeKb(optimized.compressedBytes)} optimizados).`
       );
@@ -161,7 +152,7 @@ export function ConfigFotosTab() {
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setIsDragging(false);
-    if (reachedMax || isBusy) {
+    if (!canUpload) {
       return;
     }
     const file = event.dataTransfer.files?.[0];
@@ -182,7 +173,6 @@ export function ConfigFotosTab() {
 
     try {
       await updateDuenoFoto(fotoId, { es_portada: true });
-      await fotosSwr.revalidate();
       showTransientBanner("Foto principal actualizada como portada.");
     } catch (err: unknown) {
       if (isAbortError(err)) {
@@ -209,9 +199,13 @@ export function ConfigFotosTab() {
     setBusyFotoId(fotoId);
 
     try {
+      const deletingCover = fotos.some((foto) => foto.id === fotoId && foto.es_portada);
+      const replacement = deletingCover ? fotos.find((foto) => foto.id !== fotoId) : undefined;
+      if (replacement) {
+        await updateDuenoFoto(replacement.id, { es_portada: true });
+      }
       await deleteDuenoFoto(fotoId);
       setConfirmDeleteId(null);
-      await fotosSwr.revalidate();
       showTransientBanner("Foto eliminada de la galería.");
     } catch (err: unknown) {
       if (isAbortError(err)) {
@@ -264,7 +258,7 @@ export function ConfigFotosTab() {
           type="file"
           accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
           onChange={handleFileChange}
-          disabled={reachedMax || isBusy}
+          disabled={!canUpload}
           className="sr-only"
           id="complejo-foto-upload"
         />
@@ -272,14 +266,14 @@ export function ConfigFotosTab() {
         <div
           onDragOver={(e) => {
             e.preventDefault();
-            if (!reachedMax && !isBusy) {
+            if (canUpload) {
               setIsDragging(true);
             }
           }}
           onDragLeave={() => setIsDragging(false)}
           onDrop={handleDrop}
           className={`rounded-2xl border-2 border-dashed p-5 text-center transition-colors sm:p-7 ${
-            reachedMax
+            !canUpload
               ? "border-[#E5E7EB] bg-[#F8FAFC] opacity-75"
               : isDragging
                 ? "border-[#124696] bg-[#EFF6FF]"
@@ -299,9 +293,7 @@ export function ConfigFotosTab() {
               ? "Optimizando imagen para carga rápida..."
               : uploadStage === "uploading"
                 ? "Subiendo foto optimizada al servidor..."
-                : reachedMax
-                  ? "Galería completa"
-                  : "+ Subir fotos del complejo"}
+                : "+ Subir fotos del complejo"}
           </p>
           <p className="mt-1 text-xs text-[#6B7280]">
             JPG, PNG o WebP · Máx. 5 MB por archivo · Arrastra aquí o toca el
@@ -311,7 +303,7 @@ export function ConfigFotosTab() {
           <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
-              disabled={reachedMax || isBusy}
+              disabled={!canUpload}
               onClick={() => fileInputRef.current?.click()}
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#124696] px-5 py-2.5 text-sm font-bold text-white shadow-2xs transition-colors hover:bg-[#0E3A7D] disabled:cursor-not-allowed disabled:opacity-55"
             >
@@ -323,13 +315,8 @@ export function ConfigFotosTab() {
 
         <div className="mt-4 flex items-center justify-between gap-2 text-xs font-semibold text-[#6B7280]">
           <span className="tabular-nums text-[#111827]">
-            {fotos.length} de {MAX_FOTOS_GALERIA} fotos subidas
+            {fotos.length} {fotos.length === 1 ? "foto subida" : "fotos subidas"}
           </span>
-          {fotos.length > 0 && (
-            <span className="text-[#16A34A]">
-              Mínimo requerido completado (1+)
-            </span>
-          )}
         </div>
 
         {fotosSwr.isLoading ? (

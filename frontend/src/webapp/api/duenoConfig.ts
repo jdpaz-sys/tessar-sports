@@ -1,8 +1,11 @@
 import { SITE_CONFIG } from "@/shared/site-config";
-import { invalidateCache, setCachedData } from "@/webapp/api/cache";
+import { getCachedData, setCachedData } from "@/webapp/api/cache";
 import { apiRequest } from "@/webapp/api/client";
 import {
+  cacheDuenoComplejo,
   dedupeDuenoGet,
+  getDuenoComplejo,
+  invalidateDuenoResources,
   DUENO_CACHE_KEYS,
   normalizeComplejoPerfil,
 } from "@/webapp/api/dueno";
@@ -81,10 +84,28 @@ export async function updateDuenoComplejo(
   });
   const normalized = normalizeComplejoPerfil(raw);
   if (scope === getSessionScope()) {
-    setCachedData(DUENO_CACHE_KEYS.complejo, normalized);
-    invalidateCache("dueno:operativo:");
+    cacheDuenoComplejo(normalized);
   }
   return normalized;
+}
+
+function syncFotoMutation(fotoId: string, updated?: ComplejoFotoItem): void {
+  const cached = getCachedData<ComplejoFotoItem[]>(DUENO_CACHE_KEYS.fotos);
+  invalidateDuenoResources(DUENO_CACHE_KEYS.fotos);
+  if (cached) {
+    const remaining = cached.filter((item) => item.id !== fotoId);
+    if (updated) {
+      if (updated.es_portada) {
+        for (const [index, item] of remaining.entries()) {
+          if (item.es_portada) remaining[index] = { ...item, es_portada: false };
+        }
+      }
+      remaining.push(updated);
+    }
+    remaining.sort((a, b) => a.orden - b.orden || Date.parse(a.created_at) - Date.parse(b.created_at));
+    setCachedData(DUENO_CACHE_KEYS.fotos, remaining);
+  }
+  invalidateDuenoResources(DUENO_CACHE_KEYS.complejo);
 }
 
 export async function uploadDuenoFoto(
@@ -112,8 +133,7 @@ export async function uploadDuenoFoto(
   });
 
   if (scope === getSessionScope()) {
-    invalidateCache(DUENO_CACHE_KEYS.fotos);
-    invalidateCache(DUENO_CACHE_KEYS.complejo);
+    syncFotoMutation(created.id, created);
   }
   return created;
 }
@@ -133,8 +153,7 @@ export async function updateDuenoFoto(
     }
   );
   if (scope === getSessionScope()) {
-    invalidateCache(DUENO_CACHE_KEYS.fotos);
-    invalidateCache(DUENO_CACHE_KEYS.complejo);
+    syncFotoMutation(updated.id, updated);
   }
   return updated;
 }
@@ -152,8 +171,7 @@ export async function deleteDuenoFoto(
     }
   );
   if (scope === getSessionScope()) {
-    invalidateCache(DUENO_CACHE_KEYS.fotos);
-    invalidateCache(DUENO_CACHE_KEYS.complejo);
+    syncFotoMutation(fotoId);
   }
   return result;
 }
@@ -171,6 +189,22 @@ export function getDuenoCanchas(
   );
 }
 
+async function syncCanchaMutation(cancha: DuenoCanchaItem): Promise<void> {
+  const cached = getCachedData<DuenoCanchaItem[]>(DUENO_CACHE_KEYS.canchas);
+  invalidateDuenoResources(DUENO_CACHE_KEYS.canchas);
+  if (cached) {
+    const exists = cached.some((item) => item.id === cancha.id);
+    setCachedData(
+      DUENO_CACHE_KEYS.canchas,
+      exists ? cached.map((item) => item.id === cancha.id ? cancha : item) : [...cached, cancha]
+    );
+  }
+  invalidateDuenoResources(DUENO_CACHE_KEYS.complejo);
+  invalidateDuenoResources("dueno:operativo:");
+  // Comparte el GET con Inicio y DuenoShell. Un fallo del GET no revierte el guardado.
+  await getDuenoComplejo().catch(() => undefined);
+}
+
 export async function createDuenoCancha(
   payload: CreateDuenoCanchaPayload,
   signal?: AbortSignal
@@ -182,9 +216,7 @@ export async function createDuenoCancha(
     signal,
   });
   if (scope === getSessionScope()) {
-    invalidateCache(DUENO_CACHE_KEYS.canchas);
-    invalidateCache(DUENO_CACHE_KEYS.complejo);
-    invalidateCache("dueno:operativo:");
+    await syncCanchaMutation(created);
   }
   return created;
 }
@@ -204,9 +236,7 @@ export async function updateDuenoCancha(
     }
   );
   if (scope === getSessionScope()) {
-    invalidateCache(DUENO_CACHE_KEYS.canchas);
-    invalidateCache(DUENO_CACHE_KEYS.complejo);
-    invalidateCache("dueno:operativo:");
+    await syncCanchaMutation(updated);
   }
   return updated;
 }
@@ -224,9 +254,7 @@ export async function deactivateDuenoCancha(
     }
   );
   if (scope === getSessionScope()) {
-    invalidateCache(DUENO_CACHE_KEYS.canchas);
-    invalidateCache(DUENO_CACHE_KEYS.complejo);
-    invalidateCache("dueno:operativo:");
+    await syncCanchaMutation(updated);
   }
   return updated;
 }
@@ -249,8 +277,7 @@ export async function uploadDuenoCanchaFoto(
     }
   );
   if (scope === getSessionScope()) {
-    invalidateCache(DUENO_CACHE_KEYS.canchas);
-    invalidateCache(DUENO_CACHE_KEYS.complejo);
+    await syncCanchaMutation(updated);
   }
   return updated;
 }
@@ -268,8 +295,7 @@ export async function deleteDuenoCanchaFoto(
     }
   );
   if (scope === getSessionScope()) {
-    invalidateCache(DUENO_CACHE_KEYS.canchas);
-    invalidateCache(DUENO_CACHE_KEYS.complejo);
+    await syncCanchaMutation(updated);
   }
   return updated;
 }
