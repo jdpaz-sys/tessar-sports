@@ -272,6 +272,71 @@ export interface DeleteResourceResult {
   deleted: boolean;
 }
 
+export interface DuenoHorarioAtencionItem {
+  id: string;
+  complejo_id: string;
+  dia_semana: number;
+  minuto_apertura: number;
+  minuto_cierre: number;
+  cerrado: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface HorarioDiaInput {
+  dia_semana: number;
+  minuto_apertura: number;
+  minuto_cierre: number;
+  cerrado: boolean;
+}
+
+export interface UpsertDuenoHorariosPayload {
+  horarios: HorarioDiaInput[];
+}
+
+export interface DuenoTarifaFranjaItem {
+  id: string;
+  complejo_id: string;
+  cancha_id: string | null;
+  dia_semana: number;
+  minuto_inicio: number;
+  minuto_fin: number;
+  precio_hora: number;
+  etiqueta: string | null;
+  es_hora_muerta: boolean;
+  activa: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ListDuenoTarifasQuery {
+  cancha_id?: string;
+  dia_semana?: number;
+  activa?: boolean;
+}
+
+export interface CreateDuenoTarifaPayload {
+  cancha_id?: string | null;
+  dia_semana: number;
+  minuto_inicio: number;
+  minuto_fin: number;
+  precio_hora: number;
+  etiqueta?: string | null;
+  es_hora_muerta?: boolean;
+  activa?: boolean;
+}
+
+export interface UpdateDuenoTarifaPayload {
+  cancha_id?: string | null;
+  dia_semana?: number;
+  minuto_inicio?: number;
+  minuto_fin?: number;
+  precio_hora?: number;
+  etiqueta?: string | null;
+  es_hora_muerta?: boolean;
+  activa?: boolean;
+}
+
 export type DuenoConfigTabId =
   | "perfil"
   | "ubicacion"

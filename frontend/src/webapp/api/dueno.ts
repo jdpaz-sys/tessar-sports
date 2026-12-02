@@ -18,6 +18,8 @@ export const DUENO_CACHE_KEYS = {
   complejo: "dueno:complejo",
   fotos: "dueno:fotos",
   canchas: "dueno:canchas",
+  horarios: "dueno:horarios",
+  tarifas: "dueno:tarifas",
   porValidar: "dueno:reservas:por-validar",
   operativoHoy: (fechaLima: string) => `dueno:operativo:hoy:${fechaLima}`,
 } as const;
