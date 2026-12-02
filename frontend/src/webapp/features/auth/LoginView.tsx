@@ -78,11 +78,11 @@ function mapLoginError(err: unknown): {
 export function LoginPageSkeleton() {
   return (
     <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] lg:grid lg:grid-cols-12">
-      <div className="hidden bg-[#0F172A] lg:col-span-5 lg:block xl:col-span-6" />
+      <div className="hidden bg-[#0B2239] lg:col-span-5 lg:block xl:col-span-6" />
       <div className="flex min-h-screen min-h-[100dvh] items-center justify-center px-4 py-8 lg:col-span-7 xl:col-span-6">
         <div
           aria-busy="true"
-          className="w-full max-w-[420px] animate-pulse rounded-2xl border border-[#E2E8F0] bg-white p-6 sm:p-8"
+          className="w-full max-w-[420px] animate-pulse rounded-2xl border border-[#E5E7EB] bg-white p-6 sm:p-8"
         >
           <div className="mx-auto h-12 w-12 rounded-2xl bg-slate-100" />
           <div className="mx-auto mt-4 h-5 w-44 rounded bg-slate-200" />
@@ -180,21 +180,21 @@ export function LoginView() {
   };
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#0F172A] lg:grid lg:grid-cols-12">
+    <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#111827] lg:grid lg:grid-cols-12">
       <LoginBrandPanel />
 
       <main className="flex min-h-screen min-h-[100dvh] flex-col items-center justify-center bg-[#F8FAFC] px-4 py-8 sm:px-6 lg:col-span-7 xl:col-span-6">
         <div className="mb-4 flex w-full max-w-[420px] items-center justify-between lg:mb-5">
           <Link
             href="/"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-xs font-semibold text-[#64748B] transition-colors hover:text-[#0F172A]"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-xs font-semibold text-[#6B7280] transition-colors hover:text-[#111827]"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Volver al inicio</span>
           </Link>
           <Link
             href="/explorar"
-            className="inline-flex min-h-11 items-center rounded-xl px-2 text-xs font-semibold text-[#1E40AF] transition-colors hover:text-[#1D4ED8]"
+            className="inline-flex min-h-11 items-center rounded-xl px-2 text-xs font-semibold text-[#124696] transition-colors hover:text-[#0E3A7D]"
           >
             Explorar canchas
           </Link>
@@ -202,10 +202,10 @@ export function LoginView() {
 
         <section
           aria-labelledby="login-heading"
-          className="w-full max-w-[420px] rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-[0_2px_12px_rgba(15,23,42,0.04)] sm:p-8"
+          className="w-full max-w-[420px] rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-[0_2px_12px_rgba(11,34,57,0.05)] sm:p-8"
         >
           <div className="mb-6 flex flex-col items-center text-center">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] lg:hidden">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F8FAFC] lg:hidden">
               <Image
                 src={SITE_CONFIG.media.logo}
                 alt={SITE_CONFIG.shortName}
@@ -215,22 +215,22 @@ export function LoginView() {
                 className="h-8 w-8 object-contain"
               />
             </div>
-            <p className="text-sm font-bold tracking-tight text-[#1E40AF]">
+            <p className="text-sm font-bold tracking-tight text-[#124696]">
               {SITE_CONFIG.name}
             </p>
             <h1
               id="login-heading"
-              className="mt-1.5 text-2xl font-bold tracking-tight text-[#0F172A]"
+              className="mt-1.5 text-2xl font-bold tracking-tight text-[#111827]"
             >
               Iniciar sesión
             </h1>
-            <p className="mt-1 text-sm text-[#475569]">
+            <p className="mt-1 text-sm text-[#6B7280]">
               Panel de Complejos y Jugadores
             </p>
           </div>
 
           {safeNext && !alertState && (
-            <div className="mb-4 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 py-2.5 text-xs font-medium text-[#1E3A8A]">
+            <div className="mb-4 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 py-2.5 text-xs font-medium text-[#124696]">
               Ingresa con tu cuenta para continuar a la sección solicitada.
             </div>
           )}
@@ -240,12 +240,12 @@ export function LoginView() {
               role="alert"
               className={`mb-4 flex items-start gap-2.5 rounded-xl border p-3.5 text-sm font-medium ${
                 alertState.tone === "warning"
-                  ? "border-[#D97706] bg-[#FFFBEB] text-[#92400E]"
+                  ? "border-[#F59E0B] bg-[#FEF3C7] text-[#92400E]"
                   : "border-[#FECDD3] bg-[#FFF1F2] text-[#DC2626]"
               }`}
             >
               {alertState.tone === "warning" ? (
-                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
+                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" />
               ) : (
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
               )}
@@ -257,7 +257,7 @@ export function LoginView() {
             <div>
               <label
                 htmlFor="login-email"
-                className="mb-1.5 block text-xs font-semibold text-[#475569]"
+                className="mb-1.5 block text-xs font-semibold text-[#111827]"
               >
                 Correo electrónico
               </label>
@@ -274,14 +274,14 @@ export function LoginView() {
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={submitting}
                 placeholder="tucorreo@ejemplo.com"
-                className="min-h-12 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1E40AF] focus:bg-white focus:ring-2 focus:ring-[#1E40AF]/15 focus:outline-none disabled:opacity-60"
+                className="min-h-12 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-base text-[#111827] placeholder:text-[#6B7280]/70 focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none disabled:opacity-60"
               />
             </div>
 
             <div>
               <label
                 htmlFor="login-password"
-                className="mb-1.5 block text-xs font-semibold text-[#475569]"
+                className="mb-1.5 block text-xs font-semibold text-[#111827]"
               >
                 Contraseña
               </label>
@@ -296,7 +296,7 @@ export function LoginView() {
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={submitting}
                   placeholder="••••••••"
-                  className="min-h-12 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 pr-12 pl-3.5 text-base text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1E40AF] focus:bg-white focus:ring-2 focus:ring-[#1E40AF]/15 focus:outline-none disabled:opacity-60"
+                  className="min-h-12 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] py-2.5 pr-12 pl-3.5 text-base text-[#111827] placeholder:text-[#6B7280]/70 focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none disabled:opacity-60"
                 />
                 <button
                   type="button"
@@ -304,7 +304,7 @@ export function LoginView() {
                   aria-label={
                     showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
                   }
-                  className="absolute top-1/2 right-1 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#64748B] transition-colors hover:text-[#0F172A]"
+                  className="absolute top-1/2 right-1 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#6B7280] transition-colors hover:text-[#111827]"
                 >
                   {showPassword ? (
                     <EyeOff className="h-5 w-5" />
@@ -318,20 +318,20 @@ export function LoginView() {
             <button
               type="submit"
               disabled={submitting}
-              className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1E40AF] px-4 py-3 text-base font-semibold text-white shadow-xs transition-colors hover:bg-[#1D4ED8] active:scale-[0.99] disabled:opacity-65"
+              className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#124696] px-4 py-3 text-base font-semibold text-white shadow-xs transition-colors hover:bg-[#0E3A7D] active:scale-[0.99] disabled:opacity-65"
             >
               {submitting && <Loader2 className="h-5 w-5 animate-spin" />}
               <span>{submitting ? "Iniciando sesión..." : "Iniciar sesión"}</span>
             </button>
           </form>
 
-          <div className="mt-6 border-t border-[#E2E8F0] pt-4 text-center">
+          <div className="mt-6 border-t border-[#E5E7EB] pt-4 text-center">
             <Link
               href="/registro"
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[#475569] transition-colors hover:text-[#0F172A]"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-medium text-[#6B7280] transition-colors hover:text-[#111827]"
             >
               <span>¿Eres jugador nuevo?</span>
-              <span className="font-semibold text-[#1E40AF] underline-offset-4 hover:underline">
+              <span className="font-semibold text-[#124696] underline-offset-4 hover:text-[#0E3A7D] hover:underline">
                 Crear cuenta
               </span>
             </Link>

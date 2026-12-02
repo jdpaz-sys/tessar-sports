@@ -17,13 +17,14 @@ export const DUENO_CACHE_KEYS = {
   prefix: "dueno:",
   complejo: "dueno:complejo",
   fotos: "dueno:fotos",
+  canchas: "dueno:canchas",
   porValidar: "dueno:reservas:por-validar",
   operativoHoy: (fechaLima: string) => `dueno:operativo:hoy:${fechaLima}`,
 } as const;
 
 const inFlightMap = new Map<string, Promise<unknown>>();
 
-function dedupeGet<T>(
+export function dedupeDuenoGet<T>(
   dedupeKey: string,
   runner: () => Promise<T>,
   callerSignal?: AbortSignal
@@ -66,7 +67,9 @@ function dedupeGet<T>(
   });
 }
 
-function normalizeComplejoPerfil(raw: DuenoComplejoPerfil): DuenoComplejoPerfil {
+export function normalizeComplejoPerfil(
+  raw: DuenoComplejoPerfil
+): DuenoComplejoPerfil {
   return {
     ...raw,
     valor_adelanto: toFiniteNumber(raw.valor_adelanto, 0),
@@ -118,7 +121,7 @@ function normalizeReservasList(
 export function getDuenoComplejo(
   signal?: AbortSignal
 ): Promise<DuenoComplejoPerfil> {
-  return dedupeGet(
+  return dedupeDuenoGet(
     DUENO_CACHE_KEYS.complejo,
     async () => {
       const raw = await apiRequest<DuenoComplejoPerfil>("/dueno/complejo");
@@ -145,7 +148,7 @@ export async function publishDuenoComplejo(
 }
 
 export function getDuenoFotos(signal?: AbortSignal): Promise<ComplejoFotoItem[]> {
-  return dedupeGet(
+  return dedupeDuenoGet(
     DUENO_CACHE_KEYS.fotos,
     async () => {
       const raw = await apiRequest<ComplejoFotoItem[]>("/dueno/fotos");
@@ -200,7 +203,7 @@ export async function getDuenoReservas(
 export function getDuenoSolicitudesPorValidar(
   signal?: AbortSignal
 ): Promise<DuenoReservasListResponse> {
-  return dedupeGet(
+  return dedupeDuenoGet(
     DUENO_CACHE_KEYS.porValidar,
     () => getDuenoReservas({ estado: "POR_VALIDAR", limit: 50 }),
     signal
@@ -245,7 +248,7 @@ export function getDuenoOperativoHoyBundle(
   fechaLima: string,
   signal?: AbortSignal
 ): Promise<DuenoOperativoHoyBundle> {
-  return dedupeGet(
+  return dedupeDuenoGet(
     DUENO_CACHE_KEYS.operativoHoy(fechaLima),
     async () => {
       const [agendaSettled, resumenSettled] = await Promise.allSettled([

@@ -81,20 +81,20 @@ export function Sidebar({
       aria-label="Navegación lateral escritorio"
       className={`fixed inset-y-0 left-0 z-30 hidden flex-col lg:flex ${
         isDark
-          ? "w-60 border-r border-white/10 bg-[#0F172A] text-white"
-          : "w-64 border-r border-slate-200 bg-white text-[#0F172A]"
+          ? "w-60 border-r border-white/10 bg-[#0B2239] text-white"
+          : "w-64 border-r border-[#E5E7EB] bg-white text-[#111827]"
       }`}
     >
       <div
         className={`flex items-center gap-3 px-4 py-5 ${
-          isDark ? "border-b border-white/10" : "border-b border-slate-200 px-5"
+          isDark ? "border-b border-white/10" : "border-b border-[#E5E7EB] px-5"
         }`}
       >
         <div
           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
             isDark
               ? "border-white/15 bg-white/10"
-              : "border-slate-200 bg-[#F8FAFC]"
+              : "border-[#E5E7EB] bg-[#F8FAFC]"
           }`}
         >
           <Image
@@ -108,7 +108,7 @@ export function Sidebar({
         <div className="min-w-0 flex-1">
           <p
             className={`truncate text-sm font-bold ${
-              isDark ? "text-white" : "text-[#0F172A]"
+              isDark ? "text-white" : "text-[#111827]"
             }`}
           >
             {SITE_CONFIG.name}
@@ -116,7 +116,7 @@ export function Sidebar({
           {subtitle ? (
             <p
               className={`mt-0.5 truncate text-xs font-medium ${
-                isDark ? "text-slate-300" : "text-[#64748B]"
+                isDark ? "text-slate-300" : "text-[#6B7280]"
               }`}
             >
               {subtitle}
@@ -125,8 +125,8 @@ export function Sidebar({
             <span
               className={`mt-0.5 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                 isDark
-                  ? "bg-[#1E40AF]/40 text-blue-200 ring-1 ring-[#1E40AF]/60"
-                  : "bg-[#EFF6FF] text-[#1E40AF]"
+                  ? "bg-[#124696]/45 text-blue-100 ring-1 ring-[#124696]/70"
+                  : "bg-[#EFF6FF] text-[#124696]"
               }`}
             >
               {getRoleBadgeLabel(user?.rol)}
@@ -149,10 +149,10 @@ export function Sidebar({
               aria-current={active ? "page" : undefined}
               className={`flex min-h-11 items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
                 active
-                  ? "bg-[#1E40AF] text-white shadow-xs"
+                  ? "bg-[#124696] text-white shadow-xs"
                   : isDark
-                    ? "text-slate-300 hover:bg-white/[0.07] hover:text-white"
-                    : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                    ? "text-slate-300 hover:bg-white/[0.08] hover:text-white"
+                    : "text-[#6B7280] hover:bg-[#F8FAFC] hover:text-[#111827]"
               }`}
             >
               <span className="flex min-w-0 items-center gap-3">
@@ -162,7 +162,7 @@ export function Sidebar({
                       ? "text-white"
                       : isDark
                         ? "text-slate-400"
-                        : "text-[#64748B]"
+                        : "text-[#6B7280]"
                   }`}
                   strokeWidth={active ? 2.2 : 1.9}
                 />
@@ -174,8 +174,8 @@ export function Sidebar({
                   aria-label={`${badgeCount} solicitudes pendientes`}
                   className={`tabular-nums inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold ${
                     active
-                      ? "bg-white text-[#1E40AF]"
-                      : "bg-[#D97706] text-white"
+                      ? "bg-white text-[#124696]"
+                      : "bg-[#F59E0B] text-[#111827]"
                   }`}
                 >
                   {badgeCount > 99 ? "99+" : badgeCount}
@@ -192,7 +192,7 @@ export function Sidebar({
               className={`flex min-h-11 items-center justify-between rounded-xl px-3.5 py-2 text-xs font-medium transition-colors ${
                 isDark
                   ? "text-slate-400 hover:bg-white/[0.06] hover:text-white"
-                  : "text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                  : "text-[#6B7280] hover:bg-[#F8FAFC] hover:text-[#111827]"
               }`}
             >
               <span>Sitio principal</span>
@@ -204,7 +204,7 @@ export function Sidebar({
 
       <div
         className={`p-3.5 ${
-          isDark ? "border-t border-white/10" : "border-t border-slate-200"
+          isDark ? "border-t border-white/10" : "border-t border-[#E5E7EB]"
         }`}
       >
         {isAuthenticated && user ? (
@@ -218,8 +218,8 @@ export function Sidebar({
               <div
                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                   isDark
-                    ? "bg-[#10B981]/20 text-[#6EE7B7] ring-1 ring-[#10B981]/40"
-                    : "bg-[#ECFDF5] text-[#059669] ring-1 ring-[#A7F3D0]"
+                    ? "bg-[#16A34A]/25 text-[#DCFCE7] ring-1 ring-[#16A34A]/50"
+                    : "bg-[#DCFCE7] text-[#16A34A] ring-1 ring-[#16A34A]/30"
                 }`}
               >
                 {getInitials(user.nombre_completo)}
@@ -227,14 +227,14 @@ export function Sidebar({
               <div className="min-w-0 flex-1">
                 <p
                   className={`truncate text-sm font-semibold ${
-                    isDark ? "text-white" : "text-[#0F172A]"
+                    isDark ? "text-white" : "text-[#111827]"
                   }`}
                 >
                   {user.nombre_completo}
                 </p>
                 <p
                   className={`truncate text-xs ${
-                    isDark ? "text-slate-400" : "text-[#64748B]"
+                    isDark ? "text-slate-400" : "text-[#6B7280]"
                   }`}
                 >
                   {user.email}
@@ -248,8 +248,8 @@ export function Sidebar({
               disabled={signingOut}
               className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors disabled:opacity-60 ${
                 isDark
-                  ? "border-white/15 bg-white/[0.05] text-slate-200 hover:border-[#DC2626]/50 hover:bg-[#DC2626]/15 hover:text-red-200"
-                  : "border-slate-200 bg-white text-[#475569] hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#DC2626]"
+                  ? "border-white/15 bg-white/[0.05] text-slate-200 hover:border-[#DC2626]/60 hover:bg-[#DC2626]/15 hover:text-red-200"
+                  : "border-[#E5E7EB] bg-white text-[#6B7280] hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#DC2626]"
               }`}
             >
               <LogOut className="h-4 w-4" />
@@ -259,7 +259,7 @@ export function Sidebar({
         ) : (
           <Link
             href="/login"
-            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1E40AF] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#124696] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0E3A7D]"
           >
             <LogIn className="h-4 w-4" />
             <span>Iniciar sesión</span>

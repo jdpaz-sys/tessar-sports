@@ -187,3 +187,98 @@ export interface DuenoOperativoHoyBundle {
   agendaErrorMessage: string | null;
   resumenErrorMessage: string | null;
 }
+
+export type ModalidadCancha =
+  | "5v5"
+  | "6v6"
+  | "7v7"
+  | "8v8"
+  | "9v9"
+  | "11v11";
+
+export type SuperficieCancha =
+  | "SINTETICO"
+  | "GRASS_NATURAL"
+  | "LOZA"
+  | "PARQUET";
+
+export interface DuenoCanchaItem {
+  id: string;
+  complejo_id: string;
+  nombre: string;
+  modalidad: ModalidadCancha;
+  superficie: SuperficieCancha;
+  techada: boolean;
+  iluminacion: boolean;
+  foto_url: string | null;
+  foto_storage_key?: string | null;
+  orden: number;
+  activa: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UpdateDuenoComplejoPayload {
+  nombre?: string;
+  descripcion?: string | null;
+  telefono_contacto?: string | null;
+  servicios?: string[];
+  departamento?: string;
+  provincia?: string;
+  distrito?: string;
+  lat?: number;
+  lng?: number;
+  direccion_escrita?: string | null;
+  referencias?: string | null;
+  unidad_reserva_min?: number;
+  hold_duracion_min?: number;
+  modalidad_pago?: ModalidadPagoComplejo;
+  margen_anticipacion_min?: number;
+  exigir_adelanto_si_4_faltas?: boolean;
+  tipo_adelanto?: TipoAdelantoComplejo;
+  valor_adelanto?: number;
+  horas_min_cancelacion?: number;
+  terminos_reserva?: string | null;
+}
+
+export interface UpdateComplejoFotoPayload {
+  descripcion?: string | null;
+  orden?: number;
+  es_portada?: boolean;
+}
+
+export interface CreateDuenoCanchaPayload {
+  nombre: string;
+  modalidad: ModalidadCancha;
+  superficie: SuperficieCancha;
+  techada: boolean;
+  iluminacion: boolean;
+  orden?: number;
+  activa?: boolean;
+}
+
+export interface UpdateDuenoCanchaPayload {
+  nombre?: string;
+  modalidad?: ModalidadCancha;
+  superficie?: SuperficieCancha;
+  techada?: boolean;
+  iluminacion?: boolean;
+  orden?: number;
+  activa?: boolean;
+}
+
+export interface DeleteResourceResult {
+  id: string;
+  deleted: boolean;
+}
+
+export type DuenoConfigTabId =
+  | "perfil"
+  | "ubicacion"
+  | "fotos"
+  | "canchas"
+  | "horarios"
+  | "tarifas"
+  | "cobros"
+  | "cupones"
+  | "recepcionistas";

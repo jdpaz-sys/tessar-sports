@@ -109,8 +109,8 @@ export function DuenoInicioView() {
   return (
     <div className="space-y-4">
       {feedbackBanner && (
-        <output className="flex items-center gap-2.5 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-sm font-semibold text-[#065F46]">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-[#10B981]" />
+        <output className="flex items-center gap-2.5 rounded-2xl border border-[#16A34A]/30 bg-[#DCFCE7] px-4 py-3 text-sm font-semibold text-[#16A34A]">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-[#16A34A]" />
           <span>{feedbackBanner}</span>
         </output>
       )}

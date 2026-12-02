@@ -19,7 +19,7 @@ function contentSecurityPolicy(lanHost?: string): string {
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline'${isProduction ? "" : " 'unsafe-eval'"}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: ${apiOrigins}`,
+    `img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org ${apiOrigins}`,
     `connect-src 'self' ${apiOrigins}${isProduction ? "" : " ws: wss:"}`,
     "frame-ancestors 'none'",
     "object-src 'none'",

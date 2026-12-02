@@ -77,15 +77,15 @@ function DuenoShellInner({ children }: DuenoShellProps) {
   const isCuentaActive = pathname === "/cuenta";
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#0F172A]">
+    <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#111827]">
       {/* Header compacto superior exclusivo en móvil (< 1024px) */}
-      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-sm lg:hidden">
+      <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-white/95 backdrop-blur-sm lg:hidden">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4">
           <Link
             href="/dueno"
             className="flex min-h-11 min-w-0 items-center gap-2.5"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#0F172A]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-[#0B2239]">
               <Image
                 src={SITE_CONFIG.media.logo}
                 alt={SITE_CONFIG.shortName}
@@ -94,7 +94,7 @@ function DuenoShellInner({ children }: DuenoShellProps) {
                 className="h-5 w-5 object-contain"
               />
             </span>
-            <span className="truncate text-sm font-bold tracking-tight text-[#0F172A]">
+            <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
               {complejoSubtitle}
             </span>
           </Link>
@@ -105,11 +105,11 @@ function DuenoShellInner({ children }: DuenoShellProps) {
             aria-current={isCuentaActive ? "page" : undefined}
             className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
               isCuentaActive
-                ? "border-[#1E40AF] bg-[#EFF6FF] text-[#1E40AF]"
-                : "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] hover:bg-slate-100"
+                ? "border-[#124696] bg-[#EFF6FF] text-[#124696]"
+                : "border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] hover:bg-slate-100"
             }`}
           >
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#10B981]/15 text-[11px] font-bold text-[#059669]">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#DCFCE7] text-[11px] font-bold text-[#16A34A]">
               {getInitials(user?.nombre_completo)}
             </span>
             <span>Cuenta</span>
@@ -143,7 +143,7 @@ export function DuenoShell({ children }: DuenoShellProps) {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#0F172A]">
+        <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#111827]">
           <main className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
             {children}
           </main>

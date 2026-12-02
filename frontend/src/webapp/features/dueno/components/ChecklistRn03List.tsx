@@ -13,7 +13,7 @@ export function ChecklistRn03List({
 }: ChecklistRn03ListProps) {
   return (
     <div>
-      <ul className="divide-y divide-[#E2E8F0] overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white">
+      <ul className="divide-y divide-[#E5E7EB] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white">
         {steps.map((step) => (
           <li key={step.id}>
             <Link
@@ -25,8 +25,8 @@ export function ChecklistRn03List({
                   aria-hidden="true"
                   className={`tabular-nums flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                     step.ready
-                      ? "bg-[#10B981] text-white"
-                      : "border border-[#CBD5E1] bg-[#F8FAFC] text-[#64748B]"
+                      ? "bg-[#16A34A] text-white"
+                      : "border border-[#E5E7EB] bg-[#F8FAFC] text-[#6B7280]"
                   }`}
                 >
                   {step.ready ? (
@@ -36,10 +36,10 @@ export function ChecklistRn03List({
                   )}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[#0F172A] group-hover:text-[#1E40AF]">
+                  <p className="text-sm font-semibold text-[#111827] group-hover:text-[#124696]">
                     {step.title}
                   </p>
-                  <p className="truncate text-xs text-[#64748B]">
+                  <p className="truncate text-xs text-[#6B7280]">
                     {step.helperText}
                   </p>
                 </div>
@@ -49,13 +49,13 @@ export function ChecklistRn03List({
                 <span
                   className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                     step.ready
-                      ? "bg-[#ECFDF5] text-[#059669]"
-                      : "bg-slate-100 text-[#475569]"
+                      ? "bg-[#DCFCE7] text-[#16A34A]"
+                      : "bg-[#FEF3C7] text-[#92400E]"
                   }`}
                 >
                   {step.ready ? "Listo" : "Pendiente"}
                 </span>
-                <ChevronRight className="h-4 w-4 text-[#64748B] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0F172A]" />
+                <ChevronRight className="h-4 w-4 text-[#6B7280] transition-transform group-hover:translate-x-0.5 group-hover:text-[#111827]" />
               </div>
             </Link>
           </li>
@@ -63,8 +63,8 @@ export function ChecklistRn03List({
       </ul>
 
       {showOptionalCobrosNote && (
-        <p className="mt-3 flex items-start gap-2 rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-xs leading-relaxed text-[#475569] ring-1 ring-[#E2E8F0]">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#1E40AF]" />
+        <p className="mt-3 flex items-start gap-2 rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-xs leading-relaxed text-[#6B7280] ring-1 ring-[#E5E7EB]">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#124696]" />
           <span>
             Yape / Plin es opcional mientras uses cobro 100% en recinto
           </span>

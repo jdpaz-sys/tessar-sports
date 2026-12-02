@@ -28,10 +28,10 @@ export function LoginBrandPanel() {
   return (
     <aside
       aria-label="Presentación Fútbol Digibyte Perú"
-      className="relative hidden flex-col justify-between overflow-hidden bg-[#0F172A] p-10 text-white lg:col-span-5 lg:flex xl:col-span-6 xl:p-14"
+      className="relative hidden flex-col justify-between overflow-hidden bg-[#0B2239] p-10 text-white lg:col-span-5 lg:flex xl:col-span-6 xl:p-14"
       style={{
         backgroundImage:
-          "radial-gradient(circle at 15% 20%, rgba(30, 64, 175, 0.55) 0%, rgba(15, 23, 42, 0) 58%), linear-gradient(160deg, #0F172A 0%, #1E3A8A 100%)",
+          "radial-gradient(circle at 15% 20%, rgba(18, 70, 150, 0.55) 0%, rgba(11, 34, 57, 0) 58%), linear-gradient(160deg, #0B2239 0%, #124696 100%)",
       }}
     >
       <div className="flex items-center justify-between">
@@ -61,7 +61,7 @@ export function LoginBrandPanel() {
       </div>
 
       <div className="my-auto max-w-lg py-10">
-        <span className="inline-flex items-center gap-2 rounded-full border border-[#10B981]/30 bg-[#10B981]/15 px-3 py-1 text-xs font-semibold text-[#6EE7B7]">
+        <span className="inline-flex items-center gap-2 rounded-full border border-[#16A34A]/40 bg-[#16A34A]/20 px-3 py-1 text-xs font-semibold text-[#DCFCE7]">
           Operación deportiva en Soles (S/)
         </span>
         <h2 className="mt-4 text-3xl leading-tight font-bold tracking-tight text-white xl:text-4xl">
@@ -77,7 +77,7 @@ export function LoginBrandPanel() {
             const Icon = item.icon;
             return (
               <li key={item.title} className="flex items-start gap-3.5">
-                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/10 text-[#10B981]">
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/10 text-[#DCFCE7]">
                   <Icon className="h-4 w-4" />
                 </span>
                 <div>
@@ -94,7 +94,7 @@ export function LoginBrandPanel() {
         </ul>
       </div>
 
-      <div className="flex items-center justify-between border-t border-white/10 pt-5 text-xs text-slate-400">
+      <div className="flex items-center justify-between border-t border-white/10 pt-5 text-xs text-slate-300">
         <span>{SITE_CONFIG.organization}</span>
         <span>Zona horaria Perú (UTC-5)</span>
       </div>

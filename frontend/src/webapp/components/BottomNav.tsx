@@ -81,7 +81,7 @@ export function BottomNav({ items, pathname }: BottomNavProps) {
   return (
     <nav
       aria-label="Navegación principal móvil"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E2E8F0] bg-white/98 backdrop-blur-sm lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E7EB] bg-white/98 backdrop-blur-sm lg:hidden"
       style={{
         paddingBottom: "env(safe-area-inset-bottom, 0px)",
       }}
@@ -105,14 +105,14 @@ export function BottomNav({ items, pathname }: BottomNavProps) {
                 aria-current={active ? "page" : undefined}
                 className={`relative flex min-h-11 w-full flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-semibold transition-colors ${
                   active
-                    ? "text-[#1E40AF]"
-                    : "text-[#64748B] hover:text-[#0F172A]"
+                    ? "text-[#124696]"
+                    : "text-[#6B7280] hover:text-[#111827]"
                 }`}
               >
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-0 h-0.5 w-8 rounded-b-full bg-[#1E40AF]"
+                    className="absolute top-0 h-0.5 w-8 rounded-b-full bg-[#124696]"
                   />
                 )}
                 <span className="relative inline-flex items-center justify-center">
@@ -123,7 +123,7 @@ export function BottomNav({ items, pathname }: BottomNavProps) {
                   {badgeCount > 0 && (
                     <span
                       aria-label={`${badgeCount} pendientes`}
-                      className="tabular-nums absolute -top-1.5 -right-3 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#D97706] px-1 text-[10px] leading-none font-bold text-white ring-2 ring-white"
+                      className="tabular-nums absolute -top-1.5 -right-3 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#F59E0B] px-1 text-[10px] leading-none font-bold text-[#111827] ring-2 ring-white"
                     >
                       {badgeCount > 99 ? "99+" : badgeCount}
                     </span>

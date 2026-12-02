@@ -119,8 +119,8 @@ export function DuenoBorradorView({
         disabled={!checklist.canPublish || publishing}
         className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-base font-bold transition-colors ${
           checklist.canPublish
-            ? "bg-[#10B981] text-white shadow-xs hover:bg-[#059669] active:scale-[0.99] disabled:opacity-70"
-            : "cursor-not-allowed bg-[#E2E8F0] text-[#64748B]"
+            ? "bg-[#16A34A] text-white shadow-xs hover:bg-[#15803D] active:scale-[0.99] disabled:opacity-70"
+            : "cursor-not-allowed bg-[#E5E7EB] text-[#6B7280]"
         }`}
       >
         {publishing ? (
@@ -130,7 +130,7 @@ export function DuenoBorradorView({
         )}
         <span>{publishing ? "Publicando complejo..." : "Publicar complejo"}</span>
       </button>
-      <p className="mt-2 text-center text-xs leading-relaxed text-[#64748B]">
+      <p className="mt-2 text-center text-xs leading-relaxed text-[#6B7280]">
         {helperButtonMessage}
       </p>
     </div>
@@ -141,18 +141,18 @@ export function DuenoBorradorView({
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">
               {heading.fullTitle}
             </h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D97706]/45 bg-[#FFFBEB] px-3 py-1 text-xs font-bold text-[#B45309]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F59E0B] bg-[#FEF3C7] px-3 py-1 text-xs font-bold text-[#92400E]">
               <span
                 aria-hidden="true"
-                className="h-2 w-2 rounded-full bg-[#D97706]"
+                className="h-2 w-2 rounded-full bg-[#F59E0B]"
               />
               <span>Borrador · No visible</span>
             </span>
           </div>
-          <p className="mt-1 text-sm text-[#475569]">
+          <p className="mt-1 text-sm text-[#6B7280]">
             Tu sede aún no aparece en el catálogo público de jugadores.
           </p>
         </div>
@@ -163,10 +163,10 @@ export function DuenoBorradorView({
           disabled={isRefreshing}
           aria-label="Actualizar estado de configuración"
           title="Actualizar estado"
-          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#475569] shadow-2xs transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:opacity-60"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#6B7280] shadow-2xs transition-colors hover:bg-[#F8FAFC] hover:text-[#111827] disabled:opacity-60"
         >
           <RefreshCw
-            className={`h-4 w-4 ${isRefreshing ? "animate-spin text-[#1E40AF]" : ""}`}
+            className={`h-4 w-4 ${isRefreshing ? "animate-spin text-[#124696]" : ""}`}
           />
           <span className="ml-2 hidden sm:inline">Actualizar</span>
         </button>
@@ -175,7 +175,7 @@ export function DuenoBorradorView({
       {fotosErrorMessage && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D97706] bg-[#FFFBEB] px-4 py-3 text-xs font-medium text-[#92400E]"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F59E0B] bg-[#FEF3C7] px-4 py-3 text-xs font-medium text-[#92400E]"
         >
           <span>
             No pudimos verificar la galería de fotos ({fotosErrorMessage}).
@@ -183,7 +183,7 @@ export function DuenoBorradorView({
           <button
             type="button"
             onClick={onRefreshAll}
-            className="min-h-11 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] ring-1 ring-[#D97706]/40 hover:bg-slate-50"
+            className="min-h-11 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-[#111827] ring-1 ring-[#F59E0B]/50 hover:bg-slate-50"
           >
             Reintentar
           </button>
@@ -211,28 +211,28 @@ export function DuenoBorradorView({
 
       <section
         aria-labelledby="rn03-heading"
-        className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-6 lg:p-7"
+        className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_3px_rgba(11,34,57,0.04)] sm:p-6 lg:p-7"
       >
         <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-8">
           <div className="flex flex-col justify-between lg:col-span-5">
             <div>
               <h2
                 id="rn03-heading"
-                className="text-lg leading-snug font-bold text-[#0F172A] sm:text-xl"
+                className="text-lg leading-snug font-bold text-[#111827] sm:text-xl"
               >
                 Completa tu configuración para empezar a recibir reservas
               </h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-[#475569]">
+              <p className="mt-1.5 text-sm leading-relaxed text-[#6B7280]">
                 Revisa cada paso obligatorio antes de poner tus canchas en línea.
               </p>
 
-              <div className="mt-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+              <div className="mt-5 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-4">
                 <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="tabular-nums font-bold text-[#0F172A]">
+                  <span className="tabular-nums font-bold text-[#111827]">
                     {checklist.completedCount} de {checklist.totalCount} pasos
                     completados
                   </span>
-                  <span className="tabular-nums text-xs font-bold text-[#059669]">
+                  <span className="tabular-nums text-xs font-bold text-[#16A34A]">
                     {checklist.progressPercent}%
                   </span>
                 </div>
@@ -242,10 +242,10 @@ export function DuenoBorradorView({
                   aria-valuemin={0}
                   aria-valuemax={checklist.totalCount}
                   aria-label="Progreso de configuración del complejo"
-                  className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]"
+                  className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-[#E5E7EB]"
                 >
                   <div
-                    className="h-full rounded-full bg-[#10B981] transition-all duration-300"
+                    className="h-full rounded-full bg-[#16A34A] transition-all duration-300"
                     style={{ width: `${checklist.progressPercent}%` }}
                   />
                 </div>
