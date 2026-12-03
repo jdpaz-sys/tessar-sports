@@ -1,4 +1,4 @@
-import type { PlanPeriodicidad } from "@/webapp/types/admin";
+import type { Plan, PlanPeriodicidad } from "@/webapp/types/admin";
 
 export type PlanPastelThemeId =
   | "blanco_nube"
@@ -9,7 +9,10 @@ export type PlanPastelThemeId =
   | "arena_crema"
   | "durazno_suave"
   | "rosa_palido"
-  | "lima_pastel";
+  | "lima_pastel"
+  | "acero"
+  | "marino"
+  | "corporativo";
 
 export interface PlanPastelTheme {
   id: PlanPastelThemeId;
@@ -69,40 +72,43 @@ export const PLAN_PASTEL_THEMES: readonly PlanPastelTheme[] = [
   },
   {
     id: "arena_crema",
-    name: "Arena Crema",
-    bg: "#FFFBEB",
-    border: "#FDE68A",
-    swatch: "#FDE68A",
+    name: "Arena",
+    bg: "#F5F5F4",
+    border: "#D6D3D1",
+    swatch: "#D6D3D1",
     textPrimary: "#0F172A",
     textSecondary: "#334155",
   },
   {
     id: "durazno_suave",
-    name: "Durazno Suave",
-    bg: "#FFF7ED",
-    border: "#FED7AA",
-    swatch: "#FED7AA",
+    name: "Bronce",
+    bg: "#F8EFE8",
+    border: "#B98365",
+    swatch: "#DFC2AF",
     textPrimary: "#0F172A",
     textSecondary: "#334155",
   },
   {
     id: "rosa_palido",
-    name: "Rosa Pálido",
-    bg: "#FFF1F2",
-    border: "#FECDD3",
-    swatch: "#FECDD3",
+    name: "Gris perla",
+    bg: "#F8FAFC",
+    border: "#CBD5E1",
+    swatch: "#CBD5E1",
     textPrimary: "#0F172A",
     textSecondary: "#334155",
   },
   {
     id: "lima_pastel",
-    name: "Lima Pastel",
-    bg: "#F7FEE7",
-    border: "#D9F99D",
-    swatch: "#D9F99D",
+    name: "Esmeralda suave",
+    bg: "#F0FDF4",
+    border: "#86EFAC",
+    swatch: "#86EFAC",
     textPrimary: "#0F172A",
     textSecondary: "#334155",
   },
+  { id: "acero", name: "Acero", bg: "#F1F5F9", border: "#94A3B8", swatch: "#CBD5E1", textPrimary: "#0F172A", textSecondary: "#334155" },
+  { id: "marino", name: "Azul marino", bg: "#EDF2F7", border: "#0B2239", swatch: "#0B2239", textPrimary: "#0F172A", textSecondary: "#334155" },
+  { id: "corporativo", name: "Azul corporativo", bg: "#EAF4FF", border: "#124696", swatch: "#124696", textPrimary: "#0F172A", textSecondary: "#334155" },
 ] as const;
 
 const THEME_BY_ID = new Map<PlanPastelThemeId, PlanPastelTheme>(
@@ -126,7 +132,7 @@ export function getDefaultThemeIdForPeriodicidad(
 ): PlanPastelThemeId {
   switch (periodicidad) {
     case "PRUEBA":
-      return "azul_hielo";
+      return "acero";
     case "MENSUAL":
       return "menta_suave";
     case "ANUAL":
@@ -208,12 +214,22 @@ export function savePlanTheme(
   return next;
 }
 
+const COMMERCIAL_THEMES: Record<string, PlanPastelThemeId> = {
+  COBRE: "durazno_suave",
+  PLATA: "acero",
+  ORO: "marino",
+  DIAMANTE: "corporativo",
+};
+
 export function resolvePlanTheme(
-  planId: string,
-  periodicidad: PlanPeriodicidad,
+  plan: Pick<Plan, "id" | "periodicidad" | "codigo" | "nombre">,
   overrides: Record<string, PlanPastelThemeId>
 ): PlanPastelTheme {
-  const chosenId =
-    overrides[planId] ?? getDefaultThemeIdForPeriodicidad(periodicidad);
-  return getThemeById(chosenId);
+  const tier = [plan.codigo, plan.nombre]
+    .flatMap((value) => value.toUpperCase().split(/[^A-Z]+/))
+    .find((word) => Object.hasOwn(COMMERCIAL_THEMES, word));
+  const defaultTheme = tier
+    ? COMMERCIAL_THEMES[tier]
+    : getDefaultThemeIdForPeriodicidad(plan.periodicidad);
+  return getThemeById(overrides[plan.id] ?? defaultTheme);
 }

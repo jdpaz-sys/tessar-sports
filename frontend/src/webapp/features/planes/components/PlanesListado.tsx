@@ -1,3 +1,4 @@
+import { PlanCuotasResumen } from "./PlanCuotasResumen";
 import { formatSoles } from "@/webapp/lib/peruFormat";
 import { Archive, Check, Palette, Pencil, Plus, RotateCcw } from "lucide-react";
 import { PLAN_PASTEL_THEMES, type PlanPastelThemeId, resolvePlanTheme } from "@/webapp/features/planes/planThemeStorage";
@@ -70,19 +71,16 @@ export function PlanesListado({
           className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
         >
           {filteredPlanes.map((plan) => {
-            const theme = resolvePlanTheme(
-              plan.id,
-              plan.periodicidad,
-              themeOverrides
-            );
+            const isTrial = plan.periodicidad === "PRUEBA";
+            const theme = resolvePlanTheme(plan, themeOverrides);
             const colorMenuOpen = openColorPlanId === plan.id;
             const isToggling = togglingPlanId === plan.id;
 
             return (
               <article
                 key={plan.id}
-                className="relative flex flex-col justify-between rounded-2xl border p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors sm:p-5"
-                style={{
+                className={`relative flex flex-col justify-between rounded-2xl border p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors sm:p-5 ${isTrial ? "border-slate-300 bg-slate-100 text-slate-800" : ""}`}
+                style={isTrial ? undefined : {
                   backgroundColor: theme.bg,
                   borderColor: theme.border,
                   color: theme.textPrimary,
@@ -101,7 +99,7 @@ export function PlanesListado({
                     </div>
 
                     <div className="flex items-center gap-1">
-                      <div className="relative" data-color-popover-root>
+                      {!isTrial && <div className="relative" data-color-popover-root>
                         <button
                           type="button"
                           onClick={() =>
@@ -153,7 +151,7 @@ export function PlanesListado({
                             </div>
                           </div>
                         )}
-                      </div>
+                      </div>}
 
                       <button
                         type="button"
@@ -169,7 +167,7 @@ export function PlanesListado({
                   {/* Cuerpo fiel al boceto: nombre, precio mono grande, duración e ícono limpio */}
                   <div className="mt-2.5 flex items-center justify-between gap-4">
                     <div className="min-w-0 flex-1">
-                      <h2 className="truncate text-lg font-bold text-[#0F172A]">
+                      <h2 className="truncate text-lg font-bold">
                         {plan.nombre}
                       </h2>
                       <p className="tabular-mono mt-0.5 text-[26px] font-bold leading-tight text-[#0F172A]">
@@ -185,6 +183,8 @@ export function PlanesListado({
 
                     <PeriodicidadIcon periodicidad={plan.periodicidad} />
                   </div>
+
+                  <PlanCuotasResumen plan={plan} />
 
                   {plan.descripcion && (
                     <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-[#334155]">

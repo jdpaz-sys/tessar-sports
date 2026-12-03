@@ -3,7 +3,6 @@ import {
   type FormEvent,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -11,11 +10,10 @@ import {
 } from "react";
 import { createAdminComplejo } from "@/webapp/api/admin";
 import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
-import type { Plan } from "@/webapp/types/admin";
+import type { CreateDuenoInput, Plan } from "@/webapp/types/admin";
 import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import {
   type EphemeralCreatedCredentials,
-  EMAIL_SIMPLE_REGEX,
   SLUG_FORMAT_REGEX,
   defaultSubscriptionAmount,
   requiresPriceReason,
@@ -26,11 +24,14 @@ import {
   generateSecurePassword,
 } from "./complejoHelpers";
 
+import { esPlanPagado, leerDiasRegalo, subscriptionErrorMessage } from "./regaloSuscripcion";
+import { validarDuenoNuevo } from "./validarDuenoNuevo";
+
 interface ComplejoAltaOptions {
   planesActivos: Plan[];
   setSelectedComplejoId: Dispatch<SetStateAction<string | null>>;
   setCreateOpen: Dispatch<SetStateAction<boolean>>;
-  onCreated: (credentials: EphemeralCreatedCredentials) => Promise<void>;
+  onCreated: (credentials: EphemeralCreatedCredentials | null) => Promise<void>;
 }
 
 export function useComplejoAlta({
@@ -40,6 +41,8 @@ export function useComplejoAlta({
   onCreated,
 }: ComplejoAltaOptions) {
   const acquireCreateSubmit = useSubmitLock();
+  const [esSedeAdicional, setEsSedeAdicional] = useState(false);
+  const [duenoId, setDuenoId] = useState("");
   const [createNombre, setCreateNombre] = useState("");
   const [createSlug, setCreateSlug] = useState("");
   const [createDescripcion, setCreateDescripcion] = useState("");
@@ -71,32 +74,15 @@ export function useComplejoAlta({
   const [creating, setCreating] = useState(false);
   const createAbortRef = useRef<AbortController | null>(null);
   const createFormScrollRef = useRef<HTMLFormElement | null>(null);
-  // Plan seleccionado efectivo en "+ Nuevo complejo"
-  const selectedCreatePlan = useMemo<Plan | null>(() => {
-    if (planesActivos.length === 0) {
-      return null;
-    }
-    if (createPlanId) {
-      const found = planesActivos.find((p) => p.id === createPlanId);
-      if (found) {
-        return found;
-      }
-    }
-    return planesActivos[0];
-  }, [planesActivos, createPlanId]);
-
-  const effectiveCreateMonto = useMemo(() => {
-    if (createMontoTouched) {
-      return createMontoCobrado;
-    }
-    return defaultSubscriptionAmount(selectedCreatePlan);
-  }, [createMontoTouched, createMontoCobrado, selectedCreatePlan]);
-
+  const selectedCreatePlan = planesActivos.find((plan) => plan.id === createPlanId) ?? planesActivos[0] ?? null;
+  const effectiveCreateMonto = createMontoTouched ? createMontoCobrado : defaultSubscriptionAmount(selectedCreatePlan);
   const createReasonRequired = requiresPriceReason(effectiveCreateMonto, selectedCreatePlan);
   useEffect(() => () => createAbortRef.current?.abort(), []);
 
   const openCreateDrawer = useCallback(() => {
     setSelectedComplejoId(null);
+    setEsSedeAdicional(false);
+    setDuenoId("");
     setCreateNombre("");
     setCreateSlug("");
     setCreateDescripcion("");
@@ -184,46 +170,22 @@ export function useComplejoAlta({
       fieldErrs.distrito = "Máximo 80 caracteres.";
     }
 
+    let duenoNuevo: CreateDuenoInput | null = null;
+    let monto = 0;
+    let diasRegalo = 0;
     const targetPlanId = selectedCreatePlan?.id ?? "";
-    if (!targetPlanId) {
-      fieldErrs.plan_id = "Selecciona un plan activo para el complejo.";
-    }
-
-    const parsedMonto = validateSubscriptionAmount(
-      fieldErrs,
-      effectiveCreateMonto,
-      createReasonRequired,
-      createObservaciones
-    );
-
-    const cleanDuenoNombre = duenoNombre.trim();
-    if (cleanDuenoNombre.length < 2 || cleanDuenoNombre.length > 150) {
-      fieldErrs["dueno.nombre_completo"] =
-        "Ingresa el nombre completo del dueño (2 a 150 caracteres).";
-    }
-
-    const cleanDuenoEmail = duenoEmail.trim().toLowerCase();
-    if (!EMAIL_SIMPLE_REGEX.test(cleanDuenoEmail)) {
-      fieldErrs["dueno.email"] =
-        "Ingresa un correo electrónico válido para el dueño.";
-    }
-
-    const cleanDuenoTel = duenoTelefono.trim();
-    if (!validatePhoneClient(cleanDuenoTel)) {
-      fieldErrs["dueno.telefono"] =
-        "Ingresa un celular válido para el dueño (7 a 20 caracteres).";
-    }
-
-    if (duenoPassword.length < 8 || duenoPassword.trim() === "") {
-      fieldErrs["dueno.password"] =
-        "La contraseña inicial debe tener al menos 8 caracteres.";
-    } else if (duenoPassword.length > 128) {
-      fieldErrs["dueno.password"] =
-        "La contraseña no debe exceder 128 caracteres.";
-    }
-
-    if (duenoConfirmPassword !== duenoPassword) {
-      fieldErrs.confirmPassword = "Las contraseñas no coinciden.";
+    if (esSedeAdicional) {
+      if (!duenoId) fieldErrs.dueno_id = "Selecciona el dueño de la nueva sede.";
+    } else {
+      if (!targetPlanId) fieldErrs.plan_id = "Selecciona un plan activo para el complejo.";
+      monto = validateSubscriptionAmount(fieldErrs, effectiveCreateMonto, createReasonRequired, createObservaciones);
+      if (esPlanPagado(selectedCreatePlan)) diasRegalo = leerDiasRegalo(event.currentTarget, fieldErrs);
+      duenoNuevo = validarDuenoNuevo({
+        email: duenoEmail,
+        password: duenoPassword,
+        nombre_completo: duenoNombre,
+        telefono: duenoTelefono,
+      }, duenoConfirmPassword, fieldErrs);
     }
 
     if (Object.keys(fieldErrs).length > 0) {
@@ -247,7 +209,6 @@ export function useComplejoAlta({
     setCreateGeneralError(null);
 
     try {
-      const plainPasswordSnapshot = duenoPassword;
       const created = await createAdminComplejo(
         {
           nombre: cleanNombre,
@@ -257,17 +218,15 @@ export function useComplejoAlta({
           departamento: cleanDep,
           provincia: cleanProv,
           distrito: cleanDist,
-          plan_id: targetPlanId,
-          monto_cobrado: toCentimos(parsedMonto) / 100,
-          metodo_pago_saas: createMetodoPago.trim() || undefined,
-          referencia_pago: createReferenciaPago.trim() || undefined,
-          observaciones: createObservaciones.trim() || undefined,
-          dueno: {
-            email: cleanDuenoEmail,
-            password: plainPasswordSnapshot,
-            nombre_completo: cleanDuenoNombre,
-            telefono: cleanDuenoTel,
-          },
+          ...(duenoNuevo ? {
+            plan_id: targetPlanId,
+            dias_regalo: diasRegalo,
+            monto_cobrado: toCentimos(monto) / 100,
+            metodo_pago_saas: createMetodoPago.trim() || undefined,
+            referencia_pago: createReferenciaPago.trim() || undefined,
+            observaciones: createObservaciones.trim() || undefined,
+            dueno: duenoNuevo,
+          } : { dueno_id: duenoId }),
         },
         controller.signal
       );
@@ -277,13 +236,13 @@ export function useComplejoAlta({
       }
 
       setCreateOpen(false);
-      await onCreated({
+      await onCreated(duenoNuevo ? {
         complejoNombre: created.nombre,
         slug: created.slug,
         duenoNombre: created.dueno.nombre_completo,
         email: created.dueno.email,
-        password: plainPasswordSnapshot,
-      });
+        password: duenoNuevo.password,
+      } : null);
     } catch (err: unknown) {
       if (controller.signal.aborted || isAbortError(err)) {
         return;
@@ -303,7 +262,7 @@ export function useComplejoAlta({
         if (Object.keys(mappedErrors).length > 0) {
           setCreateFieldErrors(mappedErrors);
         }
-        setCreateGeneralError(err.message);
+        setCreateGeneralError(subscriptionErrorMessage(err));
       } else {
         setCreateGeneralError(
           "No se pudo registrar el complejo. Verifica tu conexión e inténtalo de nuevo."
@@ -338,6 +297,9 @@ export function useComplejoAlta({
       setCreateDistrito,
       createDescripcion,
       setCreateDescripcion,
+    },
+    suscripcionFields: {
+      createFieldErrors,
       selectedCreatePlan,
       setCreatePlanId,
       setCreateMontoTouched,
@@ -366,6 +328,17 @@ export function useComplejoAlta({
       setShowCreatePassword,
       duenoConfirmPassword,
       setDuenoConfirmPassword,
+    },
+    modoAlta: {
+      esSedeAdicional,
+      cambiarModo: (esAdicional: boolean) => {
+        setEsSedeAdicional(esAdicional);
+        setCreateFieldErrors({});
+        setCreateGeneralError(null);
+      },
+      duenoId,
+      setDuenoId,
+      errorDueno: createFieldErrors.dueno_id,
     },
     altaDrawer: {
       createFormScrollRef,

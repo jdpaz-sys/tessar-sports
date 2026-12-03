@@ -8,8 +8,8 @@ export function PeriodicidadBadge({
 }) {
   if (periodicidad === "PRUEBA") {
     return (
-      <span className="inline-flex items-center rounded-full bg-[#DBEAFE] px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#1E40AF]">
-        PRUEBA
+      <span className="inline-flex items-center rounded-full bg-slate-200 px-2.5 py-1 text-[11px] font-bold tracking-wide text-slate-800">
+        PRUEBA GRATUITA
       </span>
     );
   }
@@ -34,7 +34,7 @@ export function PeriodicidadIcon({
 }) {
   if (periodicidad === "PRUEBA") {
     return (
-      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-slate-900/6 bg-white/85 text-[#1E40AF] shadow-2xs">
+      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-slate-900/6 bg-white/85 text-slate-700 shadow-2xs">
         <FlaskConical className="h-6 w-6" />
       </div>
     );

@@ -6,25 +6,19 @@ import type {
   ComplejoItem,
   ComplejosListResponse,
   CreateComplejoRequest,
-  CreatePlanRequest,
   EstadoHistorialSuscripcion,
   EstadoSuscripcion,
   ListComplejosParams,
   MetricasGlobalesResponse,
   OperacionSuscripcionResponse,
-  Plan,
   RenovarSuscripcionRequest,
   SuscripcionHistorialItem,
-  UpdatePlanRequest,
 } from "@/webapp/types/admin";
 
-export const ADMIN_CACHE_KEYS = {
-  metricas: "admin:metricas",
-  planesPrefix: "admin:planes",
-  planesAll: "admin:planes:all",
-  planesActivos: "admin:planes:true",
-  complejosPrefix: "admin:complejos",
-} as const;
+import { ADMIN_CACHE_KEYS } from "./adminCacheKeys";
+
+export { ADMIN_CACHE_KEYS } from "./adminCacheKeys";
+export { createAdminPlan, listAdminPlanes, updateAdminPlan } from "./adminPlanes";
 
 export function buildAdminComplejosListKey(
   params: ListComplejosParams = {}
@@ -58,16 +52,6 @@ function normalizeEstadoHistorial(value: unknown): EstadoHistorialSuscripcion {
     return "CANCELADA";
   }
   return normalizeEstadoSuscripcion(value);
-}
-
-function normalizePlan(raw: Plan): Plan {
-  return {
-    ...raw,
-    cantidad_duracion: toFiniteNumber(raw.cantidad_duracion, 1),
-    precio: toFiniteNumber(raw.precio, 0),
-    descripcion: raw.descripcion ?? null,
-    activo: Boolean(raw.activo),
-  };
 }
 
 function normalizeComplejoItem(raw: ComplejoItem): ComplejoItem {
@@ -109,6 +93,7 @@ function normalizeHistorialItem(
 ): SuscripcionHistorialItem {
   return {
     id: raw.id ?? "",
+    dias_regalo: toFiniteNumber(raw.dias_regalo, 0),
     complejo_id: raw.complejo_id ?? "",
     plan_id: raw.plan_id ?? "",
     plan_nombre: raw.plan_nombre ?? "",
@@ -131,6 +116,7 @@ function normalizeComplejoDetalle(
 ): ComplejoDetalleResponse {
   return {
     ...normalizeComplejoItem(raw),
+    dias_regalo_disponible: raw.dias_regalo_disponible === true,
     historial: Array.isArray(raw.historial)
       ? raw.historial.map(normalizeHistorialItem)
       : [],
@@ -176,10 +162,7 @@ function normalizeMetricas(
   };
 }
 
-function invalidateComplejoAndMetricasCache(complejoId?: string): void {
-  if (complejoId) {
-    invalidateCache(buildAdminComplejoDetailKey(complejoId));
-  }
+function invalidateComplejoAndMetricasCache(): void {
   invalidateCache(ADMIN_CACHE_KEYS.complejosPrefix);
   invalidateCache(ADMIN_CACHE_KEYS.metricas);
 }
@@ -196,103 +179,6 @@ export async function getAdminMetricas(
   setCachedData(ADMIN_CACHE_KEYS.metricas, normalized);
   return normalized;
 }
-
-export async function listAdminPlanes(
-  params?: { activo?: boolean },
-  signal?: AbortSignal
-): Promise<Plan[]> {
-  const query =
-    params?.activo !== undefined ? `?activo=${String(params.activo)}` : "";
-  const raw = await apiRequest<Plan[] | null>(`/admin/planes${query}`, {
-    method: "GET",
-    auth: true,
-    signal,
-  });
-  const items = Array.isArray(raw) ? raw.map(normalizePlan) : [];
-  const cacheKey =
-    params?.activo === undefined
-      ? ADMIN_CACHE_KEYS.planesAll
-      : `${ADMIN_CACHE_KEYS.planesPrefix}:${String(params.activo)}`;
-  setCachedData(cacheKey, items);
-  return items;
-}
-
-export async function createAdminPlan(
-  input: CreatePlanRequest,
-  signal?: AbortSignal
-): Promise<Plan> {
-  const periodicidad = input.periodicidad;
-  const precio =
-    periodicidad === "PRUEBA"
-      ? 0
-      : Math.round(toFiniteNumber(input.precio, 0) * 100) / 100;
-
-  // Serialización estricta compatible con DisallowUnknownFields() en Go (nunca incluye color_pastel)
-  const payload: Record<string, unknown> = {
-    codigo: input.codigo ? input.codigo.trim().toUpperCase() : "",
-    nombre: input.nombre.trim(),
-    periodicidad,
-    unidad_duracion: input.unidad_duracion,
-    cantidad_duracion: Math.trunc(toFiniteNumber(input.cantidad_duracion, 1)),
-    precio,
-  };
-
-  const cleanDesc = input.descripcion?.trim();
-  if (cleanDesc) {
-    payload.descripcion = cleanDesc;
-  }
-  if (input.activo !== undefined) {
-    payload.activo = Boolean(input.activo);
-  }
-
-  const created = await apiRequest<Plan>("/admin/planes", {
-    method: "POST",
-    body: payload,
-    auth: true,
-    signal,
-  });
-
-  invalidateCache(ADMIN_CACHE_KEYS.planesPrefix);
-  invalidateCache(ADMIN_CACHE_KEYS.metricas);
-  return normalizePlan(created);
-}
-
-export async function updateAdminPlan(
-  planId: string,
-  input: UpdatePlanRequest,
-  signal?: AbortSignal
-): Promise<Plan> {
-  // Serialización estricta compatible con DisallowUnknownFields() en Go (nunca incluye color_pastel)
-  const payload: Record<string, unknown> = {};
-  if (input.nombre !== undefined) {
-    payload.nombre = input.nombre.trim();
-  }
-  if (input.precio !== undefined) {
-    payload.precio = Math.round(toFiniteNumber(input.precio, 0) * 100) / 100;
-  }
-  if (input.descripcion !== undefined) {
-    payload.descripcion = input.descripcion.trim();
-  }
-  if (input.activo !== undefined) {
-    payload.activo = Boolean(input.activo);
-  }
-
-  const updated = await apiRequest<Plan>(
-    `/admin/planes/${encodeURIComponent(planId)}`,
-    {
-      method: "PATCH",
-      body: payload,
-      auth: true,
-      signal,
-    }
-  );
-
-  invalidateCache(ADMIN_CACHE_KEYS.planesPrefix);
-  invalidateCache(ADMIN_CACHE_KEYS.metricas);
-  return normalizePlan(updated);
-}
-
-// ---------- Endpoints de Complejos B2B y Suscripciones (Fase 4B.2) ----------
 
 export async function listAdminComplejos(
   params: ListComplejosParams = {},
@@ -355,61 +241,26 @@ export async function createAdminComplejo(
   input: CreateComplejoRequest,
   signal?: AbortSignal
 ): Promise<ComplejoDetalleResponse> {
-  // Serialización 1:1 con suscripciones.CreateComplejoRequest (DisallowUnknownFields)
-  const payload: Record<string, unknown> = {
+  const payload = {
     nombre: input.nombre.trim(),
-    plan_id: input.plan_id.trim(),
-    dueno: {
-      email: input.dueno.email.trim().toLowerCase(),
-      password: input.dueno.password,
-      nombre_completo: input.dueno.nombre_completo.trim(),
-      telefono: input.dueno.telefono.trim(),
-    },
+    slug: input.slug?.trim() || undefined,
+    descripcion: input.descripcion?.trim() || undefined,
+    telefono_contacto: input.telefono_contacto?.trim() || undefined,
+    departamento: input.departamento?.trim() || undefined,
+    provincia: input.provincia?.trim() || undefined,
+    distrito: input.distrito?.trim() || undefined,
+    ...(input.dueno
+      ? {
+          ...subscriptionPayload(input),
+          dueno: {
+            email: input.dueno.email.trim().toLowerCase(),
+            password: input.dueno.password,
+            nombre_completo: input.dueno.nombre_completo.trim(),
+            telefono: input.dueno.telefono.trim(),
+          },
+        }
+      : { dueno_id: input.dueno_id.trim() }),
   };
-
-  const cleanSlug = input.slug?.trim();
-  if (cleanSlug) {
-    payload.slug = cleanSlug;
-  }
-  const cleanDescripcion = input.descripcion?.trim();
-  if (cleanDescripcion) {
-    payload.descripcion = cleanDescripcion;
-  }
-  const cleanTelefonoContacto = input.telefono_contacto?.trim();
-  if (cleanTelefonoContacto) {
-    payload.telefono_contacto = cleanTelefonoContacto;
-  }
-  const cleanDepartamento = input.departamento?.trim();
-  if (cleanDepartamento) {
-    payload.departamento = cleanDepartamento;
-  }
-  const cleanProvincia = input.provincia?.trim();
-  if (cleanProvincia) {
-    payload.provincia = cleanProvincia;
-  }
-  const cleanDistrito = input.distrito?.trim();
-  if (cleanDistrito) {
-    payload.distrito = cleanDistrito;
-  }
-  if (
-    input.monto_cobrado !== undefined &&
-    Number.isFinite(input.monto_cobrado)
-  ) {
-    payload.monto_cobrado =
-      Math.round(toFiniteNumber(input.monto_cobrado, 0) * 100) / 100;
-  }
-  const cleanMetodoPago = input.metodo_pago_saas?.trim();
-  if (cleanMetodoPago) {
-    payload.metodo_pago_saas = cleanMetodoPago;
-  }
-  const cleanReferenciaPago = input.referencia_pago?.trim();
-  if (cleanReferenciaPago) {
-    payload.referencia_pago = cleanReferenciaPago;
-  }
-  const cleanObservaciones = input.observaciones?.trim();
-  if (cleanObservaciones) {
-    payload.observaciones = cleanObservaciones;
-  }
 
   const created = await apiRequest<ComplejoDetalleResponse>(
     "/admin/complejos",
@@ -422,9 +273,23 @@ export async function createAdminComplejo(
   );
 
   const normalized = normalizeComplejoDetalle(created);
-  invalidateComplejoAndMetricasCache(normalized.id);
+  invalidateComplejoAndMetricasCache();
   setCachedData(buildAdminComplejoDetailKey(normalized.id), normalized);
   return normalized;
+}
+
+function subscriptionPayload(input: RenovarSuscripcionRequest) {
+  const monto = input.monto_cobrado;
+  return {
+    plan_id: input.plan_id.trim(),
+    dias_regalo: input.dias_regalo,
+    monto_cobrado: monto !== undefined && Number.isFinite(monto)
+      ? Math.round(monto * 100) / 100
+      : undefined,
+    metodo_pago_saas: input.metodo_pago_saas?.trim() || undefined,
+    referencia_pago: input.referencia_pago?.trim() || undefined,
+    observaciones: input.observaciones?.trim() || undefined,
+  };
 }
 
 export async function renovarAdminSuscripcion(
@@ -432,42 +297,18 @@ export async function renovarAdminSuscripcion(
   input: RenovarSuscripcionRequest,
   signal?: AbortSignal
 ): Promise<OperacionSuscripcionResponse> {
-  // Serialización 1:1 con suscripciones.RenovarSuscripcionRequest (DisallowUnknownFields)
-  const payload: Record<string, unknown> = {
-    plan_id: input.plan_id.trim(),
-  };
-  if (
-    input.monto_cobrado !== undefined &&
-    Number.isFinite(input.monto_cobrado)
-  ) {
-    payload.monto_cobrado =
-      Math.round(toFiniteNumber(input.monto_cobrado, 0) * 100) / 100;
-  }
-  const cleanMetodoPago = input.metodo_pago_saas?.trim();
-  if (cleanMetodoPago) {
-    payload.metodo_pago_saas = cleanMetodoPago;
-  }
-  const cleanReferenciaPago = input.referencia_pago?.trim();
-  if (cleanReferenciaPago) {
-    payload.referencia_pago = cleanReferenciaPago;
-  }
-  const cleanObservaciones = input.observaciones?.trim();
-  if (cleanObservaciones) {
-    payload.observaciones = cleanObservaciones;
-  }
-
   const res = await apiRequest<OperacionSuscripcionResponse>(
     `/admin/complejos/${encodeURIComponent(complejoId)}/suscripciones/renovar`,
     {
       method: "POST",
-      body: payload,
+      body: subscriptionPayload(input),
       auth: true,
       signal,
     }
   );
 
   const normalized = normalizeOperacionSuscripcion(res);
-  invalidateComplejoAndMetricasCache(complejoId);
+  invalidateComplejoAndMetricasCache();
   return normalized;
 }
 
@@ -500,7 +341,7 @@ export async function updateAdminSuscripcionEstado(
   );
 
   const normalized = normalizeOperacionSuscripcion(res);
-  invalidateComplejoAndMetricasCache(complejoId);
+  invalidateComplejoAndMetricasCache();
   return normalized;
 }
 

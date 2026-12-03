@@ -25,6 +25,7 @@ import { ComplejosListado } from "./complejos/ComplejosListado";
 import { ComplejosFiltros } from "./complejos/ComplejosFiltros";
 import { CredencialesAlta } from "./complejos/CredencialesAlta";
 import { useComplejoAlta } from "./complejos/useComplejoAlta";
+import { useDuenosSedes } from "./complejos/useDuenosSedes";
 import { useComplejoDetalle } from "./complejos/useComplejoDetalle";
 
 export function AdminComplejosView() {
@@ -104,6 +105,8 @@ export function AdminComplejosView() {
     complejoFields,
     duenoFields,
     altaDrawer,
+    modoAlta,
+    suscripcionFields,
   } = useComplejoAlta({
     planesActivos,
     setSelectedComplejoId,
@@ -111,6 +114,7 @@ export function AdminComplejosView() {
     onCreated: async (credentials) => {
       setCredentialsCopied(false);
       setCreatedCredentials(credentials);
+      if (!credentials) showTransientBanner("La sede se agregó correctamente.");
       if (estadoFilter !== "TODOS" || porVencer7Dias || page !== 1) {
         setEstadoFilter("TODOS");
         setPorVencer7Dias(false);
@@ -137,6 +141,9 @@ export function AdminComplejosView() {
     showTransientBanner,
     revalidateList,
   });
+  const directorio = useDuenosSedes((createOpen && modoAlta.esSedeAdicional) || activeOperation === "renovar");
+  const sedesDelDueno = directorio.data?.find((dueno) => dueno.id === complejoDetail?.dueno.id)?.sedes;
+
   useEffect(() => {
     if (!createOpen && !selectedComplejoId) {
       return;
@@ -218,7 +225,6 @@ export function AdminComplejosView() {
         <NuevoQueryTrigger path="/admin/complejos" onOpenCreate={openCreateDrawer} />
       </Suspense>
 
-      {/* Cabecera fiel al boceto móvil y limpia en escritorio */}
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <h1 className="text-[28px] font-bold tracking-tight text-[#0F172A] sm:text-3xl">
@@ -262,7 +268,6 @@ export function AdminComplejosView() {
         handleCopyCredentials={handleCopyCredentials}
         credentialsCopied={credentialsCopied}
       />
-      {/* Aviso transitorio de operaciones */}
       {feedbackBanner && (
         <output className="flex items-center gap-2.5 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-sm font-medium text-[#065F46]">
           <Check className="h-4 w-4 shrink-0 text-[#059669]" />
@@ -308,6 +313,9 @@ export function AdminComplejosView() {
       {createOpen && (
         <ComplejoAltaDrawer
           {...altaDrawer}
+          modoAlta={modoAlta}
+          suscripcionFields={suscripcionFields}
+          directorio={directorio}
           complejoFields={complejoFields}
           duenoFields={duenoFields}
           closeCreateDrawer={closeCreateDrawer}
@@ -328,6 +336,7 @@ export function AdminComplejosView() {
               activeOperation={activeOperation}
               handleToggleOperation={handleToggleOperation}
               renovacion={renovacion}
+              sedesDelDueno={sedesDelDueno}
               cambioEstado={cambioEstado}
               isPlanesLoading={isPlanesLoading}
               planesActivos={planesActivos}

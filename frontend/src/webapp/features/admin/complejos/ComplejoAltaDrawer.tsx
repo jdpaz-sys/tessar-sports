@@ -1,3 +1,6 @@
+import { ComplejoAltaModo } from "./ComplejoAltaModo";
+import { ComplejoAltaSuscripcion } from "./ComplejoAltaSuscripcion";
+import type { useDuenosSedes } from "./useDuenosSedes";
 import type { useComplejoAlta } from "./useComplejoAlta";
 import { AlertCircle, ArrowRight, X } from "lucide-react";
 import Link from "next/link";
@@ -8,6 +11,9 @@ import { CuentaDuenoFields } from "./CuentaDuenoFields";
 import { ComplejoAltaFields } from "./ComplejoAltaFields";
 
 interface ComplejoAltaDrawerProps {
+  modoAlta: ReturnType<typeof useComplejoAlta>["modoAlta"];
+  suscripcionFields: ReturnType<typeof useComplejoAlta>["suscripcionFields"];
+  directorio: ReturnType<typeof useDuenosSedes>;
   duenoFields: ReturnType<typeof useComplejoAlta>["duenoFields"];
   complejoFields: ReturnType<typeof useComplejoAlta>["complejoFields"];
   closeCreateDrawer: () => void;
@@ -22,6 +28,9 @@ interface ComplejoAltaDrawerProps {
 }
 
 export function ComplejoAltaDrawer({
+  modoAlta,
+  suscripcionFields,
+  directorio,
   duenoFields,
   complejoFields,
   closeCreateDrawer,
@@ -34,6 +43,7 @@ export function ComplejoAltaDrawer({
   isPlanesLoading,
   planesActivos,
 }: ComplejoAltaDrawerProps) {
+  const { esSedeAdicional } = modoAlta;
   return (
     <div
       role="dialog"
@@ -55,9 +65,6 @@ export function ComplejoAltaDrawer({
             >
               Nuevo complejo
             </h2>
-            <p className="text-xs text-[#64748B]">
-              Alta atómica de complejo, suscripción y cuenta del dueño
-            </p>
           </div>
           <button
             type="button"
@@ -86,7 +93,9 @@ export function ComplejoAltaDrawer({
             </div>
           )}
 
-          {planesError && (
+          <ComplejoAltaModo {...modoAlta} creando={creating} directorio={directorio} />
+
+          {!esSedeAdicional && planesError && (
             <div
               role="alert"
               className="flex items-center justify-between gap-2 rounded-xl border border-[#FECDD3] bg-[#FFF1F2] p-3 text-xs text-[#DC2626]"
@@ -104,8 +113,8 @@ export function ComplejoAltaDrawer({
             </div>
           )}
 
-          {!isPlanesLoading && !planesError && planesActivos.length === 0 && (
-            <div className="rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-4 text-xs text-[#92400E]">
+          {!esSedeAdicional && !isPlanesLoading && !planesError && planesActivos.length === 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-slate-100 p-4 text-xs text-slate-700">
               <p className="font-bold text-[#0F172A]">
                 No hay planes activos en el catálogo
               </p>
@@ -123,11 +132,13 @@ export function ComplejoAltaDrawer({
             </div>
           )}
 
-          {/* SECCIÓN 1: COMPLEJO Y SUSCRIPCIÓN */}
-          <ComplejoAltaFields {...complejoFields} isPlanesLoading={isPlanesLoading} planesActivos={planesActivos} />
-
-          {/* SECCIÓN 2: CUENTA DEL DUEÑO */}
-          <CuentaDuenoFields {...duenoFields} />
+          <ComplejoAltaFields {...complejoFields} />
+          {!esSedeAdicional && (
+            <>
+              <ComplejoAltaSuscripcion {...suscripcionFields} isPlanesLoading={isPlanesLoading} planesActivos={planesActivos} />
+              <CuentaDuenoFields {...duenoFields} />
+            </>
+          )}
 
           <div className="flex gap-3 pt-1">
             <button
@@ -140,10 +151,12 @@ export function ComplejoAltaDrawer({
             </button>
             <button
               type="submit"
-              disabled={creating || planesActivos.length === 0}
+              disabled={creating || (esSedeAdicional
+                ? !directorio.data?.some((dueno) => dueno.id === modoAlta.duenoId)
+                : planesActivos.length === 0)}
               className="min-h-[48px] flex-1 rounded-xl bg-[#10B981] px-4 text-sm font-semibold text-white hover:bg-[#059669] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {creating ? "Registrando..." : "Crear complejo"}
+              {creating ? "Registrando…" : esSedeAdicional ? "Agregar sede" : "Crear complejo"}
             </button>
           </div>
         </form>

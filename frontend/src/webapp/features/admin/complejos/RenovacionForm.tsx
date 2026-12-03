@@ -1,3 +1,4 @@
+import { DiasRegaloField } from "./DiasRegaloField";
 import { AlertCircle } from "lucide-react";
 import Link from "next/link";
 import type { FormEvent, Dispatch, SetStateAction } from "react";
@@ -11,6 +12,8 @@ interface RenovacionFormProps {
   isPlanesLoading: boolean;
   planesActivos: Plan[];
   selectedRenovarPlan: Plan | null;
+  planConRegalo: Plan | null;
+  sedesDelDueno?: number;
   setRenovarPlanId: Dispatch<SetStateAction<string>>;
   setRenovarMontoTouched: Dispatch<SetStateAction<boolean>>;
   renovarFieldErrors: Record<string, string>;
@@ -33,6 +36,8 @@ export function RenovacionForm({
   isPlanesLoading,
   planesActivos,
   selectedRenovarPlan,
+  planConRegalo,
+  sedesDelDueno,
   setRenovarPlanId,
   setRenovarMontoTouched,
   renovarFieldErrors,
@@ -74,6 +79,14 @@ export function RenovacionForm({
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{renovarGeneralError}</span>
         </div>
+      )}
+
+      {(sedesDelDueno === undefined || sedesDelDueno > 1) && (
+        <p className="rounded-lg bg-slate-100 p-3 text-xs text-slate-700">
+          {sedesDelDueno === undefined
+            ? "Si el dueño tiene varias sedes, la renovación sincroniza la vigencia en todas ellas."
+            : `La renovación sincroniza la vigencia en las ${sedesDelDueno} sedes del dueño.`}
+        </p>
       )}
 
       {!isPlanesLoading && planesActivos.length === 0 ? (
@@ -118,6 +131,10 @@ export function RenovacionForm({
               </p>
             )}
           </div>
+
+          {planConRegalo && (
+            <DiasRegaloField plan={planConRegalo} error={renovarFieldErrors.dias_regalo} renovacion />
+          )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>

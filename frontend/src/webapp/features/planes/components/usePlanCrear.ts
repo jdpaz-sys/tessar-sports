@@ -1,3 +1,4 @@
+import { CUOTAS_INICIALES, PLANTILLAS_PLAN, cuotasDraft, parseCuotas } from "./planCuotas";
 import {
   type FormEvent,
   useCallback,
@@ -11,6 +12,7 @@ import {
   getDefaultThemeIdForPeriodicidad,
   type PlanPastelThemeId,
   savePlanTheme,
+  resolvePlanTheme,
 } from "@/webapp/features/planes/planThemeStorage";
 import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import type { PlanPeriodicidad, PlanUnidadDuracion } from "@/webapp/types/admin";
@@ -31,6 +33,7 @@ export function usePlanCrear({
   revalidate,
 }: PlanCrearOptions) {
   const acquireSubmit = useSubmitLock();
+  const [cuotas, setCuotas] = useState(() => cuotasDraft(CUOTAS_INICIALES));
   const [createOpen, setCreateOpen] = useState(false);
   const [createNombre, setCreateNombre] = useState("");
   const [createCodigo, setCreateCodigo] = useState("");
@@ -52,6 +55,7 @@ export function usePlanCrear({
   );
   const [creating, setCreating] = useState(false);
   const openCreateDrawer = useCallback(() => {
+    setCuotas(cuotasDraft(CUOTAS_INICIALES));
     setCreateNombre("");
     setCreateCodigo("");
     setCreatePeriodicidad("MENSUAL");
@@ -90,6 +94,20 @@ export function usePlanCrear({
     }
   };
 
+  const applyTemplate = (template: (typeof PLANTILLAS_PLAN)[number]) => {
+    handlePeriodicidadChange(template.periodicidad);
+    setCreateNombre(template.nombre);
+    setCreateCodigo("");
+    setCreateCantidad(String(template.cantidad_duracion));
+    setCreateCustomThemeTouched(false);
+    setCreateThemeId(resolvePlanTheme({
+      id: "", codigo: "", nombre: template.nombre, periodicidad: template.periodicidad,
+    }, {}).id);
+    setCuotas(cuotasDraft(template.cuotas));
+    setCreateFieldErrors({});
+    setCreateGeneralError(null);
+  };
+
   const handleCreateSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (creating) {
@@ -97,6 +115,7 @@ export function usePlanCrear({
     }
 
     const fieldErrs: Record<string, string> = {};
+    const config = parseCuotas(cuotas, fieldErrs);
     const cleanNombre = createNombre.trim();
     const nameError = validatePlanName(cleanNombre);
     if (nameError) {
@@ -139,6 +158,7 @@ export function usePlanCrear({
     try {
       const created = await createAdminPlan(
         {
+          ...config,
           codigo: createCodigo.trim() || undefined,
           nombre: cleanNombre,
           periodicidad: createPeriodicidad,
@@ -155,7 +175,9 @@ export function usePlanCrear({
         return;
       }
 
-      savePlanTheme(created.id, createThemeId);
+      if (createCustomThemeTouched && created.periodicidad !== "PRUEBA") {
+        savePlanTheme(created.id, createThemeId);
+      }
       setCreateOpen(false);
       setActiveTab("activos");
       showTransientBanner(`Plan "${created.nombre}" creado correctamente.`);
@@ -192,6 +214,9 @@ export function usePlanCrear({
     openCreateDrawer,
     crearPlan: {
       setCreateOpen,
+      cuotas,
+      setCuotas,
+      applyTemplate,
       handleCreateSubmit,
       createGeneralError,
       createNombre,

@@ -62,6 +62,11 @@ export function SuscripcionHistorial({
                   <PeriodicidadTag
                     periodicidad={evento.periodicidad}
                   />
+                  {evento.dias_regalo > 0 && (
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">
+                      +{evento.dias_regalo} {evento.dias_regalo === 1 ? "día regalo" : "días regalo"}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2">

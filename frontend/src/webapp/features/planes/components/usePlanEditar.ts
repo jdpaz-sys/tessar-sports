@@ -1,3 +1,4 @@
+import { CUOTAS_INICIALES, cuotasDraft, parseCuotas } from "./planCuotas";
 import { toCentimos } from "@/webapp/lib/peruFormat";
 import { validatePlanName, validatePlanPrice } from "./planHelpers";
 import { type FormEvent, useState, type RefObject } from "react";
@@ -21,6 +22,7 @@ export function usePlanEditar({
   revalidate,
 }: PlanEditarOptions) {
   const acquireSubmit = useSubmitLock();
+  const [cuotas, setCuotas] = useState(() => cuotasDraft(CUOTAS_INICIALES));
   const [editingPlan, setEditingPlan] = useState<Plan | null>(null);
   const [editNombre, setEditNombre] = useState("");
   const [editPrecio, setEditPrecio] = useState("0.00");
@@ -34,11 +36,8 @@ export function usePlanEditar({
   const [editGeneralError, setEditGeneralError] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
   const openEditDrawer = (plan: Plan) => {
-    const resolvedTheme = resolvePlanTheme(
-      plan.id,
-      plan.periodicidad,
-      themeOverrides
-    );
+    const resolvedTheme = resolvePlanTheme(plan, themeOverrides);
+    setCuotas(cuotasDraft(plan));
     setEditingPlan(plan);
     setEditNombre(plan.nombre);
     setEditPrecio(
@@ -57,6 +56,7 @@ export function usePlanEditar({
     }
 
     const fieldErrs: Record<string, string> = {};
+    const config = parseCuotas(cuotas, fieldErrs);
     const cleanNombre = editNombre.trim();
     const nameError = validatePlanName(cleanNombre);
     if (nameError) {
@@ -79,7 +79,11 @@ export function usePlanEditar({
     const cleanDesc = editDescripcion.trim();
     const prevDesc = (editingPlan.descripcion ?? "").trim();
 
-    const patchPayload: UpdatePlanRequest = {};
+    const patchPayload: UpdatePlanRequest = Object.fromEntries(
+      (Object.keys(config) as Array<keyof typeof config>)
+        .filter((key) => config[key] !== editingPlan[key])
+        .map((key) => [key, config[key]])
+    );
     if (cleanNombre !== editingPlan.nombre) {
       patchPayload.nombre = cleanNombre;
     }
@@ -96,10 +100,8 @@ export function usePlanEditar({
       patchPayload.activo = editActivo;
     }
 
-    // Siempre persiste el color pastel localmente por plan.id
-    savePlanTheme(editingPlan.id, editThemeId);
-
     if (Object.keys(patchPayload).length === 0) {
+      if (editingPlan.periodicidad !== "PRUEBA") savePlanTheme(editingPlan.id, editThemeId);
       setEditingPlan(null);
       showTransientBanner("Personalización de tarjeta guardada.");
       return;
@@ -128,6 +130,7 @@ export function usePlanEditar({
         return;
       }
 
+      if (editingPlan.periodicidad !== "PRUEBA") savePlanTheme(editingPlan.id, editThemeId);
       setEditingPlan(null);
       showTransientBanner(`Plan "${updated.nombre}" actualizado.`);
       await revalidate();
@@ -157,6 +160,8 @@ export function usePlanEditar({
     editingPlan,
     openEditDrawer,
     editarPlan: {
+      cuotas,
+      setCuotas,
       setEditingPlan,
       handleEditSubmit,
       editGeneralError,

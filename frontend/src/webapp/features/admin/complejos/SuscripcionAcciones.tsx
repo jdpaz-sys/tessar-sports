@@ -7,6 +7,7 @@ import { CambioEstadoForm } from "./CambioEstadoForm";
 
 interface SuscripcionAccionesProps {
   cambioEstado: ReturnType<typeof useComplejoDetalle>["cambioEstado"];
+  sedesDelDueno?: number;
   renovacion: ReturnType<typeof useComplejoDetalle>["renovacion"];
   activeOperation: DetailOperationTab;
   handleToggleOperation: (tab: Exclude<DetailOperationTab, null>) => void;
@@ -17,6 +18,7 @@ interface SuscripcionAccionesProps {
 export function SuscripcionAcciones({
   cambioEstado,
   renovacion,
+  sedesDelDueno,
   activeOperation,
   handleToggleOperation,
   isPlanesLoading,
@@ -58,6 +60,7 @@ export function SuscripcionAcciones({
       {activeOperation === "renovar" && (
         <RenovacionForm
           {...renovacion}
+          sedesDelDueno={sedesDelDueno}
           isPlanesLoading={isPlanesLoading}
           planesActivos={planesActivos}
         />

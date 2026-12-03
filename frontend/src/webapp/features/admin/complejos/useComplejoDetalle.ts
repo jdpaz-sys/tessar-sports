@@ -2,20 +2,17 @@ import {
   type FormEvent,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type Dispatch,
   type SetStateAction,
 } from "react";
 import {
-  ADMIN_CACHE_KEYS,
-  buildAdminComplejoDetailKey,
-  getAdminComplejo,
   renovarAdminSuscripcion,
   updateAdminSuscripcionEstado,
 } from "@/webapp/api/admin";
-import { useSwrResource } from "@/webapp/api/useSwrResource";
+import { useAdminComplejoResource } from "./useAdminComplejoResource";
+import { esPlanPagado, leerDiasRegalo, subscriptionErrorMessage } from "./regaloSuscripcion";
 import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
 import type { EstadoSuscripcion, Plan } from "@/webapp/types/admin";
 import { ApiClientError, isAbortError } from "@/webapp/types/api";
@@ -45,7 +42,6 @@ export function useComplejoDetalle({
   showTransientBanner,
   revalidateList,
 }: ComplejoDetalleOptions) {
-  // Renovación y cambio de estado se excluyen entre sí.
   const acquireDetailSubmit = useSubmitLock();
   const [activeOperation, setActiveOperation] =
     useState<DetailOperationTab>(null);
@@ -53,7 +49,6 @@ export function useComplejoDetalle({
     null
   );
 
-  // Sub-formulario: Renovar suscripción
   const [renovarPlanId, setRenovarPlanId] = useState("");
   const [renovarMontoCobrado, setRenovarMontoCobrado] = useState("");
   const [renovarMontoTouched, setRenovarMontoTouched] = useState(false);
@@ -68,7 +63,6 @@ export function useComplejoDetalle({
   );
   const [renovando, setRenovando] = useState(false);
 
-  // Sub-formulario: Cambiar estado
   const [nuevoEstado, setNuevoEstado] = useState<EstadoSuscripcion>("ACTIVA");
   const [cambioMotivo, setCambioMotivo] = useState("");
   const [estadoFieldErrors, setEstadoFieldErrors] = useState<
@@ -79,69 +73,22 @@ export function useComplejoDetalle({
   );
   const [cambiandoEstado, setCambiandoEstado] = useState(false);
   const detailMutationAbortRef = useRef<AbortController | null>(null);
-  // Detalle del complejo seleccionado: GET /api/v1/admin/complejos/{id}
-  const detailKey = useMemo(
-    () =>
-      selectedComplejoId
-        ? buildAdminComplejoDetailKey(selectedComplejoId)
-        : `${ADMIN_CACHE_KEYS.complejosPrefix}:detail:none`,
-    [selectedComplejoId]
-  );
-
-  const fetchComplejoDetail = useCallback(
-    (signal: AbortSignal) => {
-      if (!selectedComplejoId) {
-        return Promise.reject(
-          new ApiClientError({
-            status: 400,
-            code: "NO_SELECTION",
-            message: "Sin complejo seleccionado",
-          })
-        );
-      }
-      return getAdminComplejo(selectedComplejoId, signal);
-    },
-    [selectedComplejoId]
-  );
-
   const {
     data: complejoDetail,
     error: detailError,
     isLoading: isDetailLoading,
     isValidating: isDetailValidating,
     revalidate: revalidateDetail,
-  } = useSwrResource(detailKey, fetchComplejoDetail, {
-    enabled: Boolean(selectedComplejoId),
-  });
+  } = useAdminComplejoResource(selectedComplejoId);
 
-  const selectedRenovarPlan = useMemo<Plan | null>(() => {
-    if (planesActivos.length === 0) {
-      return null;
-    }
-    if (renovarPlanId) {
-      const found = planesActivos.find((p) => p.id === renovarPlanId);
-      if (found) {
-        return found;
-      }
-    }
-    if (complejoDetail?.plan_actual?.id) {
-      const currentActive = planesActivos.find(
-        (p) => p.id === complejoDetail.plan_actual?.id
-      );
-      if (currentActive) {
-        return currentActive;
-      }
-    }
-    return planesActivos[0];
-  }, [planesActivos, renovarPlanId, complejoDetail]);
-
-  const effectiveRenovarMonto = useMemo(() => {
-    if (renovarMontoTouched) {
-      return renovarMontoCobrado;
-    }
-    return defaultSubscriptionAmount(selectedRenovarPlan);
-  }, [renovarMontoTouched, renovarMontoCobrado, selectedRenovarPlan]);
-
+  const selectedRenovarPlan = planesActivos.find((plan) => plan.id === renovarPlanId)
+    ?? planesActivos.find((plan) => plan.id === complejoDetail?.plan_actual?.id)
+    ?? planesActivos[0]
+    ?? null;
+  const planConRegalo = complejoDetail?.dias_regalo_disponible === true && esPlanPagado(selectedRenovarPlan)
+    ? selectedRenovarPlan
+    : null;
+  const effectiveRenovarMonto = renovarMontoTouched ? renovarMontoCobrado : defaultSubscriptionAmount(selectedRenovarPlan);
   const renovarReasonRequired = requiresPriceReason(effectiveRenovarMonto, selectedRenovarPlan);
   useEffect(() => () => detailMutationAbortRef.current?.abort(), []);
 
@@ -204,6 +151,7 @@ export function useComplejoDetalle({
       fieldErrs.plan_id = "Selecciona un plan activo para renovar.";
     }
 
+    const diasRegalo = planConRegalo ? leerDiasRegalo(event.currentTarget, fieldErrs) : undefined;
     const parsedMonto = validateSubscriptionAmount(
       fieldErrs,
       effectiveRenovarMonto,
@@ -232,6 +180,7 @@ export function useComplejoDetalle({
         selectedComplejoId,
         {
           plan_id: targetPlanId,
+          dias_regalo: diasRegalo,
           monto_cobrado: toCentimos(parsedMonto) / 100,
           metodo_pago_saas: renovarMetodoPago.trim() || undefined,
           referencia_pago: renovarReferenciaPago.trim() || undefined,
@@ -258,7 +207,7 @@ export function useComplejoDetalle({
       }
       if (err instanceof ApiClientError) {
         setRenovarFieldErrors(subscriptionFieldErrors(err));
-        setRenovarGeneralError(err.message);
+        setRenovarGeneralError(subscriptionErrorMessage(err));
       } else {
         setRenovarGeneralError(
           "No se pudo renovar la suscripción. Revisa tu conexión."
@@ -355,6 +304,7 @@ export function useComplejoDetalle({
       setActiveOperation,
       renovarGeneralError,
       selectedRenovarPlan,
+      planConRegalo,
       setRenovarPlanId,
       setRenovarMontoTouched,
       renovarFieldErrors,

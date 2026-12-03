@@ -10,7 +10,20 @@ export type EstadoSuscripcion =
 
 export type EstadoHistorialSuscripcion = EstadoSuscripcion | "CANCELADA";
 
-export interface Plan {
+export type NivelReportes = "BASICO" | "ESTANDAR" | "COMPLETO";
+
+export interface ConfiguracionPlan {
+  max_complejos: number | null;
+  max_canchas: number | null;
+  max_recepcionistas: number | null;
+  max_cupones: number | null;
+  max_fotos: number | null;
+  nivel_reportes: NivelReportes;
+  permite_exportar_reportes: boolean;
+  orden: number;
+}
+
+export interface Plan extends ConfiguracionPlan {
   id: string;
   codigo: string;
   nombre: string;
@@ -24,7 +37,7 @@ export interface Plan {
   updated_at: string;
 }
 
-export interface CreatePlanRequest {
+export interface CreatePlanRequest extends ConfiguracionPlan {
   codigo?: string;
   nombre: string;
   periodicidad: PlanPeriodicidad;
@@ -35,7 +48,7 @@ export interface CreatePlanRequest {
   activo?: boolean;
 }
 
-export interface UpdatePlanRequest {
+export interface UpdatePlanRequest extends Partial<ConfiguracionPlan> {
   nombre?: string;
   precio?: number;
   descripcion?: string;
@@ -78,7 +91,7 @@ export interface CreateDuenoInput {
   telefono: string;
 }
 
-export interface CreateComplejoRequest {
+interface DatosComplejo {
   nombre: string;
   slug?: string;
   descripcion?: string;
@@ -86,13 +99,17 @@ export interface CreateComplejoRequest {
   departamento?: string;
   provincia?: string;
   distrito?: string;
-  plan_id: string;
-  monto_cobrado?: number;
-  metodo_pago_saas?: string;
-  referencia_pago?: string;
-  observaciones?: string;
-  dueno: CreateDuenoInput;
 }
+
+interface AltaDuenoNuevo extends RenovarSuscripcionRequest {
+  dueno: CreateDuenoInput;
+  dueno_id?: never;
+}
+
+export type CreateComplejoRequest = DatosComplejo & (
+  | AltaDuenoNuevo
+  | { dueno_id: string; dueno?: never }
+);
 
 export interface DuenoResumen {
   id: string;
@@ -129,6 +146,7 @@ export interface ComplejoItem {
 }
 
 export interface SuscripcionHistorialItem {
+  dias_regalo: number;
   id: string;
   complejo_id: string;
   plan_id: string;
@@ -147,6 +165,7 @@ export interface SuscripcionHistorialItem {
 }
 
 export interface ComplejoDetalleResponse extends ComplejoItem {
+  dias_regalo_disponible: boolean;
   historial: SuscripcionHistorialItem[];
 }
 
@@ -170,6 +189,7 @@ export interface ComplejosListResponse {
 }
 
 export interface RenovarSuscripcionRequest {
+  dias_regalo?: number;
   plan_id: string;
   monto_cobrado?: number;
   metodo_pago_saas?: string;

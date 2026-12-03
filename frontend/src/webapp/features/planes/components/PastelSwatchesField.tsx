@@ -20,7 +20,7 @@ export function PastelSwatchesField({
           {selectedTheme.name}
         </span>
       </div>
-      <div className="grid grid-cols-9 gap-2">
+      <div className="flex flex-wrap gap-2">
         {PLAN_PASTEL_THEMES.map((theme) => {
           const selected = theme.id === value;
           return (
@@ -31,7 +31,7 @@ export function PastelSwatchesField({
               title={theme.name}
               aria-label={`Color ${theme.name}`}
               aria-pressed={selected}
-              className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition-transform active:scale-95 ${
+              className={`flex h-11 w-11 items-center justify-center rounded-full border-2 transition-transform active:scale-95 ${
                 selected ? "scale-105 ring-2 ring-[#1E40AF] ring-offset-1" : ""
               }`}
               style={{

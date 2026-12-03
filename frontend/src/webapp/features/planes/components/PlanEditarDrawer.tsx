@@ -1,3 +1,5 @@
+import { PlanCuotasFields } from "./PlanCuotasFields";
+import type { CuotasDraft } from "./planCuotas";
 import { AlertCircle, X } from "lucide-react";
 import type { FormEvent, Dispatch, SetStateAction } from "react";
 import type { PlanPastelThemeId } from "@/webapp/features/planes/planThemeStorage";
@@ -5,6 +7,8 @@ import type { Plan } from "@/webapp/types/admin";
 import { PastelSwatchesField } from "./PastelSwatchesField";
 
 interface PlanEditarDrawerProps {
+  cuotas: CuotasDraft;
+  setCuotas: Dispatch<SetStateAction<CuotasDraft>>;
   editingPlan: Plan;
   setEditingPlan: Dispatch<SetStateAction<Plan | null>>;
   handleEditSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
@@ -24,6 +28,8 @@ interface PlanEditarDrawerProps {
 }
 
 export function PlanEditarDrawer({
+  cuotas,
+  setCuotas,
   editingPlan,
   setEditingPlan,
   handleEditSubmit,
@@ -190,7 +196,7 @@ export function PlanEditarDrawer({
                 onClick={() => setEditActivo(false)}
                 className={`min-h-[44px] rounded-xl border text-xs font-semibold transition-colors ${
                   !editActivo
-                    ? "border-[#D97706] bg-[#FFFBEB] text-[#92400E]"
+                    ? "border-slate-400 bg-slate-100 text-slate-800"
                     : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]"
                 }`}
               >
@@ -199,10 +205,14 @@ export function PlanEditarDrawer({
             </div>
           </div>
 
-          <PastelSwatchesField
-            value={editThemeId}
-            onChange={setEditThemeId}
-          />
+          <PlanCuotasFields value={cuotas} setValue={setCuotas} errores={editFieldErrors} />
+
+          {editingPlan.periodicidad !== "PRUEBA" && (
+            <PastelSwatchesField
+              value={editThemeId}
+              onChange={setEditThemeId}
+            />
+          )}
 
           <div className="flex gap-3 pt-2">
             <button

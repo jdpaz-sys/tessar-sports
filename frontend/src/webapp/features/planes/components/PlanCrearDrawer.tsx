@@ -1,3 +1,5 @@
+import { PlanCuotasFields } from "./PlanCuotasFields";
+import { PLANTILLAS_PLAN, type CuotasDraft } from "./planCuotas";
 import { AlertCircle, X } from "lucide-react";
 import type { FormEvent, Dispatch, SetStateAction } from "react";
 import type { PlanPastelThemeId } from "@/webapp/features/planes/planThemeStorage";
@@ -6,6 +8,9 @@ import { deriveCodePreview } from "./planHelpers";
 import { PastelSwatchesField } from "./PastelSwatchesField";
 
 interface PlanCrearDrawerProps {
+  cuotas: CuotasDraft;
+  setCuotas: Dispatch<SetStateAction<CuotasDraft>>;
+  applyTemplate: (template: (typeof PLANTILLAS_PLAN)[number]) => void;
   setCreateOpen: Dispatch<SetStateAction<boolean>>;
   handleCreateSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   createGeneralError: string | null;
@@ -31,6 +36,9 @@ interface PlanCrearDrawerProps {
 }
 
 export function PlanCrearDrawer({
+  cuotas,
+  setCuotas,
+  applyTemplate,
   setCreateOpen,
   handleCreateSubmit,
   createGeneralError,
@@ -98,6 +106,17 @@ export function PlanCrearDrawer({
               <span>{createGeneralError}</span>
             </div>
           )}
+
+          <fieldset className="flex flex-wrap gap-2">
+            <legend className="mb-1 text-xs font-semibold text-slate-700">Plantilla sugerida</legend>
+            {PLANTILLAS_PLAN.map((template) => (
+              <button key={template.nombre} type="button" disabled={creating}
+                onClick={() => applyTemplate(template)}
+                className="min-h-11 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-[#124696] hover:bg-slate-100">
+                {template.etiqueta}
+              </button>
+            ))}
+          </fieldset>
 
           <div>
             <label
@@ -290,13 +309,17 @@ export function PlanCrearDrawer({
             )}
           </div>
 
-          <PastelSwatchesField
-            value={createThemeId}
-            onChange={(id) => {
-              setCreateThemeId(id);
-              setCreateCustomThemeTouched(true);
-            }}
-          />
+          <PlanCuotasFields value={cuotas} setValue={setCuotas} errores={createFieldErrors} />
+
+          {createPeriodicidad !== "PRUEBA" && (
+            <PastelSwatchesField
+              value={createThemeId}
+              onChange={(id) => {
+                setCreateThemeId(id);
+                setCreateCustomThemeTouched(true);
+              }}
+            />
+          )}
 
           <div className="flex gap-3 pt-2">
             <button
