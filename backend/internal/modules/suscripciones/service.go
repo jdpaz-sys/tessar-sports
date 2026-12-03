@@ -120,6 +120,61 @@ func (s *Service) ListPlanes(ctx context.Context, activo *bool) ([]Plan, error) 
 	return s.repo.ListPlanes(ctx, activo)
 }
 
+type cambiosCuotas struct {
+	maxComplejos, maxCanchas, maxRecepcionistas, maxCupones, maxFotos OptionalInt
+	nivelReportes                                                     *string
+	permiteExportarReportes                                           *bool
+	orden                                                             *int
+}
+
+func (c cambiosCuotas) aplicar(p *Plan, fields map[string]string) {
+	for _, tope := range []struct {
+		nombre  string
+		cambio  OptionalInt
+		destino **int16
+		minimo  int
+	}{
+		{"max_complejos", c.maxComplejos, &p.MaxComplejos, 1},
+		{"max_canchas", c.maxCanchas, &p.MaxCanchas, 1},
+		{"max_recepcionistas", c.maxRecepcionistas, &p.MaxRecepcionistas, 0},
+		{"max_cupones", c.maxCupones, &p.MaxCupones, 0},
+		{"max_fotos", c.maxFotos, &p.MaxFotos, 1},
+	} {
+		if !tope.cambio.Present {
+			continue
+		}
+		if tope.cambio.Value == nil {
+			*tope.destino = nil
+			continue
+		}
+		n := *tope.cambio.Value
+		if n < tope.minimo || n > math.MaxInt16 {
+			fields[tope.nombre] = fmt.Sprintf("Debe estar entre %d y %d, o ser null", tope.minimo, math.MaxInt16)
+			continue
+		}
+		valor := int16(n)
+		*tope.destino = &valor
+	}
+	if c.nivelReportes != nil {
+		switch *c.nivelReportes {
+		case "BASICO", "ESTANDAR", "COMPLETO":
+			p.NivelReportes = *c.nivelReportes
+		default:
+			fields["nivel_reportes"] = "El nivel debe ser BASICO, ESTANDAR o COMPLETO"
+		}
+	}
+	if c.permiteExportarReportes != nil {
+		p.PermiteExportarReportes = *c.permiteExportarReportes
+	}
+	if c.orden != nil {
+		if *c.orden < 0 || *c.orden > math.MaxInt16 {
+			fields["orden"] = fmt.Sprintf("Debe estar entre 0 y %d", math.MaxInt16)
+		} else {
+			p.Orden = int16(*c.orden)
+		}
+	}
+}
+
 // CreatePlan valida y registra un nuevo plan en el catálogo SaaS (Decisión 7).
 func (s *Service) CreatePlan(ctx context.Context, req CreatePlanRequest) (Plan, error) {
 	nombre := strings.TrimSpace(req.Nombre)
@@ -163,6 +218,18 @@ func (s *Service) CreatePlan(ctx context.Context, req CreatePlanRequest) (Plan, 
 		fields["descripcion"] = descErr
 	}
 
+	p := Plan{CuotasPlan: CuotasPlan{NivelReportes: "COMPLETO"}}
+	cambiosCuotas{
+		maxComplejos:            OptionalInt{Present: true, Value: req.MaxComplejos},
+		maxCanchas:              OptionalInt{Present: true, Value: req.MaxCanchas},
+		maxRecepcionistas:       OptionalInt{Present: true, Value: req.MaxRecepcionistas},
+		maxCupones:              OptionalInt{Present: true, Value: req.MaxCupones},
+		maxFotos:                OptionalInt{Present: true, Value: req.MaxFotos},
+		nivelReportes:           req.NivelReportes,
+		permiteExportarReportes: req.PermiteExportarReportes,
+		orden:                   req.Orden,
+	}.aplicar(&p, fields)
+
 	if len(fields) > 0 {
 		return Plan{}, &ValidationError{
 			Message: "Datos de plan inválidos",
@@ -175,75 +242,77 @@ func (s *Service) CreatePlan(ctx context.Context, req CreatePlanRequest) (Plan, 
 		activo = *req.Activo
 	}
 
-	return s.repo.CreatePlan(ctx, Plan{
-		Codigo:           codigo,
-		Nombre:           nombre,
-		Periodicidad:     periodicidad,
-		UnidadDuracion:   unidad,
-		CantidadDuracion: int16(req.CantidadDuracion),
-		Precio:           precio,
-		Descripcion:      descripcion,
-		Activo:           activo,
-	})
+	p.Codigo = codigo
+	p.Nombre = nombre
+	p.Periodicidad = periodicidad
+	p.UnidadDuracion = unidad
+	p.CantidadDuracion = int16(req.CantidadDuracion)
+	p.Precio = precio
+	p.Descripcion = descripcion
+	p.Activo = activo
+	return s.repo.CreatePlan(ctx, p)
 }
 
-// UpdatePlan actualiza nombre, precio, descripción o estado activo de un plan existente.
+// UpdatePlan aplica los campos enviados al plan bajo el lock de su fila.
 func (s *Service) UpdatePlan(ctx context.Context, planID uuid.UUID, req UpdatePlanRequest) (Plan, error) {
-	if req.Nombre == nil && req.Precio == nil && req.Descripcion == nil && req.Activo == nil {
+	cuotas := cambiosCuotas{
+		maxComplejos: req.MaxComplejos, maxCanchas: req.MaxCanchas,
+		maxRecepcionistas: req.MaxRecepcionistas, maxCupones: req.MaxCupones, maxFotos: req.MaxFotos,
+		nivelReportes: req.NivelReportes, permiteExportarReportes: req.PermiteExportarReportes, orden: req.Orden,
+	}
+	if req.Nombre == nil && req.Precio == nil && req.Descripcion == nil && req.Activo == nil && cuotas == (cambiosCuotas{}) {
 		return Plan{}, &ValidationError{
 			Message: "Debes enviar al menos un campo para actualizar el plan",
-			Fields:  map[string]string{"body": "Envía nombre, precio, descripcion o activo"},
+			Fields:  map[string]string{"body": "Envía un campo editable del plan"},
 		}
 	}
 
-	current, err := s.repo.GetPlanByID(ctx, planID)
-	if err != nil {
-		return Plan{}, err
-	}
+	return s.repo.UpdatePlan(ctx, planID, func(current *Plan) error {
+		fields := make(map[string]string)
 
-	fields := make(map[string]string)
-
-	if req.Nombre != nil {
-		nombre := strings.TrimSpace(*req.Nombre)
-		if n := utf8.RuneCountInString(nombre); n < 2 || n > 100 {
-			fields["nombre"] = "El nombre del plan debe tener entre 2 y 100 caracteres"
-		} else {
-			current.Nombre = nombre
+		if req.Nombre != nil {
+			nombre := strings.TrimSpace(*req.Nombre)
+			if n := utf8.RuneCountInString(nombre); n < 2 || n > 100 {
+				fields["nombre"] = "El nombre del plan debe tener entre 2 y 100 caracteres"
+			} else {
+				current.Nombre = nombre
+			}
 		}
-	}
 
-	if req.Precio != nil {
-		precio, precioErr := sanitizeAmount(*req.Precio)
-		if precioErr != "" {
-			fields["precio"] = precioErr
-		} else if current.Periodicidad == PeriodicidadPrueba && precio != 0 {
-			fields["precio"] = "Los planes de PRUEBA deben mantener precio 0.00"
-		} else {
-			current.Precio = precio
+		if req.Precio != nil {
+			precio, precioErr := sanitizeAmount(*req.Precio)
+			if precioErr != "" {
+				fields["precio"] = precioErr
+			} else if current.Periodicidad == PeriodicidadPrueba && precio != 0 {
+				fields["precio"] = "Los planes de PRUEBA deben mantener precio 0.00"
+			} else {
+				current.Precio = precio
+			}
 		}
-	}
 
-	if req.Descripcion != nil {
-		descripcion, descErr := sanitizeOptionalText(req.Descripcion, 1000)
-		if descErr != "" {
-			fields["descripcion"] = descErr
-		} else {
-			current.Descripcion = descripcion
+		if req.Descripcion != nil {
+			descripcion, descErr := sanitizeOptionalText(req.Descripcion, 1000)
+			if descErr != "" {
+				fields["descripcion"] = descErr
+			} else {
+				current.Descripcion = descripcion
+			}
 		}
-	}
 
-	if req.Activo != nil {
-		current.Activo = *req.Activo
-	}
-
-	if len(fields) > 0 {
-		return Plan{}, &ValidationError{
-			Message: "Datos de actualización de plan inválidos",
-			Fields:  fields,
+		if req.Activo != nil {
+			current.Activo = *req.Activo
 		}
-	}
 
-	return s.repo.UpdatePlan(ctx, current)
+		cuotas.aplicar(current, fields)
+		if len(fields) > 0 {
+			return &ValidationError{
+				Message: "Datos de actualización de plan inválidos",
+				Fields:  fields,
+			}
+		}
+
+		return nil
+	})
 }
 
 // CreateComplejo ejecuta el alta atómica de usuario DUENO + complejo + suscripción inicial (RF-01).
@@ -266,9 +335,25 @@ func (s *Service) CreateComplejo(ctx context.Context, adminID uuid.UUID, req Cre
 		fields["slug"] = "El slug debe tener entre 2 y 120 caracteres alfanuméricos separados por guiones"
 	}
 
-	planID, err := uuid.Parse(strings.TrimSpace(req.PlanID))
-	if err != nil {
-		fields["plan_id"] = "Ingresa un identificador de plan válido (UUID)"
+	var planID uuid.UUID
+	var duenoID *uuid.UUID
+	diasRegalo := validarDiasRegalo(req.DiasRegalo, fields)
+	if req.DuenoID == nil {
+		var err error
+		planID, err = uuid.Parse(strings.TrimSpace(req.PlanID))
+		if err != nil {
+			fields["plan_id"] = "Ingresa un identificador de plan válido (UUID)"
+		}
+	} else {
+		id, err := uuid.Parse(strings.TrimSpace(*req.DuenoID))
+		if err != nil || id == uuid.Nil {
+			fields["dueno_id"] = "Ingresa un identificador de dueño válido (UUID)"
+		} else {
+			duenoID = &id
+		}
+		if req.duenoPresente || req.Dueno != (CreateDuenoInput{}) {
+			fields["dueno"] = "Envía solamente dueno o dueno_id"
+		}
 	}
 
 	departamento := defaultIfBlank(req.Departamento, "Lima")
@@ -289,25 +374,28 @@ func (s *Service) CreateComplejo(ctx context.Context, adminID uuid.UUID, req Cre
 		fields["descripcion"] = descErr
 	}
 
-	duenoEmail := auth.NormalizeEmail(req.Dueno.Email)
-	if !auth.ValidateEmail(duenoEmail) {
-		fields["dueno.email"] = "Ingresa un correo electrónico válido para el dueño"
-	}
-	if passErr := auth.ValidatePassword(req.Dueno.Password); passErr != "" {
-		fields["dueno.password"] = passErr
-	}
+	var duenoEmail, duenoNombre, duenoTelefono string
+	if req.DuenoID == nil {
+		duenoEmail = auth.NormalizeEmail(req.Dueno.Email)
+		if !auth.ValidateEmail(duenoEmail) {
+			fields["dueno.email"] = "Ingresa un correo electrónico válido para el dueño"
+		}
+		if passErr := auth.ValidatePassword(req.Dueno.Password); passErr != "" {
+			fields["dueno.password"] = passErr
+		}
 
-	duenoNombre := strings.TrimSpace(req.Dueno.NombreCompleto)
-	if duenoNombre == "" {
-		duenoNombre = strings.TrimSpace(req.Dueno.Nombre)
-	}
-	if n := utf8.RuneCountInString(duenoNombre); n < 2 || n > 150 {
-		fields["dueno.nombre_completo"] = "El nombre del dueño debe tener entre 2 y 150 caracteres"
-	}
+		duenoNombre = strings.TrimSpace(req.Dueno.NombreCompleto)
+		if duenoNombre == "" {
+			duenoNombre = strings.TrimSpace(req.Dueno.Nombre)
+		}
+		if n := utf8.RuneCountInString(duenoNombre); n < 2 || n > 150 {
+			fields["dueno.nombre_completo"] = "El nombre del dueño debe tener entre 2 y 150 caracteres"
+		}
 
-	duenoTelefono := strings.TrimSpace(req.Dueno.Telefono)
-	if !auth.ValidatePhone(duenoTelefono) {
-		fields["dueno.telefono"] = "Ingresa un teléfono válido para el dueño (7 a 20 caracteres)"
+		duenoTelefono = strings.TrimSpace(req.Dueno.Telefono)
+		if !auth.ValidatePhone(duenoTelefono) {
+			fields["dueno.telefono"] = "Ingresa un teléfono válido para el dueño (7 a 20 caracteres)"
+		}
 	}
 
 	var telContacto *string
@@ -354,12 +442,18 @@ func (s *Service) CreateComplejo(ctx context.Context, adminID uuid.UUID, req Cre
 		}
 	}
 
-	passHash, err := auth.HashPasswordContext(ctx, req.Dueno.Password)
-	if err != nil {
-		return ComplejoDetalleResponse{}, fmt.Errorf("error generando hash Argon2id del dueño: %w", err)
+	var passHash string
+	if duenoID == nil {
+		var err error
+		passHash, err = auth.HashPasswordContext(ctx, req.Dueno.Password)
+		if err != nil {
+			return ComplejoDetalleResponse{}, fmt.Errorf("error generando hash Argon2id del dueño: %w", err)
+		}
 	}
 
 	res, err := s.repo.CreateComplejoWithOwner(ctx, CreateComplejoParams{
+		DuenoID:          duenoID,
+		DiasRegalo:       diasRegalo,
 		AdminID:          adminID,
 		PlanID:           planID,
 		Slug:             slug,
@@ -445,9 +539,25 @@ func (s *Service) GetComplejoDetail(ctx context.Context, complejoID uuid.UUID) (
 	return s.repo.GetComplejoDetail(ctx, complejoID)
 }
 
+// MisComplejos devuelve las sedes del actor y el uso de su sede seleccionada.
+func (s *Service) MisComplejos(ctx context.Context, duenoID, complejoID uuid.UUID) (MisComplejosResponse, error) {
+	return s.repo.MisComplejos(ctx, duenoID, complejoID)
+}
+
+func validarDiasRegalo(valor *int, fields map[string]string) int {
+	if valor == nil {
+		return 0
+	}
+	if *valor < 0 || *valor > 60 {
+		fields["dias_regalo"] = "Debe estar entre 0 y 60"
+	}
+	return *valor
+}
+
 // RenovarSuscripcion asigna o extiende un plan SaaS registrando el snapshot comercial (RF-01).
 func (s *Service) RenovarSuscripcion(ctx context.Context, adminID, complejoID uuid.UUID, req RenovarSuscripcionRequest) (OperacionSuscripcionResponse, error) {
 	fields := make(map[string]string)
+	diasRegalo := validarDiasRegalo(req.DiasRegalo, fields)
 
 	planID, err := uuid.Parse(strings.TrimSpace(req.PlanID))
 	if err != nil {
@@ -486,6 +596,7 @@ func (s *Service) RenovarSuscripcion(ctx context.Context, adminID, complejoID uu
 	}
 
 	res, err := s.repo.RenovarSuscripcion(ctx, RenovarSuscripcionParams{
+		DiasRegalo:     diasRegalo,
 		AdminID:        adminID,
 		ComplejoID:     complejoID,
 		PlanID:         planID,
@@ -499,7 +610,9 @@ func (s *Service) RenovarSuscripcion(ctx context.Context, adminID, complejoID uu
 	}
 
 	s.invalidateCache(ctx)
-	s.invalidatePublicSlug(ctx, res.Slug)
+	for _, slug := range res.SlugsActualizados {
+		s.invalidatePublicSlug(ctx, slug)
+	}
 	return res, nil
 }
 

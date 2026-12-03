@@ -19,10 +19,10 @@ import (
 type Repository interface {
 	CreatePlan(ctx context.Context, p Plan) (Plan, error)
 	ListPlanes(ctx context.Context, activo *bool) ([]Plan, error)
-	GetPlanByID(ctx context.Context, id uuid.UUID) (Plan, error)
-	UpdatePlan(ctx context.Context, p Plan) (Plan, error)
+	UpdatePlan(ctx context.Context, id uuid.UUID, apply func(*Plan) error) (Plan, error)
 
 	CreateComplejoWithOwner(ctx context.Context, params CreateComplejoParams) (ComplejoDetalleResponse, error)
+	MisComplejos(ctx context.Context, duenoID, complejoID uuid.UUID) (MisComplejosResponse, error)
 	ListComplejos(ctx context.Context, filter ListComplejosFilter) ([]ComplejoItem, int, error)
 	GetComplejoDetail(ctx context.Context, complejoID uuid.UUID) (ComplejoDetalleResponse, error)
 	RenovarSuscripcion(ctx context.Context, params RenovarSuscripcionParams) (OperacionSuscripcionResponse, error)
@@ -41,6 +41,21 @@ func NewRepository(pool *pgxpool.Pool) *PostgresRepository {
 	return &PostgresRepository{pool: pool}
 }
 
+const columnasPlan = `id, codigo, nombre, periodicidad, unidad_duracion, cantidad_duracion,
+	precio::float8, descripcion, activo, created_at, updated_at, max_complejos, max_canchas,
+	max_recepcionistas, max_cupones, max_fotos, nivel_reportes, permite_exportar_reportes, orden`
+
+func scanPlan(row rowScanner) (Plan, error) {
+	var p Plan
+	err := row.Scan(&p.ID, &p.Codigo, &p.Nombre, &p.Periodicidad, &p.UnidadDuracion, &p.CantidadDuracion,
+		&p.Precio, &p.Descripcion, &p.Activo, &p.CreatedAt, &p.UpdatedAt, &p.MaxComplejos, &p.MaxCanchas,
+		&p.MaxRecepcionistas, &p.MaxCupones, &p.MaxFotos, &p.NivelReportes, &p.PermiteExportarReportes, &p.Orden)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Plan{}, ErrPlanNotFound
+	}
+	return p, err
+}
+
 func (r *PostgresRepository) CreatePlan(ctx context.Context, p Plan) (Plan, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -52,36 +67,16 @@ func (r *PostgresRepository) CreatePlan(ctx context.Context, p Plan) (Plan, erro
 	}
 	const query = `
 		INSERT INTO planes_suscripcion (
-			codigo, nombre, periodicidad, unidad_duracion, cantidad_duracion,
-			precio, descripcion, activo
+			codigo, nombre, periodicidad, unidad_duracion, cantidad_duracion, precio, descripcion, activo,
+			max_complejos, max_canchas, max_recepcionistas, max_cupones, max_fotos, nivel_reportes,
+			permite_exportar_reportes, orden
 		)
-		VALUES ($1, $2, $3, $4, $5, $6::numeric(10,2), $7, $8)
-		RETURNING id, codigo, nombre, periodicidad, unidad_duracion, cantidad_duracion,
-		          precio::float8, descripcion, activo, created_at, updated_at`
+		VALUES ($1, $2, $3, $4, $5, $6::text::numeric(10,2), $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		RETURNING ` + columnasPlan
 
-	var out Plan
-	err = tx.QueryRow(ctx, query,
-		p.Codigo,
-		p.Nombre,
-		p.Periodicidad,
-		p.UnidadDuracion,
-		p.CantidadDuracion,
-		formatDecimal(p.Precio),
-		p.Descripcion,
-		p.Activo,
-	).Scan(
-		&out.ID,
-		&out.Codigo,
-		&out.Nombre,
-		&out.Periodicidad,
-		&out.UnidadDuracion,
-		&out.CantidadDuracion,
-		&out.Precio,
-		&out.Descripcion,
-		&out.Activo,
-		&out.CreatedAt,
-		&out.UpdatedAt,
-	)
+	out, err := scanPlan(tx.QueryRow(ctx, query, p.Codigo, p.Nombre, p.Periodicidad, p.UnidadDuracion,
+		p.CantidadDuracion, formatDecimal(p.Precio), p.Descripcion, p.Activo, p.MaxComplejos, p.MaxCanchas,
+		p.MaxRecepcionistas, p.MaxCupones, p.MaxFotos, p.NivelReportes, p.PermiteExportarReportes, p.Orden))
 	if err != nil {
 		return Plan{}, mapPgError(err)
 	}
@@ -90,11 +85,10 @@ func (r *PostgresRepository) CreatePlan(ctx context.Context, p Plan) (Plan, erro
 
 func (r *PostgresRepository) ListPlanes(ctx context.Context, activo *bool) ([]Plan, error) {
 	const query = `
-		SELECT id, codigo, nombre, periodicidad, unidad_duracion, cantidad_duracion,
-		       precio::float8, descripcion, activo, created_at, updated_at
+		SELECT ` + columnasPlan + `
 		FROM planes_suscripcion
 		WHERE ($1::boolean IS NULL OR activo = $1)
-		ORDER BY activo DESC, precio ASC, created_at ASC`
+		ORDER BY orden ASC, precio ASC, created_at ASC`
 
 	rows, err := r.pool.Query(ctx, query, activo)
 	if err != nil {
@@ -104,36 +98,21 @@ func (r *PostgresRepository) ListPlanes(ctx context.Context, activo *bool) ([]Pl
 
 	planes := make([]Plan, 0)
 	for rows.Next() {
-		var p Plan
-		if err := rows.Scan(
-			&p.ID,
-			&p.Codigo,
-			&p.Nombre,
-			&p.Periodicidad,
-			&p.UnidadDuracion,
-			&p.CantidadDuracion,
-			&p.Precio,
-			&p.Descripcion,
-			&p.Activo,
-			&p.CreatedAt,
-			&p.UpdatedAt,
-		); err != nil {
+		p, err := scanPlan(rows)
+		if err != nil {
 			return nil, fmt.Errorf("error escaneando plan: %w", err)
 		}
 		planes = append(planes, p)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterando planes: %w", err)
-	}
-	return planes, nil
+	return planes, rows.Err()
 }
 
 func (r *PostgresRepository) GetPlanByID(ctx context.Context, id uuid.UUID) (Plan, error) {
 	return getPlanByIDQuerier(ctx, r.pool, id)
 }
 
-func (r *PostgresRepository) UpdatePlan(ctx context.Context, p Plan) (Plan, error) {
-	tx, err := r.pool.Begin(ctx)
+func (r *PostgresRepository) UpdatePlan(ctx context.Context, id uuid.UUID, apply func(*Plan) error) (Plan, error) {
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return Plan{}, err
 	}
@@ -141,47 +120,32 @@ func (r *PostgresRepository) UpdatePlan(ctx context.Context, p Plan) (Plan, erro
 	if err := db.SetAdminAuditContext(ctx, tx, nil); err != nil {
 		return Plan{}, err
 	}
+	p, err := scanPlan(tx.QueryRow(ctx, `SELECT `+columnasPlan+` FROM planes_suscripcion WHERE id = $1 FOR UPDATE`, id))
+	if err != nil {
+		return Plan{}, err
+	}
+	if err := apply(&p); err != nil {
+		return Plan{}, err
+	}
 	const query = `
 		UPDATE planes_suscripcion
-		SET nombre = $2,
-		    precio = $3::numeric(10,2),
-		    descripcion = $4,
-		    activo = $5
+		SET nombre = $2, precio = $3::text::numeric(10,2), descripcion = $4, activo = $5,
+		    max_complejos = $6, max_canchas = $7, max_recepcionistas = $8, max_cupones = $9,
+		    max_fotos = $10, nivel_reportes = $11, permite_exportar_reportes = $12, orden = $13
 		WHERE id = $1
-		RETURNING id, codigo, nombre, periodicidad, unidad_duracion, cantidad_duracion,
-		          precio::float8, descripcion, activo, created_at, updated_at`
+		RETURNING ` + columnasPlan
 
-	var out Plan
-	err = tx.QueryRow(ctx, query,
-		p.ID,
-		p.Nombre,
-		formatDecimal(p.Precio),
-		p.Descripcion,
-		p.Activo,
-	).Scan(
-		&out.ID,
-		&out.Codigo,
-		&out.Nombre,
-		&out.Periodicidad,
-		&out.UnidadDuracion,
-		&out.CantidadDuracion,
-		&out.Precio,
-		&out.Descripcion,
-		&out.Activo,
-		&out.CreatedAt,
-		&out.UpdatedAt,
-	)
+	out, err := scanPlan(tx.QueryRow(ctx, query, id, p.Nombre, formatDecimal(p.Precio), p.Descripcion,
+		p.Activo, p.MaxComplejos, p.MaxCanchas, p.MaxRecepcionistas, p.MaxCupones, p.MaxFotos,
+		p.NivelReportes, p.PermiteExportarReportes, p.Orden))
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Plan{}, ErrPlanNotFound
-		}
 		return Plan{}, mapPgError(err)
 	}
 	return out, tx.Commit(ctx)
 }
 
 func (r *PostgresRepository) CreateComplejoWithOwner(ctx context.Context, params CreateComplejoParams) (ComplejoDetalleResponse, error) {
-	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return ComplejoDetalleResponse{}, fmt.Errorf("error iniciando transacción de alta de complejo: %w", err)
 	}
@@ -190,56 +154,16 @@ func (r *PostgresRepository) CreateComplejoWithOwner(ctx context.Context, params
 		return ComplejoDetalleResponse{}, err
 	}
 
-	plan, err := getPlanByIDQuerier(ctx, tx, params.PlanID)
-	if err != nil {
-		return ComplejoDetalleResponse{}, err
-	}
-	if !plan.Activo {
-		return ComplejoDetalleResponse{}, &ValidationError{
-			Message: "No se puede asignar un plan inactivo",
-			Fields:  map[string]string{"plan_id": "El plan seleccionado se encuentra inactivo"},
-		}
-	}
-
-	var dbNow time.Time
-	if err := tx.QueryRow(ctx, `SELECT NOW()`).Scan(&dbNow); err != nil {
-		return ComplejoDetalleResponse{}, fmt.Errorf("error obteniendo fecha del servidor: %w", err)
-	}
-
-	inicioAt, finAt, err := CalcularVigencia(dbNow, nil, plan.UnidadDuracion, int(plan.CantidadDuracion))
-	if err != nil {
-		return ComplejoDetalleResponse{}, err
-	}
-
-	estadoInicial := EstadoActiva
-	if plan.Periodicidad == PeriodicidadPrueba {
-		estadoInicial = EstadoPrueba
-	}
-
-	montoCobrado := plan.Precio
-	if params.MontoCobrado != nil {
-		montoCobrado = *params.MontoCobrado
-	}
-	if formatDecimal(montoCobrado) != formatDecimal(plan.Precio) &&
-		(params.Observaciones == nil || strings.TrimSpace(*params.Observaciones) == "") {
-		return ComplejoDetalleResponse{}, &ValidationError{
-			Message: "Registra el motivo del importe distinto al precio del plan",
-			Fields:  map[string]string{"observaciones": "Indica el motivo de la diferencia"},
-		}
-	}
-
+	hist := insertHistorialArgs{registradoPor: params.AdminID, observaciones: params.Observaciones}
 	var duenoID uuid.UUID
-	const insertDuenoSQL = `
-		INSERT INTO usuarios (rol, email, password_hash, nombre_completo, telefono, activo)
-		VALUES ('DUENO', $1, $2, $3, $4, true)
-		RETURNING id`
-	if err := tx.QueryRow(ctx, insertDuenoSQL,
-		params.DuenoEmail,
-		params.DuenoPassHash,
-		params.DuenoNombre,
-		params.DuenoTelefono,
-	).Scan(&duenoID); err != nil {
-		return ComplejoDetalleResponse{}, mapPgError(err)
+	if params.DuenoID == nil {
+		duenoID, err = prepararAltaDueno(ctx, tx, params, &hist)
+	} else {
+		duenoID = *params.DuenoID
+		err = prepararAltaSede(ctx, tx, &params, &hist)
+	}
+	if err != nil {
+		return ComplejoDetalleResponse{}, err
 	}
 
 	var complejoID uuid.UUID
@@ -252,7 +176,7 @@ func (r *PostgresRepository) CreateComplejoWithOwner(ctx context.Context, params
 		RETURNING id`
 	if err := tx.QueryRow(ctx, insertComplejoSQL,
 		duenoID,
-		plan.ID,
+		hist.planID,
 		params.Slug,
 		params.Nombre,
 		params.Descripcion,
@@ -260,26 +184,14 @@ func (r *PostgresRepository) CreateComplejoWithOwner(ctx context.Context, params
 		params.Departamento,
 		params.Provincia,
 		params.Distrito,
-		estadoInicial,
-		finAt,
+		hist.estado,
+		hist.finAt,
 	).Scan(&complejoID); err != nil {
 		return ComplejoDetalleResponse{}, mapPgError(err)
 	}
 
-	histItem, err := insertHistorialTx(ctx, tx, insertHistorialArgs{
-		complejoID:     complejoID,
-		planID:         plan.ID,
-		planNombre:     plan.Nombre,
-		periodicidad:   plan.Periodicidad,
-		montoCobrado:   montoCobrado,
-		metodoPagoSaaS: params.MetodoPagoSaaS,
-		referenciaPago: params.ReferenciaPago,
-		estado:         estadoInicial,
-		inicioAt:       inicioAt,
-		finAt:          finAt,
-		registradoPor:  params.AdminID,
-		observaciones:  params.Observaciones,
-	})
+	hist.complejoID = complejoID
+	histItem, err := insertHistorialTx(ctx, tx, hist)
 	if err != nil {
 		return ComplejoDetalleResponse{}, err
 	}
@@ -289,14 +201,126 @@ func (r *PostgresRepository) CreateComplejoWithOwner(ctx context.Context, params
 		return ComplejoDetalleResponse{}, err
 	}
 
+	disponible, err := diasRegaloDisponible(ctx, tx, duenoID)
+	if err != nil {
+		return ComplejoDetalleResponse{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return ComplejoDetalleResponse{}, fmt.Errorf("error confirmando alta de complejo: %w", err)
 	}
 
 	return ComplejoDetalleResponse{
-		ComplejoItem: complejoItem,
-		Historial:    []SuscripcionHistorialItem{histItem},
+		DiasRegaloDisponible: disponible,
+		ComplejoItem:         complejoItem,
+		Historial:            []SuscripcionHistorialItem{histItem},
 	}, nil
+}
+
+func prepararAltaDueno(ctx context.Context, tx pgx.Tx, params CreateComplejoParams, hist *insertHistorialArgs) (uuid.UUID, error) {
+	plan, err := getPlanByIDQuerier(ctx, tx, params.PlanID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if params.DiasRegalo > 0 && plan.Periodicidad == PeriodicidadPrueba {
+		return uuid.Nil, ErrDiasRegaloPrueba
+	}
+	if !plan.Activo {
+		return uuid.Nil, &ValidationError{
+			Message: "No se puede asignar un plan inactivo",
+			Fields:  map[string]string{"plan_id": "El plan seleccionado se encuentra inactivo"},
+		}
+	}
+
+	var dbNow time.Time
+	if err := tx.QueryRow(ctx, `SELECT NOW()`).Scan(&dbNow); err != nil {
+		return uuid.Nil, fmt.Errorf("error obteniendo fecha del servidor: %w", err)
+	}
+	inicio, fin, err := CalcularVigencia(dbNow, nil, plan.UnidadDuracion, int(plan.CantidadDuracion))
+	if err != nil {
+		return uuid.Nil, err
+	}
+	hist.planID, hist.planNombre, hist.periodicidad = plan.ID, plan.Nombre, plan.Periodicidad
+	hist.inicioAt, hist.finAt = inicio, fin.AddDate(0, 0, params.DiasRegalo)
+	hist.diasRegalo = params.DiasRegalo
+	hist.estado = EstadoActiva
+	if plan.Periodicidad == PeriodicidadPrueba {
+		hist.estado = EstadoPrueba
+	}
+	hist.montoCobrado, err = importeSuscripcion(plan.Precio, params.MontoCobrado, params.Observaciones)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	hist.metodoPagoSaaS, hist.referenciaPago = params.MetodoPagoSaaS, params.ReferenciaPago
+
+	var duenoID uuid.UUID
+	const insertDuenoSQL = `
+		INSERT INTO usuarios (rol, email, password_hash, nombre_completo, telefono, activo)
+		VALUES ('DUENO', $1, $2, $3, $4, true)
+		RETURNING id`
+	err = tx.QueryRow(ctx, insertDuenoSQL, params.DuenoEmail, params.DuenoPassHash,
+		params.DuenoNombre, params.DuenoTelefono).Scan(&duenoID)
+	return duenoID, mapPgError(err)
+}
+
+func prepararAltaSede(ctx context.Context, tx pgx.Tx, params *CreateComplejoParams, hist *insertHistorialArgs) error {
+	if params.DiasRegalo > 0 {
+		return ErrDiasRegaloPrimeraCompra
+	}
+
+	var duenoID uuid.UUID
+	var telefono *string
+	err := tx.QueryRow(ctx, `SELECT id, telefono FROM usuarios
+		WHERE id = $1 AND rol = 'DUENO' AND activo = true FOR UPDATE`, *params.DuenoID).Scan(&duenoID, &telefono)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrDuenoNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("error bloqueando dueño para alta de sede: %w", err)
+	}
+
+	var maxComplejos *int16
+	var total int
+	// Ante sedes antiguas divergentes, hereda la vigencia más larga.
+	const vigenteSQL = `
+		SELECT p.id, p.nombre, p.periodicidad, c.estado_suscripcion, c.suscripcion_vence_at,
+		       p.max_complejos, statement_timestamp(),
+		       (SELECT count(*) FROM complejos WHERE dueno_id = $1)
+		FROM complejos c
+		JOIN planes_suscripcion p ON p.id = c.plan_actual_id
+		WHERE c.dueno_id = $1 AND c.estado_suscripcion IN ('PRUEBA', 'ACTIVA')
+		  AND c.suscripcion_vence_at > statement_timestamp()
+		ORDER BY c.suscripcion_vence_at DESC, c.created_at ASC, c.id ASC
+		LIMIT 1
+		FOR SHARE OF p`
+	err = tx.QueryRow(ctx, vigenteSQL, duenoID).Scan(&hist.planID, &hist.planNombre,
+		&hist.periodicidad, &hist.estado, &hist.finAt, &maxComplejos, &hist.inicioAt, &total)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrSuscripcionNoVigente
+	}
+	if err != nil {
+		return fmt.Errorf("error consultando suscripción vigente del dueño: %w", err)
+	}
+	if maxComplejos != nil && total >= int(*maxComplejos) {
+		return ErrLimitePlanComplejos
+	}
+	if params.TelefonoContacto == nil {
+		params.TelefonoContacto = telefono
+	}
+	return nil
+}
+
+func importeSuscripcion(precio float64, monto *float64, observaciones *string) (float64, error) {
+	if monto == nil {
+		return precio, nil
+	}
+	if formatDecimal(*monto) != formatDecimal(precio) &&
+		(observaciones == nil || strings.TrimSpace(*observaciones) == "") {
+		return 0, &ValidationError{
+			Message: "Registra el motivo del importe distinto al precio del plan",
+			Fields:  map[string]string{"observaciones": "Indica el motivo de la diferencia"},
+		}
+	}
+	return *monto, nil
 }
 
 func (r *PostgresRepository) ListComplejos(ctx context.Context, filter ListComplejosFilter) ([]ComplejoItem, int, error) {
@@ -362,24 +386,91 @@ func (r *PostgresRepository) ListComplejos(ctx context.Context, filter ListCompl
 	return items, total, nil
 }
 
+func (r *PostgresRepository) MisComplejos(ctx context.Context, duenoID, complejoID uuid.UUID) (MisComplejosResponse, error) {
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return MisComplejosResponse{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	const usoSQL = `
+		SELECT c.plan_actual_id,
+		    (SELECT count(*) FROM canchas WHERE complejo_id = c.id AND activa),
+		    (SELECT count(*) FROM recepcionistas_complejo rc
+		     JOIN usuarios u ON u.id = rc.usuario_id
+		     WHERE rc.complejo_id = c.id AND rc.activo AND u.activo),
+		    (SELECT count(*) FROM cupones WHERE complejo_id = c.id AND activo),
+		    (SELECT count(*) FROM complejo_fotos WHERE complejo_id = c.id)
+		FROM complejos c
+		WHERE c.dueno_id = $1 AND c.id = $2`
+	var planID *uuid.UUID
+	var out MisComplejosResponse
+	err = tx.QueryRow(ctx, usoSQL, duenoID, complejoID).Scan(&planID, &out.UsoActual.CanchasActivas,
+		&out.UsoActual.RecepcionistasActivos, &out.UsoActual.CuponesActivos, &out.UsoActual.FotosTotal)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return MisComplejosResponse{}, ErrComplejoNotFound
+	}
+	if err != nil {
+		return MisComplejosResponse{}, err
+	}
+	if planID != nil {
+		p, err := getPlanByIDQuerier(ctx, tx, *planID)
+		if err != nil {
+			return MisComplejosResponse{}, err
+		}
+		out.PlanActual = &PlanDueno{ID: p.ID, Codigo: p.Codigo, Nombre: p.Nombre,
+			Periodicidad: p.Periodicidad, CuotasPlan: p.CuotasPlan}
+	}
+
+	const sedesSQL = `
+		SELECT id, slug, nombre, distrito, publicado, estado_suscripcion, suscripcion_vence_at, id = $2
+		FROM complejos
+		WHERE dueno_id = $1
+		ORDER BY created_at ASC, id ASC`
+	rows, err := tx.Query(ctx, sedesSQL, duenoID, complejoID)
+	if err != nil {
+		return MisComplejosResponse{}, err
+	}
+	out.Complejos, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (SedeDueno, error) {
+		var sede SedeDueno
+		err := row.Scan(&sede.ID, &sede.Slug, &sede.Nombre, &sede.Distrito, &sede.Publicado,
+			&sede.EstadoSuscripcion, &sede.SuscripcionVenceAt, &sede.EsActual)
+		return sede, err
+	})
+	if err != nil {
+		return MisComplejosResponse{}, err
+	}
+	out.UsoActual.ComplejosTotal = len(out.Complejos)
+	return out, tx.Commit(ctx)
+}
+
 func (r *PostgresRepository) GetComplejoDetail(ctx context.Context, complejoID uuid.UUID) (ComplejoDetalleResponse, error) {
-	item, err := getComplejoItemQuerier(ctx, r.pool, complejoID)
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return ComplejoDetalleResponse{}, err
+	}
+	defer tx.Rollback(ctx)
+	item, err := getComplejoItemQuerier(ctx, tx, complejoID)
 	if err != nil {
 		return ComplejoDetalleResponse{}, err
 	}
 
+	disponible, err := diasRegaloDisponible(ctx, tx, item.Dueno.ID)
+	if err != nil {
+		return ComplejoDetalleResponse{}, err
+	}
 	const histSQL = `
 		SELECT
 			h.id, h.complejo_id, h.plan_id, h.plan_nombre, h.periodicidad,
 			h.monto_cobrado::float8, h.metodo_pago_saas, h.referencia_pago, h.estado,
 			h.inicio_at, h.fin_at, h.registrado_por, u.nombre_completo,
-			h.observaciones, h.created_at
+			h.observaciones, h.created_at, h.dias_regalo
 		FROM suscripciones_historial h
 		LEFT JOIN usuarios u ON u.id = h.registrado_por
 		WHERE h.complejo_id = $1
 		ORDER BY h.created_at DESC, h.inicio_at DESC`
 
-	rows, err := r.pool.Query(ctx, histSQL, complejoID)
+	rows, err := tx.Query(ctx, histSQL, complejoID)
 	if err != nil {
 		return ComplejoDetalleResponse{}, fmt.Errorf("error consultando historial de suscripciones: %w", err)
 	}
@@ -404,6 +495,7 @@ func (r *PostgresRepository) GetComplejoDetail(ctx context.Context, complejoID u
 			&h.RegistradoPorNombre,
 			&h.Observaciones,
 			&h.CreatedAt,
+			&h.DiasRegalo,
 		); err != nil {
 			return ComplejoDetalleResponse{}, fmt.Errorf("error escaneando historial de suscripción: %w", err)
 		}
@@ -414,13 +506,43 @@ func (r *PostgresRepository) GetComplejoDetail(ctx context.Context, complejoID u
 	}
 
 	return ComplejoDetalleResponse{
-		ComplejoItem: item,
-		Historial:    historial,
-	}, nil
+		DiasRegaloDisponible: disponible,
+		ComplejoItem:         item,
+		Historial:            historial,
+	}, tx.Commit(ctx)
+}
+
+func diasRegaloDisponible(ctx context.Context, q rowQuerier, duenoID uuid.UUID) (bool, error) {
+	const query = `
+		SELECT NOT EXISTS (
+			SELECT 1 FROM suscripciones_historial sh
+			JOIN complejos c ON c.id = sh.complejo_id
+			WHERE c.dueno_id = $1 AND (sh.dias_regalo > 0 OR sh.periodicidad IN ('MENSUAL', 'ANUAL'))
+		)`
+	var disponible bool
+	err := q.QueryRow(ctx, query, duenoID).Scan(&disponible)
+	return disponible, err
+}
+
+// lockDuenoDeComplejo serializa los cambios comerciales antes de tomar locks de sedes.
+func lockDuenoDeComplejo(ctx context.Context, tx pgx.Tx, complejoID uuid.UUID) (uuid.UUID, error) {
+	var duenoID uuid.UUID
+	const query = `
+		SELECT id FROM usuarios
+		WHERE id = (SELECT dueno_id FROM complejos WHERE id = $1)
+		FOR UPDATE`
+	err := tx.QueryRow(ctx, query, complejoID).Scan(&duenoID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, ErrComplejoNotFound
+	}
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("error bloqueando dueño del complejo: %w", err)
+	}
+	return duenoID, nil
 }
 
 func (r *PostgresRepository) RenovarSuscripcion(ctx context.Context, params RenovarSuscripcionParams) (OperacionSuscripcionResponse, error) {
-	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return OperacionSuscripcionResponse{}, fmt.Errorf("error iniciando transacción de renovación: %w", err)
 	}
@@ -429,10 +551,15 @@ func (r *PostgresRepository) RenovarSuscripcion(ctx context.Context, params Reno
 		return OperacionSuscripcionResponse{}, err
 	}
 
+	duenoID, err := lockDuenoDeComplejo(ctx, tx, params.ComplejoID)
+	if err != nil {
+		return OperacionSuscripcionResponse{}, err
+	}
+
 	var venceActual *time.Time
 	var dbNow time.Time
 	const lockSQL = `
-		SELECT suscripcion_vence_at, NOW()
+		SELECT suscripcion_vence_at, clock_timestamp()
 		FROM complejos
 		WHERE id = $1
 		FOR UPDATE`
@@ -447,6 +574,18 @@ func (r *PostgresRepository) RenovarSuscripcion(ctx context.Context, params Reno
 	if err != nil {
 		return OperacionSuscripcionResponse{}, err
 	}
+	if params.DiasRegalo > 0 {
+		if plan.Periodicidad == PeriodicidadPrueba {
+			return OperacionSuscripcionResponse{}, ErrDiasRegaloPrueba
+		}
+		disponible, err := diasRegaloDisponible(ctx, tx, duenoID)
+		if err != nil {
+			return OperacionSuscripcionResponse{}, err
+		}
+		if !disponible {
+			return OperacionSuscripcionResponse{}, ErrDiasRegaloPrimeraCompra
+		}
+	}
 	if !plan.Activo {
 		return OperacionSuscripcionResponse{}, &ValidationError{
 			Message: "No se puede renovar con un plan inactivo",
@@ -459,16 +598,10 @@ func (r *PostgresRepository) RenovarSuscripcion(ctx context.Context, params Reno
 		return OperacionSuscripcionResponse{}, err
 	}
 
-	montoCobrado := plan.Precio
-	if params.MontoCobrado != nil {
-		montoCobrado = *params.MontoCobrado
-	}
-	if formatDecimal(montoCobrado) != formatDecimal(plan.Precio) &&
-		(params.Observaciones == nil || strings.TrimSpace(*params.Observaciones) == "") {
-		return OperacionSuscripcionResponse{}, &ValidationError{
-			Message: "Registra el motivo del importe distinto al precio del plan",
-			Fields:  map[string]string{"observaciones": "Indica el motivo de la diferencia"},
-		}
+	finAt = finAt.AddDate(0, 0, params.DiasRegalo)
+	montoCobrado, err := importeSuscripcion(plan.Precio, params.MontoCobrado, params.Observaciones)
+	if err != nil {
+		return OperacionSuscripcionResponse{}, err
 	}
 
 	const updateComplejoSQL = `
@@ -476,8 +609,14 @@ func (r *PostgresRepository) RenovarSuscripcion(ctx context.Context, params Reno
 		SET plan_actual_id = $2,
 		    estado_suscripcion = 'ACTIVA',
 		    suscripcion_vence_at = $3
-		WHERE id = $1`
-	if _, err := tx.Exec(ctx, updateComplejoSQL, params.ComplejoID, plan.ID, finAt); err != nil {
+		WHERE dueno_id = $1
+		RETURNING slug`
+	rows, err := tx.Query(ctx, updateComplejoSQL, duenoID, plan.ID, finAt)
+	if err != nil {
+		return OperacionSuscripcionResponse{}, mapPgError(err)
+	}
+	slugs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
 		return OperacionSuscripcionResponse{}, mapPgError(err)
 	}
 
@@ -487,6 +626,7 @@ func (r *PostgresRepository) RenovarSuscripcion(ctx context.Context, params Reno
 		planNombre:     plan.Nombre,
 		periodicidad:   plan.Periodicidad,
 		montoCobrado:   montoCobrado,
+		diasRegalo:     params.DiasRegalo,
 		metodoPagoSaaS: params.MetodoPagoSaaS,
 		referenciaPago: params.ReferenciaPago,
 		estado:         EstadoActiva,
@@ -509,18 +649,23 @@ func (r *PostgresRepository) RenovarSuscripcion(ctx context.Context, params Reno
 	}
 
 	return OperacionSuscripcionResponse{
-		ComplejoItem:    complejoItem,
-		EventoHistorial: histItem,
+		ComplejoItem:      complejoItem,
+		SlugsActualizados: slugs,
+		EventoHistorial:   histItem,
 	}, nil
 }
 
 func (r *PostgresRepository) CambiarEstadoSuscripcion(ctx context.Context, params CambiarEstadoParams) (OperacionSuscripcionResponse, error) {
-	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return OperacionSuscripcionResponse{}, fmt.Errorf("error iniciando transacción de cambio de estado: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if err := db.SetAdminAuditContext(ctx, tx, &params.Observaciones); err != nil {
+		return OperacionSuscripcionResponse{}, err
+	}
+
+	if _, err := lockDuenoDeComplejo(ctx, tx, params.ComplejoID); err != nil {
 		return OperacionSuscripcionResponse{}, err
 	}
 
@@ -722,33 +867,7 @@ type rowQuerier interface {
 }
 
 func getPlanByIDQuerier(ctx context.Context, q rowQuerier, id uuid.UUID) (Plan, error) {
-	const query = `
-		SELECT id, codigo, nombre, periodicidad, unidad_duracion, cantidad_duracion,
-		       precio::float8, descripcion, activo, created_at, updated_at
-		FROM planes_suscripcion
-		WHERE id = $1`
-
-	var p Plan
-	err := q.QueryRow(ctx, query, id).Scan(
-		&p.ID,
-		&p.Codigo,
-		&p.Nombre,
-		&p.Periodicidad,
-		&p.UnidadDuracion,
-		&p.CantidadDuracion,
-		&p.Precio,
-		&p.Descripcion,
-		&p.Activo,
-		&p.CreatedAt,
-		&p.UpdatedAt,
-	)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Plan{}, ErrPlanNotFound
-		}
-		return Plan{}, fmt.Errorf("error consultando plan por ID: %w", err)
-	}
-	return p, nil
+	return scanPlan(q.QueryRow(ctx, `SELECT `+columnasPlan+` FROM planes_suscripcion WHERE id = $1`, id))
 }
 
 func getComplejoItemQuerier(ctx context.Context, q rowQuerier, complejoID uuid.UUID) (ComplejoItem, error) {
@@ -829,6 +948,7 @@ func scanComplejoItem(scanner rowScanner) (ComplejoItem, error) {
 }
 
 type insertHistorialArgs struct {
+	diasRegalo     int
 	complejoID     uuid.UUID
 	planID         uuid.UUID
 	planNombre     string
@@ -849,18 +969,18 @@ func insertHistorialTx(ctx context.Context, tx pgx.Tx, args insertHistorialArgs)
 			INSERT INTO suscripciones_historial (
 				complejo_id, plan_id, plan_nombre, periodicidad, monto_cobrado,
 				metodo_pago_saas, referencia_pago, estado, inicio_at, fin_at,
-				registrado_por, observaciones
+				registrado_por, observaciones, dias_regalo
 			)
-			VALUES ($1, $2, $3, $4, $5::numeric(10,2), $6, $7, $8, $9, $10, $11, $12)
+			VALUES ($1, $2, $3, $4, $5::text::numeric(10,2), $6, $7, $8, $9, $10, $11, $12, $13)
 			RETURNING id, complejo_id, plan_id, plan_nombre, periodicidad,
 			          monto_cobrado::float8 AS monto_cobrado, metodo_pago_saas, referencia_pago, estado,
-			          inicio_at, fin_at, registrado_por, observaciones, created_at
+			          inicio_at, fin_at, registrado_por, observaciones, created_at, dias_regalo
 		)
 		SELECT
 			i.id, i.complejo_id, i.plan_id, i.plan_nombre, i.periodicidad,
 			i.monto_cobrado, i.metodo_pago_saas, i.referencia_pago, i.estado,
 			i.inicio_at, i.fin_at, i.registrado_por, u.nombre_completo,
-			i.observaciones, i.created_at
+			i.observaciones, i.created_at, i.dias_regalo
 		FROM inserted i
 		LEFT JOIN usuarios u ON u.id = i.registrado_por`
 
@@ -878,6 +998,7 @@ func insertHistorialTx(ctx context.Context, tx pgx.Tx, args insertHistorialArgs)
 		args.finAt,
 		args.registradoPor,
 		args.observaciones,
+		args.diasRegalo,
 	).Scan(
 		&h.ID,
 		&h.ComplejoID,
@@ -894,6 +1015,7 @@ func insertHistorialTx(ctx context.Context, tx pgx.Tx, args insertHistorialArgs)
 		&h.RegistradoPorNombre,
 		&h.Observaciones,
 		&h.CreatedAt,
+		&h.DiasRegalo,
 	)
 	if err != nil {
 		return SuscripcionHistorialItem{}, mapPgError(err)

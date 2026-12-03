@@ -47,6 +47,30 @@ func (h *Handler) RegisterAdminRoutes(admin chi.Router) {
 	admin.Get("/metricas", h.handleGetMetricas)
 }
 
+// RegisterDuenoRoutes monta las consultas de suscripción del dueño.
+func (h *Handler) RegisterDuenoRoutes(dueno chi.Router) {
+	dueno.Get("/mis-complejos", h.handleMisComplejos)
+}
+
+func (h *Handler) handleMisComplejos(w http.ResponseWriter, r *http.Request) {
+	actor, ok := apphttp.AuthUserFromContext(r.Context())
+	if !ok {
+		apphttp.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Autenticación requerida")
+		return
+	}
+	complejoID, ok := apphttp.TenantIDFromContext(r.Context())
+	if !ok {
+		apphttp.WriteError(w, http.StatusForbidden, "TENANT_REQUIRED", "Selecciona un complejo deportivo asociado")
+		return
+	}
+	res, err := h.service.MisComplejos(r.Context(), actor.UserID, complejoID)
+	if err != nil {
+		h.writeServiceError(w, r, "mis_complejos_error", err)
+		return
+	}
+	apphttp.WriteJSON(w, http.StatusOK, res)
+}
+
 func (h *Handler) handleListPlanes(w http.ResponseWriter, r *http.Request) {
 	var activoFilter *bool
 	rawActivo := strings.TrimSpace(r.URL.Query().Get("activo"))
@@ -116,9 +140,18 @@ func (h *Handler) handleCreateComplejo(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req CreateComplejoRequest
-	if err := apphttp.DecodeJSON(w, r, &req); err != nil {
+	body := struct {
+		*CreateComplejoRequest
+		Dueno *CreateDuenoInput `json:"dueno"`
+	}{CreateComplejoRequest: &req}
+	if err := apphttp.DecodeJSON(w, r, &body); err != nil {
 		apphttp.WriteError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
 		return
+	}
+
+	if body.Dueno != nil {
+		req.Dueno = *body.Dueno
+		req.duenoPresente = true
 	}
 
 	res, err := h.service.CreateComplejo(r.Context(), authUser.UserID, req)
@@ -281,6 +314,16 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, even
 		apphttp.WriteError(w, http.StatusConflict, "EMAIL_ALREADY_EXISTS", "El correo electrónico ya está registrado")
 	case errors.Is(err, ErrSlugAlreadyExists):
 		apphttp.WriteError(w, http.StatusConflict, "SLUG_ALREADY_EXISTS", "El slug del complejo ya está en uso")
+	case errors.Is(err, ErrDuenoNotFound):
+		apphttp.WriteError(w, http.StatusNotFound, "DUENO_NOT_FOUND", err.Error())
+	case errors.Is(err, ErrDiasRegaloPrueba):
+		apphttp.WriteError(w, http.StatusUnprocessableEntity, "DIAS_REGALO_NO_APLICA_PRUEBA", err.Error())
+	case errors.Is(err, ErrDiasRegaloPrimeraCompra):
+		apphttp.WriteError(w, http.StatusUnprocessableEntity, "DIAS_REGALO_SOLO_PRIMERA_COMPRA", err.Error())
+	case errors.Is(err, ErrSuscripcionNoVigente):
+		apphttp.WriteError(w, http.StatusUnprocessableEntity, "SUSCRIPCION_NO_VIGENTE", err.Error())
+	case errors.Is(err, ErrLimitePlanComplejos):
+		apphttp.WriteError(w, http.StatusUnprocessableEntity, "LIMITE_PLAN_COMPLEJOS", err.Error())
 	case errors.Is(err, ErrConflict):
 		apphttp.WriteError(w, http.StatusConflict, "CONFLICT", "Conflicto de unicidad en el recurso")
 	default:

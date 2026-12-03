@@ -159,6 +159,7 @@ func run() error {
 		},
 		MountDueno: func(dueno chi.Router) {
 			dueno.Use(disponibilidad.InvalidateOnMutation)
+			suscripcionesHandler.RegisterDuenoRoutes(dueno)
 			authHandler.RegisterRecepcionistasRoutes(dueno, authRepo)
 			complejosHandler.RegisterDuenoRoutes(dueno)
 			geoHandler.RegisterDuenoRoutes(dueno)

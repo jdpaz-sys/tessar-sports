@@ -1,6 +1,7 @@
 package suscripciones
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -22,12 +23,17 @@ const (
 )
 
 var (
-	ErrPlanNotFound          = errors.New("plan de suscripción no encontrado")
-	ErrComplejoNotFound      = errors.New("complejo deportivo no encontrado")
-	ErrPlanCodeAlreadyExists = errors.New("el código de plan ya está registrado")
-	ErrEmailAlreadyExists    = errors.New("el correo electrónico ya está registrado")
-	ErrSlugAlreadyExists     = errors.New("el slug del complejo ya está en uso")
-	ErrConflict              = errors.New("conflicto de unicidad en el recurso")
+	ErrPlanNotFound            = errors.New("plan de suscripción no encontrado")
+	ErrComplejoNotFound        = errors.New("complejo deportivo no encontrado")
+	ErrPlanCodeAlreadyExists   = errors.New("el código de plan ya está registrado")
+	ErrEmailAlreadyExists      = errors.New("el correo electrónico ya está registrado")
+	ErrSlugAlreadyExists       = errors.New("el slug del complejo ya está en uso")
+	ErrConflict                = errors.New("conflicto de unicidad en el recurso")
+	ErrDiasRegaloPrueba        = errors.New("los días de regalo no aplican a planes de prueba")
+	ErrDiasRegaloPrimeraCompra = errors.New("los días de regalo solo aplican a la primera compra")
+	ErrDuenoNotFound           = errors.New("dueño activo no encontrado")
+	ErrSuscripcionNoVigente    = errors.New("el dueño no tiene una suscripción vigente")
+	ErrLimitePlanComplejos     = errors.New("se alcanzó el máximo de complejos del plan")
 )
 
 // ValidationError representa errores de validación de entrada con detalle por campo.
@@ -40,8 +46,40 @@ func (e *ValidationError) Error() string {
 	return e.Message
 }
 
+// CuotasPlan contiene los topes y permisos del catálogo. Un tope nil es ilimitado.
+type CuotasPlan struct {
+	MaxComplejos            *int16 `json:"max_complejos"`
+	MaxCanchas              *int16 `json:"max_canchas"`
+	MaxRecepcionistas       *int16 `json:"max_recepcionistas"`
+	MaxCupones              *int16 `json:"max_cupones"`
+	MaxFotos                *int16 `json:"max_fotos"`
+	NivelReportes           string `json:"nivel_reportes"`
+	PermiteExportarReportes bool   `json:"permite_exportar_reportes"`
+}
+
+// OptionalInt distingue la omisión de un tope de su eliminación explícita.
+type OptionalInt struct {
+	Present bool
+	Value   *int
+}
+
+func (o OptionalInt) IsZero() bool {
+	return !o.Present
+}
+
+func (o OptionalInt) MarshalJSON() ([]byte, error) {
+	return json.Marshal(o.Value)
+}
+
+func (o *OptionalInt) UnmarshalJSON(data []byte) error {
+	o.Present = true
+	return json.Unmarshal(data, &o.Value)
+}
+
 // Plan representa un plan del catálogo SaaS en planes_suscripcion.
 type Plan struct {
+	CuotasPlan
+	Orden            int16     `json:"orden"`
 	ID               uuid.UUID `json:"id"`
 	Codigo           string    `json:"codigo"`
 	Nombre           string    `json:"nombre"`
@@ -57,22 +95,38 @@ type Plan struct {
 
 // CreatePlanRequest define la carga útil para crear un plan SaaS.
 type CreatePlanRequest struct {
-	Codigo           string  `json:"codigo"`
-	Nombre           string  `json:"nombre"`
-	Periodicidad     string  `json:"periodicidad"`
-	UnidadDuracion   string  `json:"unidad_duracion"`
-	CantidadDuracion int     `json:"cantidad_duracion"`
-	Precio           float64 `json:"precio"`
-	Descripcion      *string `json:"descripcion"`
-	Activo           *bool   `json:"activo"`
+	MaxComplejos            *int    `json:"max_complejos"`
+	MaxCanchas              *int    `json:"max_canchas"`
+	MaxRecepcionistas       *int    `json:"max_recepcionistas"`
+	MaxCupones              *int    `json:"max_cupones"`
+	MaxFotos                *int    `json:"max_fotos"`
+	NivelReportes           *string `json:"nivel_reportes"`
+	PermiteExportarReportes *bool   `json:"permite_exportar_reportes"`
+	Orden                   *int    `json:"orden"`
+	Codigo                  string  `json:"codigo"`
+	Nombre                  string  `json:"nombre"`
+	Periodicidad            string  `json:"periodicidad"`
+	UnidadDuracion          string  `json:"unidad_duracion"`
+	CantidadDuracion        int     `json:"cantidad_duracion"`
+	Precio                  float64 `json:"precio"`
+	Descripcion             *string `json:"descripcion"`
+	Activo                  *bool   `json:"activo"`
 }
 
 // UpdatePlanRequest define los campos editables de un plan sin alterar snapshots históricos.
 type UpdatePlanRequest struct {
-	Nombre      *string  `json:"nombre"`
-	Precio      *float64 `json:"precio"`
-	Descripcion *string  `json:"descripcion"`
-	Activo      *bool    `json:"activo"`
+	MaxComplejos            OptionalInt `json:"max_complejos,omitzero"`
+	MaxCanchas              OptionalInt `json:"max_canchas,omitzero"`
+	MaxRecepcionistas       OptionalInt `json:"max_recepcionistas,omitzero"`
+	MaxCupones              OptionalInt `json:"max_cupones,omitzero"`
+	MaxFotos                OptionalInt `json:"max_fotos,omitzero"`
+	NivelReportes           *string     `json:"nivel_reportes"`
+	PermiteExportarReportes *bool       `json:"permite_exportar_reportes"`
+	Orden                   *int        `json:"orden"`
+	Nombre                  *string     `json:"nombre"`
+	Precio                  *float64    `json:"precio"`
+	Descripcion             *string     `json:"descripcion"`
+	Activo                  *bool       `json:"activo"`
 }
 
 // CreateDuenoInput define las credenciales y datos del dueño para el alta atómica.
@@ -86,6 +140,9 @@ type CreateDuenoInput struct {
 
 // CreateComplejoRequest define la carga útil para dar de alta un complejo + DUENO + suscripción inicial.
 type CreateComplejoRequest struct {
+	DuenoID          *string `json:"dueno_id,omitempty"`
+	DiasRegalo       *int    `json:"dias_regalo"`
+	duenoPresente    bool
 	Motivo           *string          `json:"motivo,omitempty"`
 	Nombre           string           `json:"nombre"`
 	Slug             string           `json:"slug"`
@@ -99,7 +156,7 @@ type CreateComplejoRequest struct {
 	MetodoPagoSaaS   *string          `json:"metodo_pago_saas"`
 	ReferenciaPago   *string          `json:"referencia_pago"`
 	Observaciones    *string          `json:"observaciones"`
-	Dueno            CreateDuenoInput `json:"dueno"`
+	Dueno            CreateDuenoInput `json:"dueno,omitzero"`
 }
 
 // DuenoResumen expone la información pública/administrativa del usuario DUENO (sin password_hash).
@@ -141,6 +198,7 @@ type ComplejoItem struct {
 
 // SuscripcionHistorialItem representa un registro inmutable en suscripciones_historial.
 type SuscripcionHistorialItem struct {
+	DiasRegalo          int16     `json:"dias_regalo"`
 	ID                  uuid.UUID `json:"id"`
 	ComplejoID          uuid.UUID `json:"complejo_id"`
 	PlanID              uuid.UUID `json:"plan_id"`
@@ -160,12 +218,14 @@ type SuscripcionHistorialItem struct {
 
 // ComplejoDetalleResponse devuelve el detalle del complejo junto a su historial completo.
 type ComplejoDetalleResponse struct {
+	DiasRegaloDisponible bool `json:"dias_regalo_disponible"`
 	ComplejoItem
 	Historial []SuscripcionHistorialItem `json:"historial"`
 }
 
 // OperacionSuscripcionResponse devuelve el complejo actualizado y el evento registrado en historial.
 type OperacionSuscripcionResponse struct {
+	SlugsActualizados []string `json:"-"`
 	ComplejoItem
 	EventoHistorial SuscripcionHistorialItem `json:"evento_historial"`
 }
@@ -189,6 +249,7 @@ type ComplejosListResponse struct {
 
 // RenovarSuscripcionRequest define la carga útil para renovar o asignar un plan SaaS.
 type RenovarSuscripcionRequest struct {
+	DiasRegalo     *int     `json:"dias_regalo"`
 	Motivo         *string  `json:"motivo,omitempty"`
 	PlanID         string   `json:"plan_id"`
 	MontoCobrado   *float64 `json:"monto_cobrado"`
@@ -239,6 +300,8 @@ type MetricasGlobalesResponse struct {
 
 // CreateComplejoParams contiene los datos ya validados y normalizados para la transacción de alta.
 type CreateComplejoParams struct {
+	DuenoID          *uuid.UUID
+	DiasRegalo       int
 	AdminID          uuid.UUID
 	PlanID           uuid.UUID
 	Slug             string
@@ -260,6 +323,7 @@ type CreateComplejoParams struct {
 
 // RenovarSuscripcionParams contiene los datos validados para la transacción de renovación.
 type RenovarSuscripcionParams struct {
+	DiasRegalo     int
 	AdminID        uuid.UUID
 	ComplejoID     uuid.UUID
 	PlanID         uuid.UUID
@@ -275,4 +339,38 @@ type CambiarEstadoParams struct {
 	ComplejoID    uuid.UUID
 	NuevoEstado   string
 	Observaciones string
+}
+
+// MisComplejosResponse resume las sedes del dueño y el uso de la sede seleccionada.
+type MisComplejosResponse struct {
+	Complejos  []SedeDueno `json:"complejos"`
+	PlanActual *PlanDueno  `json:"plan_actual"`
+	UsoActual  UsoPlan     `json:"uso_actual"`
+}
+
+type SedeDueno struct {
+	ID                 uuid.UUID  `json:"id"`
+	Slug               string     `json:"slug"`
+	Nombre             string     `json:"nombre"`
+	Distrito           string     `json:"distrito"`
+	Publicado          bool       `json:"publicado"`
+	EstadoSuscripcion  string     `json:"estado_suscripcion"`
+	SuscripcionVenceAt *time.Time `json:"suscripcion_vence_at"`
+	EsActual           bool       `json:"es_actual"`
+}
+
+type PlanDueno struct {
+	ID           uuid.UUID `json:"id"`
+	Codigo       string    `json:"codigo"`
+	Nombre       string    `json:"nombre"`
+	Periodicidad string    `json:"periodicidad"`
+	CuotasPlan
+}
+
+type UsoPlan struct {
+	ComplejosTotal        int `json:"complejos_total"`
+	CanchasActivas        int `json:"canchas_activas"`
+	RecepcionistasActivos int `json:"recepcionistas_activos"`
+	CuponesActivos        int `json:"cupones_activos"`
+	FotosTotal            int `json:"fotos_total"`
 }
