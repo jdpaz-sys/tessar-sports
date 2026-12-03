@@ -53,6 +53,7 @@ func (h *Handler) RegisterDuenoRoutes(dueno chi.Router) {
 func (h *Handler) RegisterPublicRoutes(public chi.Router) {
 	public.Get("/complejos", h.handleExploreComplejos)
 	public.Get("/complejos/{slug}", h.handleGetPublicComplejoBySlug)
+	public.Get("/complejos/{slug}/resenas", h.handleListPublicComplejoResenas)
 }
 
 func (h *Handler) handleReverseGeocode(w http.ResponseWriter, r *http.Request) {
@@ -168,6 +169,7 @@ func (h *Handler) handleExploreComplejos(w http.ResponseWriter, r *http.Request)
 	}
 
 	filter.Cursor = strings.TrimSpace(q.Get("cursor"))
+	filter.Orden = q.Get("orden")
 	filter.Departamento = q.Get("departamento")
 	filter.Provincia = q.Get("provincia")
 	filter.Distrito = q.Get("distrito")
@@ -204,6 +206,54 @@ func (h *Handler) handleGetPublicComplejoBySlug(w http.ResponseWriter, r *http.R
 	}
 
 	apphttp.WriteJSON(w, http.StatusOK, ficha)
+}
+
+func (h *Handler) handleListPublicComplejoResenas(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	q := r.URL.Query()
+	fields := make(map[string]string)
+
+	var filter ListPublicResenasFilter
+
+	if rawCancha := strings.TrimSpace(q.Get("cancha_id")); rawCancha != "" {
+		parsed, err := uuid.Parse(rawCancha)
+		if err != nil || parsed == uuid.Nil {
+			fields["cancha_id"] = "El parámetro cancha_id debe ser un UUID válido"
+		} else {
+			filter.CanchaID = &parsed
+		}
+	}
+
+	if rawLimit := strings.TrimSpace(q.Get("limit")); rawLimit != "" {
+		parsedLimit, err := strconv.Atoi(rawLimit)
+		if err != nil || parsedLimit < 1 || parsedLimit > MaxResenasLimit {
+			fields["limit"] = "El parámetro limit debe ser un entero entre 1 y 50"
+		} else {
+			filter.Limit = parsedLimit
+		}
+	}
+
+	if rawOffset := strings.TrimSpace(q.Get("offset")); rawOffset != "" {
+		parsedOffset, err := strconv.Atoi(rawOffset)
+		if err != nil || parsedOffset < 0 {
+			fields["offset"] = "El parámetro offset debe ser un entero mayor o igual a 0"
+		} else {
+			filter.Offset = parsedOffset
+		}
+	}
+
+	if len(fields) > 0 {
+		apphttp.WriteValidationError(w, "Parámetros de listado de reseñas inválidos", fields)
+		return
+	}
+
+	res, err := h.service.ListPublicComplejoResenas(r.Context(), slug, filter)
+	if err != nil {
+		h.writeServiceError(w, r, "public_list_complejo_resenas_error", err)
+		return
+	}
+
+	apphttp.WriteJSON(w, http.StatusOK, res)
 }
 
 // writeServiceError traduce errores de dominio a respuestas HTTP uniformes.

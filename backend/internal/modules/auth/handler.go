@@ -69,6 +69,11 @@ func readRefreshCookie(r *http.Request) string {
 	return cookie.Value
 }
 
+// RegisterPublicRoutes monta GET /api/v1/public/terminos bajo el subrouter público.
+func (h *Handler) RegisterPublicRoutes(public chi.Router) {
+	public.Get("/terminos", h.PublicTerminos)
+}
+
 // RegisterRoutes monta las rutas de /api/v1/auth con rate limiting en endpoints sensibles.
 func (h *Handler) RegisterRoutes(r chi.Router) {
 	r.Route("/auth", func(ar chi.Router) {
@@ -90,11 +95,42 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 		ar.With(h.authRateLimit("profile", 30), apphttp.RequireAuth(h.service.ParseAccessToken, h.service.ValidateAccess), apphttp.RequireRole(apphttp.RoleSuperAdmin, apphttp.RoleDueno, apphttp.RoleJugador)).
 			Patch("/me", h.UpdateMe)
 
+		ar.With(h.authRateLimit("profile", 30), apphttp.RequireAuth(h.service.ParseAccessToken, h.service.ValidateAccess), apphttp.RequireRole(apphttp.RoleSuperAdmin, apphttp.RoleDueno, apphttp.RoleJugador)).
+			Post("/aceptar-terminos", h.AceptarTerminos)
+
 		ar.With(
 			apphttp.RequireAuth(h.service.ParseAccessToken, h.service.ValidateAccess),
 			h.authRateLimit("change_password", 5),
 		).Post("/change-password", h.ChangePassword)
 	})
+}
+
+// PublicTerminos maneja GET /api/v1/public/terminos sirviendo la versión actual y política global.
+func (h *Handler) PublicTerminos(w http.ResponseWriter, _ *http.Request) {
+	apphttp.WriteJSON(w, http.StatusOK, h.service.GetTerminosGlobales())
+}
+
+// AceptarTerminos maneja POST /api/v1/auth/aceptar-terminos para SUPER_ADMIN, DUENO y JUGADOR.
+func (h *Handler) AceptarTerminos(w http.ResponseWriter, r *http.Request) {
+	authUser, ok := apphttp.AuthUserFromContext(r.Context())
+	if !ok {
+		apphttp.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Autenticación requerida")
+		return
+	}
+
+	var req AceptarTerminosRequest
+	if err := apphttp.DecodeOptionalJSON(w, r, &req); err != nil {
+		apphttp.WriteError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+
+	res, err := h.service.AceptarTerminos(r.Context(), authUser.UserID, req)
+	if err != nil {
+		h.handleError(w, err)
+		return
+	}
+
+	apphttp.WriteJSON(w, http.StatusOK, res)
 }
 
 // Register maneja POST /api/v1/auth/register (registro rápido de JUGADOR).
@@ -233,6 +269,8 @@ func (h *Handler) handleError(w http.ResponseWriter, err error) {
 	}
 
 	switch {
+	case errors.Is(err, ErrTerminosNoAceptados):
+		apphttp.WriteError(w, http.StatusUnprocessableEntity, "TERMINOS_NO_ACEPTADOS", err.Error())
 	case errors.Is(err, ErrEmailAlreadyExists):
 		apphttp.WriteError(w, http.StatusConflict, "EMAIL_ALREADY_EXISTS", "Ya existe una cuenta registrada con este correo")
 	case errors.Is(err, ErrInvalidCredentials):

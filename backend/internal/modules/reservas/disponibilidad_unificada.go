@@ -22,6 +22,31 @@ import (
 
 const disponibilidadVersionKey = "reservas:disponibilidad:version"
 
+var disponibilidadCanonicalModalidades = map[string]string{
+	"5v5":            "5v5",
+	"6v6":            "6v6",
+	"7v7":            "7v7",
+	"8v8":            "8v8",
+	"9v9":            "9v9",
+	"11v11":          "11v11",
+	"futsal":         "FUTSAL",
+	"voley":          "VOLEY",
+	"voley_playa":    "VOLEY_PLAYA",
+	"basquet":        "BASQUET",
+	"tenis":          "TENIS",
+	"padel":          "PADEL",
+	"multideportiva": "MULTIDEPORTIVA",
+}
+
+func normalizeDisponibilidadModalidad(raw string) (string, bool) {
+	key := strings.ToLower(strings.TrimSpace(raw))
+	if key == "" {
+		return "", false
+	}
+	canonical, ok := disponibilidadCanonicalModalidades[key]
+	return canonical, ok
+}
+
 type DisponibilidadUnificada struct {
 	pool    *pgxpool.Pool
 	client  *redis.Client
@@ -89,11 +114,15 @@ func parseDisponibilidadFiltro(r *http.Request) (disponibilidadFiltro, map[strin
 	if err != nil || duration < 30 || duration%30 != 0 || duration > 1440-start {
 		fields["duracion_min"] = "Usa un múltiplo positivo de 30 minutos que termine el mismo día"
 	}
-	mode := q.Get("modalidad")
-	switch mode {
-	case "", "5v5", "6v6", "7v7", "8v8", "9v9", "11v11":
-	default:
-		fields["modalidad"] = "Modalidad de cancha inválida"
+	rawMode := strings.TrimSpace(q.Get("modalidad"))
+	mode := ""
+	if rawMode != "" {
+		canonical, ok := normalizeDisponibilidadModalidad(rawMode)
+		if !ok {
+			fields["modalidad"] = "Modalidad de cancha inválida"
+		} else {
+			mode = canonical
+		}
 	}
 	zone, query := strings.ToLower(strings.TrimSpace(q.Get("zona"))), strings.ToLower(strings.TrimSpace(q.Get("q")))
 	if utf8.RuneCountInString(zone) > 80 {

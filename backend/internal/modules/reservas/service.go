@@ -17,6 +17,7 @@ import (
 
 	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/db"
 	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
+	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/auth"
 )
 
 var (
@@ -38,6 +39,7 @@ type Service struct {
 	repo           Store
 	storage        db.FileStorage
 	pushDispatcher PushDispatcher
+	publicCache    PublicCacheInvalidator
 	logger         *slog.Logger
 	now            func() time.Time
 }
@@ -58,6 +60,12 @@ func NewService(repo Store, storage db.FileStorage, logger *slog.Logger) *Servic
 // WithPushDispatcher inyecta el despachador opcional de notificaciones Web Push (VAPID).
 func (s *Service) WithPushDispatcher(dispatcher PushDispatcher) *Service {
 	s.pushDispatcher = dispatcher
+	return s
+}
+
+// WithPublicCacheInvalidator inyecta el invalidador de caché pública por slug en Valkey.
+func (s *Service) WithPublicCacheInvalidator(inv PublicCacheInvalidator) *Service {
+	s.publicCache = inv
 	return s
 }
 
@@ -339,12 +347,13 @@ func (s *Service) CreateReserva(ctx context.Context, jugadorID uuid.UUID, req Cr
 	}
 
 	txOut, err := s.repo.CreateHoldTx(ctx, CreateHoldTxInput{
-		ComplejoID:  complejoID,
-		CanchaID:    canchaID,
-		JugadorID:   jugadorID,
-		Inicio:      inicio,
-		Fin:         fin,
-		CodigoCupon: codigoCupon,
+		ComplejoID:              complejoID,
+		CanchaID:                canchaID,
+		JugadorID:               jugadorID,
+		Inicio:                  inicio,
+		Fin:                     fin,
+		CodigoCupon:             codigoCupon,
+		TerminosGlobalesVersion: auth.TerminosGlobalesVersionActual,
 	})
 	if err != nil {
 		return CreateReservaResponse{}, err
@@ -530,8 +539,64 @@ func (s *Service) GetJugadorReservaDetail(ctx context.Context, jugadorID, reserv
 	if detail.Comprobantes == nil {
 		detail.Comprobantes = []ComprobanteInfo{}
 	}
+	detail.PuedeCalificar = detail.Origen == OrigenApp && detail.Estado == EstadoCompletada && detail.Resena == nil
 
 	return detail, nil
+}
+
+// CreateResena registra una reseña verificada (1..5 estrellas y comentario opcional <= 400 runas)
+// únicamente sobre reservas APP en estado COMPLETADA e invalida la caché Valkey del complejo (RN-30).
+func (s *Service) CreateResena(ctx context.Context, jugadorID, reservaID uuid.UUID, req CreateResenaRequest) (ResenaCreada, error) {
+	fields := make(map[string]string)
+
+	if reservaID == uuid.Nil {
+		fields["reserva_id"] = "Identificador de reserva inválido"
+	}
+	if req.Estrellas < 1 || req.Estrellas > 5 {
+		fields["estrellas"] = "La calificación debe ser un número entero entre 1 y 5"
+	}
+
+	var comentario *string
+	if req.Comentario != nil {
+		trimmed := strings.TrimSpace(*req.Comentario)
+		if trimmed != "" {
+			if utf8.RuneCountInString(trimmed) > 400 {
+				fields["comentario"] = "El comentario no puede exceder los 400 caracteres"
+			} else {
+				comentario = &trimmed
+			}
+		}
+	}
+
+	if len(fields) > 0 {
+		return ResenaCreada{}, &ValidationError{
+			Message: "Datos de reseña inválidos",
+			Fields:  fields,
+		}
+	}
+
+	created, slug, err := s.repo.CreateResenaTx(ctx, CreateResenaParams{
+		ReservaID:  reservaID,
+		JugadorID:  jugadorID,
+		Estrellas:  int16(req.Estrellas),
+		Comentario: comentario,
+	})
+	if err != nil {
+		return ResenaCreada{}, err
+	}
+
+	if s.publicCache != nil && strings.TrimSpace(slug) != "" {
+		invCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		if invErr := s.publicCache.InvalidatePublicComplejo(invCtx, slug); invErr != nil {
+			s.logger.Warn("reservas_resena_public_cache_invalidate_error",
+				slog.String("slug", slug),
+				slog.String("error", invErr.Error()),
+			)
+		}
+	}
+
+	return created, nil
 }
 
 // OpenComprobanteEvidencia valida que el solicitante sea el jugador titular de la reserva

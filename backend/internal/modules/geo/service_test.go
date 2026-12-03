@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -182,6 +183,17 @@ func readRESPArray(r *bufio.Reader) ([]string, error) {
 	return args, nil
 }
 
+type fakeResenaRow struct {
+	ID             uuid.UUID
+	ComplejoID     uuid.UUID
+	CanchaID       uuid.UUID
+	CanchaNombre   string
+	NombreCompleto string
+	Estrellas      int16
+	Comentario     *string
+	CreatedAt      time.Time
+}
+
 // fakeGeoStore simula PostgreSQL/PostGIS para pruebas unitarias determinísticas.
 type fakeGeoStore struct {
 	mu               sync.Mutex
@@ -196,6 +208,7 @@ type fakeGeoStore struct {
 	horarios         []geo.PublicHorarioAtencion
 	tarifas          []geo.PublicTarifaFranja
 	tiposPago        []string
+	resenas          []fakeResenaRow
 }
 
 func newFakeGeoStore() *fakeGeoStore {
@@ -204,19 +217,71 @@ func newFakeGeoStore() *fakeGeoStore {
 	}
 }
 
+func bayesianScore(total int, avg float64) float64 {
+	return ((float64(total) * avg) + (5.0 * 3.5)) / (float64(total) + 5.0)
+}
+
 func (f *fakeGeoStore) ExplorePublicComplejos(_ context.Context, q geo.ExploreComplejosQuery) ([]geo.PublicComplejoItem, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.lastExploreQuery = q
 
-	out := make([]geo.PublicComplejoItem, len(f.exploreItems))
-	copy(out, f.exploreItems)
-	if !q.UseGPS {
-		for i := range out {
-			out[i].DistanciaMetros = nil
+	out := make([]geo.PublicComplejoItem, 0, len(f.exploreItems))
+	for _, it := range f.exploreItems {
+		if q.Modalidad != "" {
+			matched := false
+			for _, m := range it.Modalidades {
+				if m == q.Modalidad {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
 		}
+		itemCopy := it
+		if !q.UseGPS {
+			itemCopy.DistanciaMetros = nil
+		}
+		out = append(out, itemCopy)
 	}
-	return out, f.exploreTotal, nil
+
+	if q.Orden == geo.OrdenExploreMejorCalificados {
+		sort.SliceStable(out, func(i, j int) bool {
+			hasI := out[i].TotalResenas > 0
+			hasJ := out[j].TotalResenas > 0
+			if hasI != hasJ {
+				return hasI
+			}
+			scoreI := bayesianScore(out[i].TotalResenas, out[i].RatingPromedio)
+			scoreJ := bayesianScore(out[j].TotalResenas, out[j].RatingPromedio)
+			if scoreI != scoreJ {
+				return scoreI > scoreJ
+			}
+			if out[i].TotalResenas != out[j].TotalResenas {
+				return out[i].TotalResenas > out[j].TotalResenas
+			}
+			ni, nj := strings.ToLower(out[i].Nombre), strings.ToLower(out[j].Nombre)
+			if ni != nj {
+				return ni < nj
+			}
+			return out[i].ID.String() < out[j].ID.String()
+		})
+	}
+
+	total := len(out)
+	if f.exploreTotal > total && q.Modalidad == "" {
+		total = f.exploreTotal
+	}
+	if q.Offset >= len(out) {
+		return []geo.PublicComplejoItem{}, total, nil
+	}
+	out = out[q.Offset:]
+	if q.Limit > 0 && len(out) > q.Limit {
+		out = out[:q.Limit]
+	}
+	return out, total, nil
 }
 
 func (f *fakeGeoStore) GetComplejoBaseBySlug(_ context.Context, slug string) (geo.ComplejoBaseRecord, error) {
@@ -243,6 +308,53 @@ func (f *fakeGeoStore) GetComplejoPublicCatalog(_ context.Context, _ uuid.UUID) 
 	defer f.mu.Unlock()
 	f.catalogHits++
 	return f.fotos, f.canchas, f.horarios, f.tarifas, f.tiposPago, nil
+}
+
+func (f *fakeGeoStore) ListPublicComplejoResenas(_ context.Context, complejoID uuid.UUID, filter geo.ListPublicResenasFilter) (geo.PublicResenasListResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	filtered := make([]fakeResenaRow, 0)
+	var sum int
+	for _, r := range f.resenas {
+		if r.ComplejoID != complejoID {
+			continue
+		}
+		if filter.CanchaID != nil && r.CanchaID != *filter.CanchaID {
+			continue
+		}
+		filtered = append(filtered, r)
+		sum += int(r.Estrellas)
+	}
+
+	total := len(filtered)
+	var avg float64
+	if total > 0 {
+		avg = float64(sum) / float64(total)
+	}
+
+	items := make([]geo.PublicResenaItem, 0)
+	for i := filter.Offset; i < len(filtered) && len(items) < filter.Limit; i++ {
+		r := filtered[i]
+		items = append(items, geo.PublicResenaItem{
+			ID:                   r.ID,
+			CanchaID:             r.CanchaID,
+			CanchaNombre:         r.CanchaNombre,
+			JugadorNombrePublico: geo.FormatPublicReviewerName(r.NombreCompleto),
+			Estrellas:            r.Estrellas,
+			Comentario:           r.Comentario,
+			CreatedAt:            r.CreatedAt,
+		})
+	}
+
+	return geo.PublicResenasListResponse{
+		RatingPromedio: avg,
+		TotalResenas:   total,
+		Items:          items,
+		Total:          total,
+		Limit:          filter.Limit,
+		Offset:         filter.Offset,
+	}, nil
 }
 
 type fixedRateLimiter struct {
@@ -769,6 +881,200 @@ func TestPublicComplejoBySlug_RN02_ActiveSuspendedAndExpiredByDate(t *testing.T)
 		}
 		if env.Data.ReglasReserva != nil || len(env.Data.Canchas) != 0 || len(env.Data.TiposMetodosPago) != 0 {
 			t.Fatalf("slug %q no vigente no debe exponer catálogo de reserva: %+v", slug, env.Data)
+		}
+	}
+}
+
+func TestFaseB3_GeoMultiDeporteResenasPrivacidadYRankingPonderado(t *testing.T) {
+	fixedNow := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	futureVence := fixedNow.Add(20 * 24 * time.Hour)
+	pastVence := fixedNow.Add(-1 * time.Hour)
+
+	store := newFakeGeoStore()
+	compTopID := uuid.New()
+	compUnaID := uuid.New()
+	compCeroID := uuid.New()
+	canchaVoleyID := uuid.New()
+	canchaPadelID := uuid.New()
+
+	store.exploreItems = []geo.PublicComplejoItem{
+		{
+			ID:             compCeroID,
+			Slug:           "arena-sin-resenas",
+			Nombre:         "Arena Sin Reseñas",
+			Distrito:       "Huacho",
+			Provincia:      "Huaura",
+			Departamento:   "Lima",
+			RatingPromedio: 0,
+			TotalResenas:   0,
+			Modalidades:    []string{"5v5", "MULTIDEPORTIVA"},
+		},
+		{
+			ID:             compUnaID,
+			Slug:           "cancha-una-resena",
+			Nombre:         "Cancha Una Reseña",
+			Distrito:       "Huacho",
+			Provincia:      "Huaura",
+			Departamento:   "Lima",
+			RatingPromedio: 5.0,
+			TotalResenas:   1,
+			Modalidades:    []string{"VOLEY", "VOLEY_PLAYA"},
+		},
+		{
+			ID:             compTopID,
+			Slug:           "polideportivo-top",
+			Nombre:         "Polideportivo Top",
+			Distrito:       "Huacho",
+			Provincia:      "Huaura",
+			Departamento:   "Lima",
+			RatingPromedio: 4.9,
+			TotalResenas:   20,
+			Modalidades:    []string{"FUTSAL", "BASQUET", "PADEL", "VOLEY"},
+		},
+	}
+
+	store.bySlug["polideportivo-top"] = geo.ComplejoBaseRecord{
+		ID:                 compTopID,
+		Slug:               "polideportivo-top",
+		Nombre:             "Polideportivo Top",
+		Departamento:       "Lima",
+		Provincia:          "Huaura",
+		Distrito:           "Huacho",
+		Publicado:          true,
+		EstadoSuscripcion:  geo.EstadoSuscripcionActiva,
+		SuscripcionVenceAt: &futureVence,
+		RatingPromedio:     4.67,
+		TotalResenas:       3,
+	}
+	store.bySlug["complejo-vencido"] = geo.ComplejoBaseRecord{
+		ID:                 uuid.New(),
+		Slug:               "complejo-vencido",
+		Nombre:             "Complejo Vencido",
+		Publicado:          true,
+		EstadoSuscripcion:  geo.EstadoSuscripcionActiva,
+		SuscripcionVenceAt: &pastVence,
+	}
+
+	comentario1 := "Excelente cancha de vóley arena"
+	comentario2 := "Muy buena iluminación en pádel"
+	store.resenas = []fakeResenaRow{
+		{
+			ID:             uuid.New(),
+			ComplejoID:     compTopID,
+			CanchaID:       canchaVoleyID,
+			CanchaNombre:   "Cancha Vóley Arena",
+			NombreCompleto: "Juan Pérez Quispe",
+			Estrellas:      5,
+			Comentario:     &comentario1,
+			CreatedAt:      fixedNow.Add(-1 * time.Hour),
+		},
+		{
+			ID:             uuid.New(),
+			ComplejoID:     compTopID,
+			CanchaID:       canchaPadelID,
+			CanchaNombre:   "Cancha Pádel 1",
+			NombreCompleto: "maría lópez",
+			Estrellas:      4,
+			Comentario:     &comentario2,
+			CreatedAt:      fixedNow.Add(-2 * time.Hour),
+		},
+	}
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	svc := geo.NewService(store, nil, geo.ServiceConfig{
+		Now:    func() time.Time { return fixedNow },
+		Logger: logger,
+	})
+	handler := geo.NewHandler(svc, nil, logger)
+	router := apphttp.NewRouter(apphttp.RouterConfig{
+		Logger:      logger,
+		MountPublic: handler.RegisterPublicRoutes,
+	})
+
+	// 1. Filtrado multi-deporte case-insensitive
+	for _, mod := range []string{"voley", "VOLEY_PLAYA", "futsal", "BASQUET", "padel", "MULTIDEPORTIVA"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/public/complejos?modalidad="+mod, nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("modalidad %q devolvió %d: %s", mod, rec.Code, rec.Body.String())
+		}
+	}
+	for _, bad := range []string{"99v99", "INVALIDA"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/public/complejos?modalidad="+bad, nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("modalidad inválida %q debía devolver 400, obtuvo %d", bad, rec.Code)
+		}
+	}
+
+	// 2. Ranking ponderado orden=mejor_calificados: 4.9★ (20) > 5.0★ (1) > 0 reseñas
+	reqRank := httptest.NewRequest(http.MethodGet, "/api/v1/public/complejos?orden=mejor_calificados", nil)
+	recRank := httptest.NewRecorder()
+	router.ServeHTTP(recRank, reqRank)
+	if recRank.Code != http.StatusOK {
+		t.Fatalf("orden=mejor_calificados devolvió %d: %s", recRank.Code, recRank.Body.String())
+	}
+	var rankEnv struct {
+		Data geo.PublicComplejosListResponse `json:"data"`
+	}
+	if err := json.Unmarshal(recRank.Body.Bytes(), &rankEnv); err != nil {
+		t.Fatalf("JSON inválido en ranking: %v", err)
+	}
+	if len(rankEnv.Data.Items) != 3 ||
+		rankEnv.Data.Items[0].ID != compTopID ||
+		rankEnv.Data.Items[1].ID != compUnaID ||
+		rankEnv.Data.Items[2].ID != compCeroID {
+		t.Fatalf("ordenamiento bayesiano inesperado: %+v", rankEnv.Data.Items)
+	}
+
+	// Cursor incompatible con orden=mejor_calificados -> 400 VALIDATION_ERROR
+	reqBadCursor := httptest.NewRequest(http.MethodGet, "/api/v1/public/complejos?orden=mejor_calificados&cursor=inicio", nil)
+	recBadCursor := httptest.NewRecorder()
+	router.ServeHTTP(recBadCursor, reqBadCursor)
+	if recBadCursor.Code != http.StatusBadRequest || !strings.Contains(recBadCursor.Body.String(), "VALIDATION_ERROR") {
+		t.Fatalf("cursor + mejor_calificados debía devolver 400 VALIDATION_ERROR, obtuvo %d: %s", recBadCursor.Code, recBadCursor.Body.String())
+	}
+
+	// 3. Listado público de reseñas: privacidad de nombre ("Juan P.", "María L.") y filtro por cancha_id
+	reqResenas := httptest.NewRequest(http.MethodGet, "/api/v1/public/complejos/polideportivo-top/resenas", nil)
+	recResenas := httptest.NewRecorder()
+	router.ServeHTTP(recResenas, reqResenas)
+	if recResenas.Code != http.StatusOK {
+		t.Fatalf("GET /resenas devolvió %d: %s", recResenas.Code, recResenas.Body.String())
+	}
+	var resEnv struct {
+		Data geo.PublicResenasListResponse `json:"data"`
+	}
+	if err := json.Unmarshal(recResenas.Body.Bytes(), &resEnv); err != nil {
+		t.Fatalf("JSON inválido en /resenas: %v", err)
+	}
+	if resEnv.Data.TotalResenas != 2 || resEnv.Data.RatingPromedio != 4.5 || resEnv.Data.Limit != 10 {
+		t.Fatalf("agregados inesperados en /resenas: %+v", resEnv.Data)
+	}
+	if resEnv.Data.Items[0].JugadorNombrePublico != "Juan P." || resEnv.Data.Items[1].JugadorNombrePublico != "María L." {
+		t.Fatalf("privacidad de nombre incumplida: %+v", resEnv.Data.Items)
+	}
+	if strings.Contains(recResenas.Body.String(), "Pérez") || strings.Contains(recResenas.Body.String(), "Quispe") {
+		t.Fatalf("se expuso apellido completo en /resenas: %s", recResenas.Body.String())
+	}
+
+	// Filtro por cancha_id
+	reqCancha := httptest.NewRequest(http.MethodGet, "/api/v1/public/complejos/polideportivo-top/resenas?cancha_id="+canchaVoleyID.String(), nil)
+	recCancha := httptest.NewRecorder()
+	router.ServeHTTP(recCancha, reqCancha)
+	if recCancha.Code != http.StatusOK || !strings.Contains(recCancha.Body.String(), `"total_resenas":1`) {
+		t.Fatalf("filtro cancha_id inesperado: %d %s", recCancha.Code, recCancha.Body.String())
+	}
+
+	// Complejo inexistente o vencido -> 404
+	for _, slug := range []string{"no-existe", "complejo-vencido"} {
+		req404 := httptest.NewRequest(http.MethodGet, "/api/v1/public/complejos/"+slug+"/resenas", nil)
+		rec404 := httptest.NewRecorder()
+		router.ServeHTTP(rec404, req404)
+		if rec404.Code != http.StatusNotFound {
+			t.Fatalf("/resenas en %q debía devolver 404, obtuvo %d", slug, rec404.Code)
 		}
 	}
 }

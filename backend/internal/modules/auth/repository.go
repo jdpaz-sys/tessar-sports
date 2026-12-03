@@ -15,11 +15,20 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-const pgUniqueViolationCode = "23505"
+const (
+	pgUniqueViolationCode = "23505"
+	pgUndefinedColumnCode = "42703"
+)
+
+func isUndefinedColumn(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == pgUndefinedColumnCode
+}
 
 // Repository define las operaciones de persistencia del módulo auth.
 type Repository interface {
 	CreateJugador(ctx context.Context, email, passwordHash, nombreCompleto, telefono string) (User, error)
+	AcceptTerminos(ctx context.Context, id uuid.UUID, version string) (User, error)
 	FindByEmail(ctx context.Context, normalizedEmail string) (User, error)
 	FindByID(ctx context.Context, id uuid.UUID) (User, error)
 	UpdateLastLogin(ctx context.Context, id uuid.UUID) (time.Time, error)
@@ -41,15 +50,21 @@ func NewRepository(pool *pgxpool.Pool) *PostgresRepository {
 
 // CreateJugador inserta siempre un usuario con rol JUGADOR (nunca SUPER_ADMIN ni DUENO).
 func (r *PostgresRepository) CreateJugador(ctx context.Context, email, passwordHash, nombreCompleto, telefono string) (User, error) {
+	return r.CreateJugadorWithTerminos(ctx, email, passwordHash, nombreCompleto, telefono, nil)
+}
+
+// CreateJugadorWithTerminos inserta atómicamente un JUGADOR registrando opcionalmente la aceptación de términos globales.
+func (r *PostgresRepository) CreateJugadorWithTerminos(ctx context.Context, email, passwordHash, nombreCompleto, telefono string, terminosVersion *string) (User, error) {
 	const query = `
-		INSERT INTO usuarios (rol, email, password_hash, nombre_completo, telefono)
-		VALUES ('JUGADOR', $1, $2, $3, $4)
+		INSERT INTO usuarios (rol, email, password_hash, nombre_completo, telefono, terminos_version, terminos_aceptados_at)
+		VALUES ('JUGADOR', $1, $2, $3, $4, $5::varchar, CASE WHEN $5::varchar IS NOT NULL THEN NOW() ELSE NULL END)
 		RETURNING id, rol, email, password_hash, nombre_completo, telefono, activo,
-		          email_verificado_at, ultimo_login_at, created_at, updated_at, session_version
+		          email_verificado_at, ultimo_login_at, terminos_version, terminos_aceptados_at,
+		          created_at, updated_at, session_version
 	`
 
 	var u User
-	err := r.pool.QueryRow(ctx, query, email, passwordHash, nombreCompleto, telefono).Scan(
+	err := r.pool.QueryRow(ctx, query, email, passwordHash, nombreCompleto, telefono, terminosVersion).Scan(
 		&u.ID,
 		&u.Rol,
 		&u.Email,
@@ -59,6 +74,8 @@ func (r *PostgresRepository) CreateJugador(ctx context.Context, email, passwordH
 		&u.Activo,
 		&u.EmailVerificadoAt,
 		&u.UltimoLoginAt,
+		&u.TerminosVersion,
+		&u.TerminosAceptadosAt,
 		&u.CreatedAt,
 		&u.UpdatedAt,
 		&u.SessionVersion,
@@ -74,11 +91,58 @@ func (r *PostgresRepository) CreateJugador(ctx context.Context, email, passwordH
 	return u, nil
 }
 
+// AcceptTerminos registra la aceptación explícita de la versión actual de términos globales del usuario.
+func (r *PostgresRepository) AcceptTerminos(ctx context.Context, id uuid.UUID, version string) (User, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return User{}, err
+	}
+	defer tx.Rollback(ctx)
+	if err := db.SetAdminAuditContext(ctx, tx, nil); err != nil {
+		return User{}, err
+	}
+	const query = `
+		UPDATE usuarios
+		SET terminos_version = $2,
+		    terminos_aceptados_at = NOW()
+		WHERE id = $1
+		RETURNING id, rol, email, password_hash, nombre_completo, telefono, activo,
+		          email_verificado_at, ultimo_login_at, terminos_version, terminos_aceptados_at,
+		          created_at, updated_at, session_version
+	`
+
+	var u User
+	err = tx.QueryRow(ctx, query, id, version).Scan(
+		&u.ID,
+		&u.Rol,
+		&u.Email,
+		&u.PasswordHash,
+		&u.NombreCompleto,
+		&u.Telefono,
+		&u.Activo,
+		&u.EmailVerificadoAt,
+		&u.UltimoLoginAt,
+		&u.TerminosVersion,
+		&u.TerminosAceptadosAt,
+		&u.CreatedAt,
+		&u.UpdatedAt,
+		&u.SessionVersion,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return User{}, ErrUserNotFound
+		}
+		return User{}, fmt.Errorf("error registrando aceptación de términos globales: %w", err)
+	}
+	return u, tx.Commit(ctx)
+}
+
 // FindByEmail busca un usuario por correo normalizado aprovechando uq_usuarios_email_lower.
 func (r *PostgresRepository) FindByEmail(ctx context.Context, normalizedEmail string) (User, error) {
 	const query = `
 		SELECT id, rol, email, password_hash, nombre_completo, telefono, activo,
-		       email_verificado_at, ultimo_login_at, created_at, updated_at, session_version
+		       email_verificado_at, ultimo_login_at, terminos_version, terminos_aceptados_at,
+		       created_at, updated_at, session_version
 		FROM usuarios
 		WHERE LOWER(email) = $1
 	`
@@ -94,10 +158,26 @@ func (r *PostgresRepository) FindByEmail(ctx context.Context, normalizedEmail st
 		&u.Activo,
 		&u.EmailVerificadoAt,
 		&u.UltimoLoginAt,
+		&u.TerminosVersion,
+		&u.TerminosAceptadosAt,
 		&u.CreatedAt,
 		&u.UpdatedAt,
 		&u.SessionVersion,
 	)
+	if err != nil {
+		if isUndefinedColumn(err) {
+			const legacyQuery = `
+				SELECT id, rol, email, password_hash, nombre_completo, telefono, activo,
+				       email_verificado_at, ultimo_login_at, created_at, updated_at, session_version
+				FROM usuarios
+				WHERE LOWER(email) = $1
+			`
+			err = r.pool.QueryRow(ctx, legacyQuery, normalizedEmail).Scan(
+				&u.ID, &u.Rol, &u.Email, &u.PasswordHash, &u.NombreCompleto, &u.Telefono, &u.Activo,
+				&u.EmailVerificadoAt, &u.UltimoLoginAt, &u.CreatedAt, &u.UpdatedAt, &u.SessionVersion,
+			)
+		}
+	}
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return User{}, ErrUserNotFound
@@ -112,7 +192,8 @@ func (r *PostgresRepository) FindByEmail(ctx context.Context, normalizedEmail st
 func (r *PostgresRepository) FindByID(ctx context.Context, id uuid.UUID) (User, error) {
 	const query = `
 		SELECT id, rol, email, password_hash, nombre_completo, telefono, activo,
-		       email_verificado_at, ultimo_login_at, created_at, updated_at, session_version
+		       email_verificado_at, ultimo_login_at, terminos_version, terminos_aceptados_at,
+		       created_at, updated_at, session_version
 		FROM usuarios
 		WHERE id = $1
 	`
@@ -128,10 +209,26 @@ func (r *PostgresRepository) FindByID(ctx context.Context, id uuid.UUID) (User, 
 		&u.Activo,
 		&u.EmailVerificadoAt,
 		&u.UltimoLoginAt,
+		&u.TerminosVersion,
+		&u.TerminosAceptadosAt,
 		&u.CreatedAt,
 		&u.UpdatedAt,
 		&u.SessionVersion,
 	)
+	if err != nil {
+		if isUndefinedColumn(err) {
+			const legacyQuery = `
+				SELECT id, rol, email, password_hash, nombre_completo, telefono, activo,
+				       email_verificado_at, ultimo_login_at, created_at, updated_at, session_version
+				FROM usuarios
+				WHERE id = $1
+			`
+			err = r.pool.QueryRow(ctx, legacyQuery, id).Scan(
+				&u.ID, &u.Rol, &u.Email, &u.PasswordHash, &u.NombreCompleto, &u.Telefono, &u.Activo,
+				&u.EmailVerificadoAt, &u.UltimoLoginAt, &u.CreatedAt, &u.UpdatedAt, &u.SessionVersion,
+			)
+		}
+	}
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return User{}, ErrUserNotFound
@@ -174,7 +271,8 @@ func (r *PostgresRepository) UpdateProfile(ctx context.Context, id uuid.UUID, no
 		    telefono = $3
 		WHERE id = $1
 		RETURNING id, rol, email, password_hash, nombre_completo, telefono, activo,
-		          email_verificado_at, ultimo_login_at, created_at, updated_at, session_version
+		          email_verificado_at, ultimo_login_at, terminos_version, terminos_aceptados_at,
+		          created_at, updated_at, session_version
 	`
 
 	var u User
@@ -188,6 +286,8 @@ func (r *PostgresRepository) UpdateProfile(ctx context.Context, id uuid.UUID, no
 		&u.Activo,
 		&u.EmailVerificadoAt,
 		&u.UltimoLoginAt,
+		&u.TerminosVersion,
+		&u.TerminosAceptadosAt,
 		&u.CreatedAt,
 		&u.UpdatedAt,
 		&u.SessionVersion,

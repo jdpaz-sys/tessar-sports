@@ -1472,3 +1472,80 @@ func TestRecepcionistaCatalogoOperativo(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateAndUpdateCancha_MultiDeporteYSuperficieArena(t *testing.T) {
+	ctx := context.Background()
+	repo := newMemoryRepo()
+	duenoID, complejoID := uuid.New(), uuid.New()
+	repo.seedComplejo(duenoID, complejoID, "Polideportivo Huacho")
+	svc := NewService(repo)
+
+	validCases := []struct {
+		rawModalidad  string
+		wantModalidad string
+		rawSuperficie string
+		wantSuperf    string
+	}{
+		{" 5V5 ", "5v5", "sintetico", "SINTETICO"},
+		{"11V11", "11v11", "GRASS_NATURAL", "GRASS_NATURAL"},
+		{"futsal", "FUTSAL", "parquet", "PARQUET"},
+		{"voley", "VOLEY", "LOZA", "LOZA"},
+		{"voley_playa", "VOLEY_PLAYA", "arena", "ARENA"},
+		{"BASQUET", "BASQUET", "PARQUET", "PARQUET"},
+		{"tenis", "TENIS", "LOZA", "LOZA"},
+		{"Padel", "PADEL", "SINTETICO", "SINTETICO"},
+		{"multideportiva", "MULTIDEPORTIVA", "ARENA", "ARENA"},
+	}
+
+	var lastID uuid.UUID
+	for _, tc := range validCases {
+		created, err := svc.CreateCancha(ctx, complejoID, CreateCanchaRequest{
+			Nombre:     "Cancha " + tc.wantModalidad,
+			Modalidad:  tc.rawModalidad,
+			Superficie: tc.rawSuperficie,
+		})
+		if err != nil {
+			t.Fatalf("CreateCancha(%q, %q) falló: %v", tc.rawModalidad, tc.rawSuperficie, err)
+		}
+		if created.Modalidad != tc.wantModalidad || created.Superficie != tc.wantSuperf {
+			t.Fatalf("normalización inesperada: modalidad=%q (want %q), superficie=%q (want %q)",
+				created.Modalidad, tc.wantModalidad, created.Superficie, tc.wantSuperf)
+		}
+		lastID = created.ID
+	}
+
+	// UpdateCancha a VOLEY_PLAYA + ARENA
+	modUpdate := " voley_playa "
+	supUpdate := " arena "
+	updated, err := svc.UpdateCancha(ctx, complejoID, lastID, UpdateCanchaRequest{
+		Modalidad:  &modUpdate,
+		Superficie: &supUpdate,
+	})
+	if err != nil {
+		t.Fatalf("UpdateCancha multi-deporte falló: %v", err)
+	}
+	if updated.Modalidad != ModalidadVoleyPlaya || updated.Superficie != SuperficieArena {
+		t.Fatalf("UpdateCancha normalización inesperada: %+v", updated)
+	}
+
+	// Rechazo de modalidades y superficies inválidas
+	for _, badMod := range []string{"", "99v99", "12v12", "INVALIDA"} {
+		_, err := svc.CreateCancha(ctx, complejoID, CreateCanchaRequest{
+			Nombre:    "Cancha Inválida",
+			Modalidad: badMod,
+		})
+		var valErr *ValidationError
+		if !errors.As(err, &valErr) || valErr.Fields["modalidad"] == "" {
+			t.Fatalf("CreateCancha(%q) debía fallar en modalidad, obtenido: %v", badMod, err)
+		}
+	}
+
+	badSup := "TIERRA"
+	_, err = svc.UpdateCancha(ctx, complejoID, lastID, UpdateCanchaRequest{
+		Superficie: &badSup,
+	})
+	var valErr *ValidationError
+	if !errors.As(err, &valErr) || valErr.Fields["superficie"] == "" {
+		t.Fatalf("UpdateCancha superficie inválida debía fallar, obtenido: %v", err)
+	}
+}

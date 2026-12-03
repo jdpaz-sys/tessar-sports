@@ -25,19 +25,27 @@ const (
 )
 
 var (
-	validModalidades = map[string]struct{}{
-		Modalidad5v5:   {},
-		Modalidad6v6:   {},
-		Modalidad7v7:   {},
-		Modalidad8v8:   {},
-		Modalidad9v9:   {},
-		Modalidad11v11: {},
+	canonicalModalidades = map[string]string{
+		"5v5":            Modalidad5v5,
+		"6v6":            Modalidad6v6,
+		"7v7":            Modalidad7v7,
+		"8v8":            Modalidad8v8,
+		"9v9":            Modalidad9v9,
+		"11v11":          Modalidad11v11,
+		"futsal":         ModalidadFutsal,
+		"voley":          ModalidadVoley,
+		"voley_playa":    ModalidadVoleyPlaya,
+		"basquet":        ModalidadBasquet,
+		"tenis":          ModalidadTenis,
+		"padel":          ModalidadPadel,
+		"multideportiva": ModalidadMultideportiva,
 	}
 	validSuperficies = map[string]struct{}{
 		SuperficieSintetico:    {},
 		SuperficieGrassNatural: {},
 		SuperficieLoza:         {},
 		SuperficieParquet:      {},
+		SuperficieArena:        {},
 	}
 	validTiposMetodoPago = map[string]struct{}{
 		MetodoPagoYape:          {},
@@ -476,6 +484,16 @@ func (s *Service) UnpublishComplejo(ctx context.Context, complejoID uuid.UUID) (
 
 // ---------- Canchas ----------
 
+// NormalizeModalidad normaliza de forma case-insensitive la modalidad deportiva a su valor canónico.
+func NormalizeModalidad(raw string) (string, bool) {
+	key := strings.ToLower(strings.TrimSpace(raw))
+	if key == "" {
+		return "", false
+	}
+	canonical, ok := canonicalModalidades[key]
+	return canonical, ok
+}
+
 func (s *Service) ListCanchas(ctx context.Context, complejoID uuid.UUID, activa *bool) ([]Cancha, error) {
 	return s.repo.ListCanchas(ctx, complejoID, activa)
 }
@@ -488,16 +506,16 @@ func (s *Service) CreateCancha(ctx context.Context, complejoID uuid.UUID, req Cr
 		fields["nombre"] = "El nombre de la cancha es obligatorio y debe tener máximo 100 caracteres"
 	}
 
-	modalidad := strings.ToLower(strings.TrimSpace(req.Modalidad))
-	if _, ok := validModalidades[modalidad]; !ok {
-		fields["modalidad"] = "La modalidad debe ser 5v5, 6v6, 7v7, 8v8, 9v9 u 11v11"
+	modalidad, ok := NormalizeModalidad(req.Modalidad)
+	if !ok {
+		fields["modalidad"] = "La modalidad debe ser 5v5, 6v6, 7v7, 8v8, 9v9, 11v11, FUTSAL, VOLEY, VOLEY_PLAYA, BASQUET, TENIS, PADEL o MULTIDEPORTIVA"
 	}
 
 	superficie := SuperficieSintetico
 	if strings.TrimSpace(req.Superficie) != "" {
 		superficie = strings.ToUpper(strings.TrimSpace(req.Superficie))
 		if _, ok := validSuperficies[superficie]; !ok {
-			fields["superficie"] = "La superficie debe ser SINTETICO, GRASS_NATURAL, LOZA o PARQUET"
+			fields["superficie"] = "La superficie debe ser SINTETICO, GRASS_NATURAL, LOZA, PARQUET o ARENA"
 		}
 	}
 
@@ -587,9 +605,9 @@ func (s *Service) UpdateCancha(ctx context.Context, complejoID, canchaID uuid.UU
 	}
 
 	if req.Modalidad != nil {
-		mod := strings.ToLower(strings.TrimSpace(*req.Modalidad))
-		if _, ok := validModalidades[mod]; !ok {
-			fields["modalidad"] = "La modalidad debe ser 5v5, 6v6, 7v7, 8v8, 9v9 u 11v11"
+		mod, ok := NormalizeModalidad(*req.Modalidad)
+		if !ok {
+			fields["modalidad"] = "La modalidad debe ser 5v5, 6v6, 7v7, 8v8, 9v9, 11v11, FUTSAL, VOLEY, VOLEY_PLAYA, BASQUET, TENIS, PADEL o MULTIDEPORTIVA"
 		} else {
 			current.Modalidad = mod
 		}
@@ -598,7 +616,7 @@ func (s *Service) UpdateCancha(ctx context.Context, complejoID, canchaID uuid.UU
 	if req.Superficie != nil {
 		sup := strings.ToUpper(strings.TrimSpace(*req.Superficie))
 		if _, ok := validSuperficies[sup]; !ok {
-			fields["superficie"] = "La superficie debe ser SINTETICO, GRASS_NATURAL, LOZA o PARQUET"
+			fields["superficie"] = "La superficie debe ser SINTETICO, GRASS_NATURAL, LOZA, PARQUET o ARENA"
 		} else {
 			current.Superficie = sup
 		}

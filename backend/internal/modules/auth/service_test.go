@@ -260,6 +260,21 @@ func (m *memoryRepo) UpdatePasswordHash(_ context.Context, id uuid.UUID, passwor
 	return nil
 }
 
+func (m *memoryRepo) AcceptTerminos(_ context.Context, id uuid.UUID, version string) (User, error) {
+	u, ok := m.usersByID[id]
+	if !ok {
+		return User{}, ErrUserNotFound
+	}
+	now := time.Now().UTC()
+	v := version
+	u.TerminosVersion = &v
+	u.TerminosAceptadosAt = &now
+	u.UpdatedAt = now
+	m.usersByID[id] = u
+	m.usersByEmail[u.Email] = u
+	return u, nil
+}
+
 type memorySessionStore struct {
 	tokens  map[string]refreshSession
 	spent   map[string]bool
@@ -608,5 +623,136 @@ func TestRecepcionistaPerfilMinimoYCambioDeClave(t *testing.T) {
 	}
 	if w := call("GET", "me", ""); w.Code != 401 {
 		t.Fatalf("token anterior = %d", w.Code)
+	}
+}
+
+func TestTerminosGlobales_PublicRegisterMeAndAceptarTerminos(t *testing.T) {
+	ctx := context.Background()
+	repo := recepcionistaTestRepo{newMemoryRepo(), uuid.New()}
+	sessions := newMemorySessionStore()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	svc := NewService(repo, sessions, "secreto-de-pruebas-unitario-con-mas-de-32-chars", 15*time.Minute, 7*24*time.Hour).WithLogger(logger)
+	handler := NewHandler(svc, nil, logger)
+
+	router := apphttp.NewRouter(apphttp.RouterConfig{
+		Logger:         logger,
+		TokenParser:    svc.ParseAccessToken,
+		ValidateAccess: svc.ValidateAccess,
+		MountV1:        handler.RegisterRoutes,
+		MountPublic:    handler.RegisterPublicRoutes,
+	})
+
+	// 1. GET /api/v1/public/terminos -> 200
+	reqPub := httptest.NewRequest(http.MethodGet, "/api/v1/public/terminos", nil)
+	recPub := httptest.NewRecorder()
+	router.ServeHTTP(recPub, reqPub)
+	if recPub.Code != http.StatusOK {
+		t.Fatalf("GET /public/terminos = %d, esperado 200: %s", recPub.Code, recPub.Body.String())
+	}
+	var pubEnv struct {
+		Data TerminosGlobalesResponse `json:"data"`
+	}
+	if err := json.Unmarshal(recPub.Body.Bytes(), &pubEnv); err != nil {
+		t.Fatalf("JSON inválido en /public/terminos: %v", err)
+	}
+	if pubEnv.Data.Version != TerminosGlobalesVersionActual || !pubEnv.Data.PoliticaNoDevolucion || !pubEnv.Data.TextoDefinitivoPendiente || strings.TrimSpace(pubEnv.Data.Resumen) == "" {
+		t.Fatalf("respuesta inesperada de /public/terminos: %+v", pubEnv.Data)
+	}
+
+	// 2. POST /api/v1/auth/register con aceptar_terminos_globales: false -> 422 TERMINOS_NO_ACEPTADOS
+	reqFalse := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register",
+		strings.NewReader(`{"email":"rechaza@digibyte.pe","password":"ClaveSegura2026!","nombre_completo":"Ana Torres","telefono":"987654321","aceptar_terminos_globales":false}`))
+	recFalse := httptest.NewRecorder()
+	router.ServeHTTP(recFalse, reqFalse)
+	if recFalse.Code != http.StatusUnprocessableEntity || !strings.Contains(recFalse.Body.String(), "TERMINOS_NO_ACEPTADOS") {
+		t.Fatalf("register con false = %d %s, esperado 422 TERMINOS_NO_ACEPTADOS", recFalse.Code, recFalse.Body.String())
+	}
+
+	// 3. POST /api/v1/auth/register con aceptar_terminos_globales: true -> 201 con terminos_version="v1.0"
+	reqTrue := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register",
+		strings.NewReader(`{"email":"acepta@digibyte.pe","password":"ClaveSegura2026!","nombre_completo":"Luis Gómez","telefono":"987654321","aceptar_terminos_globales":true}`))
+	recTrue := httptest.NewRecorder()
+	router.ServeHTTP(recTrue, reqTrue)
+	if recTrue.Code != http.StatusCreated {
+		t.Fatalf("register con true = %d %s, esperado 201", recTrue.Code, recTrue.Body.String())
+	}
+	var regTrueEnv struct {
+		Data RegisterResponse `json:"data"`
+	}
+	if err := json.Unmarshal(recTrue.Body.Bytes(), &regTrueEnv); err != nil {
+		t.Fatalf("JSON inválido en register true: %v", err)
+	}
+	if regTrueEnv.Data.User.TerminosVersion == nil || *regTrueEnv.Data.User.TerminosVersion != TerminosGlobalesVersionActual ||
+		regTrueEnv.Data.User.TerminosAceptadosAt == nil || regTrueEnv.Data.User.RequiereAceptarTerminos {
+		t.Fatalf("perfil tras register(true) inesperado: %+v", regTrueEnv.Data.User)
+	}
+
+	// 4. POST /api/v1/auth/register omitiendo aceptar_terminos_globales (retrocompatible) -> 201 con requiere_aceptar_terminos=true, luego POST /aceptar-terminos
+	reqNil := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register",
+		strings.NewReader(`{"email":"legado@digibyte.pe","password":"ClaveSegura2026!","nombre_completo":"Rosa Díaz","telefono":"987654321"}`))
+	recNil := httptest.NewRecorder()
+	router.ServeHTTP(recNil, reqNil)
+	if recNil.Code != http.StatusCreated {
+		t.Fatalf("register sin campo opcional = %d %s", recNil.Code, recNil.Body.String())
+	}
+	loginLegado, err := svc.Login(ctx, LoginRequest{Email: "legado@digibyte.pe", Password: "ClaveSegura2026!"})
+	if err != nil {
+		t.Fatalf("Login legado falló: %v", err)
+	}
+	if !loginLegado.User.RequiereAceptarTerminos || loginLegado.User.TerminosVersion != nil {
+		t.Fatalf("usuario legado debía requerir aceptar términos: %+v", loginLegado.User)
+	}
+
+	// GET /me antes de aceptar
+	reqMeBefore := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+	reqMeBefore.Header.Set("Authorization", "Bearer "+loginLegado.AccessToken)
+	recMeBefore := httptest.NewRecorder()
+	router.ServeHTTP(recMeBefore, reqMeBefore)
+	if recMeBefore.Code != http.StatusOK || !strings.Contains(recMeBefore.Body.String(), `"requiere_aceptar_terminos":true`) {
+		t.Fatalf("GET /me antes = %d %s", recMeBefore.Code, recMeBefore.Body.String())
+	}
+
+	// POST /api/v1/auth/aceptar-terminos -> 200
+	reqAccept := httptest.NewRequest(http.MethodPost, "/api/v1/auth/aceptar-terminos", strings.NewReader(`{}`))
+	reqAccept.Header.Set("Authorization", "Bearer "+loginLegado.AccessToken)
+	recAccept := httptest.NewRecorder()
+	router.ServeHTTP(recAccept, reqAccept)
+	if recAccept.Code != http.StatusOK {
+		t.Fatalf("POST /aceptar-terminos = %d %s", recAccept.Code, recAccept.Body.String())
+	}
+	var acceptEnv struct {
+		Data AceptarTerminosResponse `json:"data"`
+	}
+	if err := json.Unmarshal(recAccept.Body.Bytes(), &acceptEnv); err != nil {
+		t.Fatalf("JSON inválido en /aceptar-terminos: %v", err)
+	}
+	if acceptEnv.Data.TerminosVersion != TerminosGlobalesVersionActual || acceptEnv.Data.RequiereAceptarTerminos || acceptEnv.Data.TerminosAceptadosAt.IsZero() {
+		t.Fatalf("respuesta /aceptar-terminos inesperada: %+v", acceptEnv.Data)
+	}
+
+	// GET /me después de aceptar -> requiere_aceptar_terminos:false
+	reqMeAfter := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+	reqMeAfter.Header.Set("Authorization", "Bearer "+loginLegado.AccessToken)
+	recMeAfter := httptest.NewRecorder()
+	router.ServeHTTP(recMeAfter, reqMeAfter)
+	if recMeAfter.Code != http.StatusOK || !strings.Contains(recMeAfter.Body.String(), `"requiere_aceptar_terminos":false`) || !strings.Contains(recMeAfter.Body.String(), `"terminos_version":"v1.0"`) {
+		t.Fatalf("GET /me después = %d %s", recMeAfter.Code, recMeAfter.Body.String())
+	}
+
+	// 5. RECEPCIONISTA no puede invocar POST /api/v1/auth/aceptar-terminos -> 403 FORBIDDEN
+	hash, _ := HashPassword("ClaveStaff2026!")
+	staffUser, _ := repo.CreateJugador(ctx, "staff-term@digibyte.pe", hash, "Staff Recepción", "987654321")
+	staffUser.Rol = apphttp.RoleRecepcionista
+	repo.usersByEmail[staffUser.Email], repo.usersByID[staffUser.ID] = staffUser, staffUser
+	staffSession, err := svc.Login(ctx, LoginRequest{Email: staffUser.Email, Password: "ClaveStaff2026!"})
+	if err != nil {
+		t.Fatalf("login staff: %v", err)
+	}
+	reqStaff := httptest.NewRequest(http.MethodPost, "/api/v1/auth/aceptar-terminos", nil)
+	reqStaff.Header.Set("Authorization", "Bearer "+staffSession.AccessToken)
+	recStaff := httptest.NewRecorder()
+	router.ServeHTTP(recStaff, reqStaff)
+	if recStaff.Code != http.StatusForbidden {
+		t.Fatalf("RECEPCIONISTA en /aceptar-terminos = %d, esperado 403", recStaff.Code)
 	}
 }

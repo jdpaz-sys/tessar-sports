@@ -36,21 +36,34 @@ func TestWebPushEndpointYDireccionesPermitidas(t *testing.T) {
 
 func TestVistaUnificadaValidaFiltros(t *testing.T) {
 	for _, tc := range []struct {
-		query string
-		valid bool
+		query         string
+		valid         bool
+		wantModalidad string
 	}{
-		{"fecha=2026-12-01&hora=16:15&duracion_min=60&modalidad=7v7&zona=Huacho", true},
-		{"fecha=2026-12-01&hora=23:30&duracion_min=60", false},
-		{"fecha=2026-12-01&hora=23:30&duracion_min=30", true},
-		{"fecha=2026-02-31&hora=17:00&duracion_min=60", false},
-		{"fecha=2026-12-01&hora=17:00&duracion_min=45&modalidad=12v12", false},
+		{"fecha=2026-12-01&hora=16:15&duracion_min=60&modalidad=7v7&zona=Huacho", true, "7v7"},
+		{"fecha=2026-12-01&hora=16:15&duracion_min=60&modalidad=7V7&zona=Huacho", true, "7v7"},
+		{"fecha=2026-12-01&hora=18:00&duracion_min=60&modalidad=voley", true, "VOLEY"},
+		{"fecha=2026-12-01&hora=18:00&duracion_min=60&modalidad=voley_playa", true, "VOLEY_PLAYA"},
+		{"fecha=2026-12-01&hora=18:00&duracion_min=60&modalidad=FUTSAL", true, "FUTSAL"},
+		{"fecha=2026-12-01&hora=18:00&duracion_min=60&modalidad=basquet", true, "BASQUET"},
+		{"fecha=2026-12-01&hora=18:00&duracion_min=60&modalidad=PADEL", true, "PADEL"},
+		{"fecha=2026-12-01&hora=18:00&duracion_min=60&modalidad=multideportiva", true, "MULTIDEPORTIVA"},
+		{"fecha=2026-12-01&hora=23:30&duracion_min=60", false, ""},
+		{"fecha=2026-12-01&hora=23:30&duracion_min=30", true, ""},
+		{"fecha=2026-02-31&hora=17:00&duracion_min=60", false, ""},
+		{"fecha=2026-12-01&hora=17:00&duracion_min=45&modalidad=12v12", false, ""},
+		{"fecha=2026-12-01&hora=17:00&duracion_min=60&modalidad=99v99", false, ""},
+		{"fecha=2026-12-01&hora=17:00&duracion_min=60&modalidad=INVALIDA", false, ""},
 	} {
 		r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/public/disponibilidad?%s", tc.query), nil)
 		f, fields := parseDisponibilidadFiltro(r)
 		if tc.valid != (len(fields) == 0) {
 			t.Errorf("%s produjo %+v", tc.query, fields)
 		}
-		if f.Modalidad == "7v7" && (f.Zona != "huacho" || f.Minuto != 975) {
+		if tc.valid && f.Modalidad != tc.wantModalidad {
+			t.Errorf("%s modalidad=%q, esperado %q", tc.query, f.Modalidad, tc.wantModalidad)
+		}
+		if tc.query == "fecha=2026-12-01&hora=16:15&duracion_min=60&modalidad=7v7&zona=Huacho" && (f.Zona != "huacho" || f.Minuto != 975) {
 			t.Errorf("normalización inesperada: %+v", f)
 		}
 	}

@@ -12,16 +12,19 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/auth"
 )
 
 // CreateHoldTxInput encapsula los datos validados para crear un Hold atómico en PostgreSQL.
 type CreateHoldTxInput struct {
-	ComplejoID  uuid.UUID
-	CanchaID    uuid.UUID
-	JugadorID   uuid.UUID
-	Inicio      time.Time
-	Fin         time.Time
-	CodigoCupon string
+	ComplejoID              uuid.UUID
+	CanchaID                uuid.UUID
+	JugadorID               uuid.UUID
+	Inicio                  time.Time
+	Fin                     time.Time
+	CodigoCupon             string
+	TerminosGlobalesVersion string
 }
 
 // CreateHoldTxOutput devuelve los resultados persistidos dentro de la transacción de Hold.
@@ -48,6 +51,7 @@ type Store interface {
 
 	ListJugadorReservas(ctx context.Context, jugadorID uuid.UUID, filter ListJugadorReservasFilter) ([]JugadorReservaItem, int, time.Time, error)
 	GetJugadorReservaDetail(ctx context.Context, reservaID uuid.UUID) (JugadorReservaDetail, time.Time, error)
+	CreateResenaTx(ctx context.Context, in CreateResenaParams) (ResenaCreada, string, error)
 	GetComprobanteAccess(ctx context.Context, comprobanteID uuid.UUID) (ComprobanteAccessRecord, error)
 
 	// Fase 3B — Operación diaria del dueño, cancelaciones y reprogramaciones
@@ -240,6 +244,10 @@ func (r *PostgresRepository) CreateHoldTx(ctx context.Context, in CreateHoldTxIn
 	if pricing.MontoAdelanto > 0 {
 		estado = EstadoPendientePago
 	}
+	terminosGlobalesVer := strings.TrimSpace(in.TerminosGlobalesVersion)
+	if terminosGlobalesVer == "" {
+		terminosGlobalesVer = auth.TerminosGlobalesVersionActual
+	}
 	const insertReservaSQL = `
 		INSERT INTO reservas (
 			complejo_id,
@@ -256,6 +264,7 @@ func (r *PostgresRepository) CreateHoldTx(ctx context.Context, in CreateHoldTxIn
 			monto_adelanto,
 			saldo_pendiente,
 			terminos_aceptados_at,
+			terminos_globales_version,
 			hold_expira_at,
 			por_validar_desde
 		)
@@ -270,6 +279,7 @@ func (r *PostgresRepository) CreateHoldTx(ctx context.Context, in CreateHoldTxIn
 			$10::numeric(10,2),
 			$11::numeric(10,2),
 			$12::timestamptz,
+			$15::varchar,
 			CASE WHEN $14::varchar = 'PENDIENTE_PAGO' THEN $12::timestamptz + make_interval(mins => $13::integer) END,
 			CASE WHEN $14::varchar = 'POR_VALIDAR' THEN $12::timestamptz END
 		)
@@ -278,15 +288,17 @@ func (r *PostgresRepository) CreateHoldTx(ctx context.Context, in CreateHoldTxIn
 			lower(rango_horario),
 			upper(rango_horario),
 			terminos_aceptados_at,
+			terminos_globales_version,
 			hold_expira_at,
 			created_at`
 
 	var (
-		reservaID           uuid.UUID
-		inicioDB, finDB     time.Time
-		terminosAceptadosAt time.Time
-		holdExpiraAt        *time.Time
-		createdAt           time.Time
+		reservaID               uuid.UUID
+		inicioDB, finDB         time.Time
+		terminosAceptadosAt     time.Time
+		terminosGlobalesSaved   *string
+		holdExpiraAt            *time.Time
+		createdAt               time.Time
 	)
 
 	err = tx.QueryRow(ctx, insertReservaSQL,
@@ -304,11 +316,13 @@ func (r *PostgresRepository) CreateHoldTx(ctx context.Context, in CreateHoldTxIn
 		dbNow,
 		int(complejo.HoldDuracionMin),
 		estado,
+		terminosGlobalesVer,
 	).Scan(
 		&reservaID,
 		&inicioDB,
 		&finDB,
 		&terminosAceptadosAt,
+		&terminosGlobalesSaved,
 		&holdExpiraAt,
 		&createdAt,
 	)
@@ -388,10 +402,11 @@ func (r *PostgresRepository) CreateHoldTx(ctx context.Context, in CreateHoldTxIn
 		PrecioBase:          pricing.PrecioBase,
 		MontoDescuento:      pricing.MontoDescuento,
 		MontoTotal:          pricing.MontoTotal,
-		MontoAdelanto:       pricing.MontoAdelanto,
-		SaldoPendiente:      pricing.SaldoPendiente,
-		TerminosAceptadosAt: terminosAceptadosAt.In(limaLocation),
-		CreatedAt:           createdAt.In(limaLocation),
+		MontoAdelanto:           pricing.MontoAdelanto,
+		SaldoPendiente:          pricing.SaldoPendiente,
+		TerminosAceptadosAt:     terminosAceptadosAt.In(limaLocation),
+		TerminosGlobalesVersion: terminosGlobalesSaved,
+		CreatedAt:               createdAt.In(limaLocation),
 	}
 
 	if holdExpiraAt != nil {
@@ -799,6 +814,7 @@ func (r *PostgresRepository) GetJugadorReservaDetail(ctx context.Context, reserv
 			r.metodo_pago_saldo,
 			r.saldo_pagado_at,
 			r.terminos_aceptados_at,
+			r.terminos_globales_version,
 			r.hold_expira_at,
 			r.por_validar_desde,
 			r.codigo_qr,
@@ -828,12 +844,17 @@ func (r *PostgresRepository) GetJugadorReservaDetail(ctx context.Context, reserv
 			ca.superficie,
 			ca.techada,
 			ca.iluminacion,
+			res.id,
+			res.estrellas,
+			res.comentario,
+			res.created_at,
 			NOW()
 		FROM reservas r
 		INNER JOIN complejos c ON c.id = r.complejo_id
 		LEFT JOIN recepcionistas_complejo rc ON rc.complejo_id = c.id AND rc.usuario_id = c.contacto_recepcionista_id
 		LEFT JOIN usuarios u ON u.id = rc.usuario_id
 		INNER JOIN canchas ca ON ca.id = r.cancha_id
+		LEFT JOIN resenas_cancha res ON res.reserva_id = r.id
 		WHERE r.id = $1`
 
 	var (
@@ -842,6 +863,7 @@ func (r *PostgresRepository) GetJugadorReservaDetail(ctx context.Context, reserv
 		inicioDB, finDB     time.Time
 		saldoPagadoAt       *time.Time
 		terminosAceptadosAt *time.Time
+		terminosGlobalesVer *string
 		holdExpiraAt        *time.Time
 		porValidarDesde     *time.Time
 		checkinAt           *time.Time
@@ -849,6 +871,10 @@ func (r *PostgresRepository) GetJugadorReservaDetail(ctx context.Context, reserv
 		reembolsoResueltoAt *time.Time
 		createdAt           time.Time
 		updatedAt           time.Time
+		resenaID            *uuid.UUID
+		resenaEstrellas     *int16
+		resenaComentario    *string
+		resenaCreatedAt     *time.Time
 		dbNow               time.Time
 	)
 
@@ -867,6 +893,7 @@ func (r *PostgresRepository) GetJugadorReservaDetail(ctx context.Context, reserv
 		&out.MetodoPagoSaldo,
 		&saldoPagadoAt,
 		&terminosAceptadosAt,
+		&terminosGlobalesVer,
 		&holdExpiraAt,
 		&porValidarDesde,
 		&out.CodigoQR,
@@ -896,8 +923,51 @@ func (r *PostgresRepository) GetJugadorReservaDetail(ctx context.Context, reserv
 		&out.Cancha.Superficie,
 		&out.Cancha.Techada,
 		&out.Cancha.Iluminacion,
+		&resenaID,
+		&resenaEstrellas,
+		&resenaComentario,
+		&resenaCreatedAt,
 		&dbNow,
 	)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && (pgErr.Code == "42703" || pgErr.Code == "42P01") {
+			const legacyDetailSQL = `
+				SELECT
+					r.id, r.jugador_id, r.estado, r.origen, lower(r.rango_horario), upper(r.rango_horario),
+					r.precio_base::float8, r.monto_descuento::float8, r.monto_total::float8, r.monto_adelanto::float8,
+					r.saldo_pendiente::float8, r.metodo_pago_saldo, r.saldo_pagado_at, r.terminos_aceptados_at,
+					r.hold_expira_at, r.por_validar_desde, r.codigo_qr, r.checkin_at, r.cancelado_at,
+					r.motivo_cancelacion, r.reembolso_pendiente, r.reembolso_resuelto_at, r.reprogramaciones_count,
+					r.created_at, r.updated_at,
+					c.id, c.slug, c.nombre, c.direccion_escrita, c.referencias, c.distrito, c.provincia, c.departamento,
+					COALESCE(CASE WHEN rc.activo AND u.activo AND NULLIF(btrim(u.telefono), '') IS NOT NULL THEN u.telefono END, c.telefono_contacto),
+					CASE WHEN c.ubicacion IS NOT NULL THEN ST_Y(c.ubicacion::geometry)::float8 ELSE NULL END,
+					CASE WHEN c.ubicacion IS NOT NULL THEN ST_X(c.ubicacion::geometry)::float8 ELSE NULL END,
+					c.horas_min_cancelacion,
+					ca.id, ca.nombre, ca.modalidad, ca.superficie, ca.techada, ca.iluminacion,
+					NOW()
+				FROM reservas r
+				INNER JOIN complejos c ON c.id = r.complejo_id
+				LEFT JOIN recepcionistas_complejo rc ON rc.complejo_id = c.id AND rc.usuario_id = c.contacto_recepcionista_id
+				LEFT JOIN usuarios u ON u.id = rc.usuario_id
+				INNER JOIN canchas ca ON ca.id = r.cancha_id
+				WHERE r.id = $1`
+			err = r.pool.QueryRow(ctx, legacyDetailSQL, reservaID).Scan(
+				&out.ID, &jugadorIDPtr, &out.Estado, &out.Origen, &inicioDB, &finDB,
+				&out.PrecioBase, &out.MontoDescuento, &out.MontoTotal, &out.MontoAdelanto,
+				&out.SaldoPendiente, &out.MetodoPagoSaldo, &saldoPagadoAt, &terminosAceptadosAt,
+				&holdExpiraAt, &porValidarDesde, &out.CodigoQR, &checkinAt, &canceladoAt,
+				&out.MotivoCancelacion, &out.ReembolsoPendiente, &reembolsoResueltoAt, &out.ReprogramacionesCount,
+				&createdAt, &updatedAt,
+				&out.Complejo.ID, &out.Complejo.Slug, &out.Complejo.Nombre, &out.Complejo.DireccionEscrita,
+				&out.Complejo.Referencias, &out.Complejo.Distrito, &out.Complejo.Provincia, &out.Complejo.Departamento,
+				&out.Complejo.TelefonoContacto, &out.Complejo.Lat, &out.Complejo.Lng, &out.Complejo.HorasMinCancelacion,
+				&out.Cancha.ID, &out.Cancha.Nombre, &out.Cancha.Modalidad, &out.Cancha.Superficie, &out.Cancha.Techada, &out.Cancha.Iluminacion,
+				&dbNow,
+			)
+		}
+	}
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return JugadorReservaDetail{}, time.Time{}, ErrReservaNotFound
@@ -914,6 +984,7 @@ func (r *PostgresRepository) GetJugadorReservaDetail(ctx context.Context, reserv
 	out.DuracionMin = int(finDB.Sub(inicioDB) / time.Minute)
 	out.SaldoPagadoAt = toLimaPtr(saldoPagadoAt)
 	out.TerminosAceptadosAt = toLimaPtr(terminosAceptadosAt)
+	out.TerminosGlobalesVersion = terminosGlobalesVer
 	out.HoldExpiraAt = toLimaPtr(holdExpiraAt)
 	out.PorValidarDesde = toLimaPtr(porValidarDesde)
 	out.CheckinAt = toLimaPtr(checkinAt)
@@ -921,6 +992,15 @@ func (r *PostgresRepository) GetJugadorReservaDetail(ctx context.Context, reserv
 	out.ReembolsoResueltoAt = toLimaPtr(reembolsoResueltoAt)
 	out.CreatedAt = createdAt.In(limaLocation)
 	out.UpdatedAt = updatedAt.In(limaLocation)
+	if resenaID != nil && resenaEstrellas != nil && resenaCreatedAt != nil {
+		out.Resena = &ResenaResumen{
+			ID:         *resenaID,
+			Estrellas:  *resenaEstrellas,
+			Comentario: resenaComentario,
+			CreatedAt:  resenaCreatedAt.In(limaLocation),
+		}
+	}
+	out.PuedeCalificar = out.Origen == OrigenApp && out.Estado == EstadoCompletada && out.Resena == nil
 
 	comprobantes, err := listComprobantesByReserva(ctx, r.pool, out.ID)
 	if err != nil {
@@ -937,6 +1017,92 @@ func (r *PostgresRepository) GetJugadorReservaDetail(ctx context.Context, reserv
 	}
 
 	return out, dbNow, nil
+}
+
+// CreateResenaTx verifica atómicamente la titularidad, origen APP, estado COMPLETADA y unicidad por reserva
+// antes de insertar en resenas_cancha (RN-30), retornando además el slug del complejo para invalidar Valkey.
+func (r *PostgresRepository) CreateResenaTx(ctx context.Context, in CreateResenaParams) (ResenaCreada, string, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return ResenaCreada{}, "", fmt.Errorf("error iniciando transacción de reseña: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
+
+	const selectReservaSQL = `
+		SELECT r.complejo_id, r.cancha_id, r.jugador_id, r.origen, r.estado, c.slug
+		FROM reservas r
+		INNER JOIN complejos c ON c.id = r.complejo_id
+		WHERE r.id = $1
+		FOR SHARE OF r`
+
+	var (
+		complejoID uuid.UUID
+		canchaID   uuid.UUID
+		ownerID    *uuid.UUID
+		origen     string
+		estado     string
+		slug       string
+	)
+	if err := tx.QueryRow(ctx, selectReservaSQL, in.ReservaID).Scan(
+		&complejoID,
+		&canchaID,
+		&ownerID,
+		&origen,
+		&estado,
+		&slug,
+	); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ResenaCreada{}, "", ErrReservaNotFound
+		}
+		return ResenaCreada{}, "", fmt.Errorf("error consultando reserva para reseña: %w", err)
+	}
+
+	if ownerID == nil || *ownerID != in.JugadorID {
+		return ResenaCreada{}, "", ErrReservaNotFound
+	}
+	if origen != OrigenApp || estado != EstadoCompletada {
+		return ResenaCreada{}, "", ErrReservaNoCompletada
+	}
+
+	const insertResenaSQL = `
+		INSERT INTO resenas_cancha (reserva_id, complejo_id, cancha_id, jugador_id, estrellas, comentario)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING id, reserva_id, complejo_id, cancha_id, jugador_id, estrellas, comentario, created_at`
+
+	var out ResenaCreada
+	var createdAt time.Time
+	if err := tx.QueryRow(ctx, insertResenaSQL,
+		in.ReservaID,
+		complejoID,
+		canchaID,
+		in.JugadorID,
+		in.Estrellas,
+		in.Comentario,
+	).Scan(
+		&out.ID,
+		&out.ReservaID,
+		&out.ComplejoID,
+		&out.CanchaID,
+		&out.JugadorID,
+		&out.Estrellas,
+		&out.Comentario,
+		&createdAt,
+	); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return ResenaCreada{}, "", ErrResenaYaExiste
+		}
+		return ResenaCreada{}, "", fmt.Errorf("error insertando reseña verificada: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return ResenaCreada{}, "", fmt.Errorf("error confirmando transacción de reseña: %w", err)
+	}
+
+	out.CreatedAt = createdAt.In(limaLocation)
+	return out, slug, nil
 }
 
 // GetComprobanteAccess devuelve el jugador y dueño autorizados junto con la clave de almacenamiento privada.

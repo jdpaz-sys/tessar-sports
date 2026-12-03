@@ -24,6 +24,7 @@ type Store interface {
 		tiposMetodosPago []string,
 		err error,
 	)
+	ListPublicComplejoResenas(ctx context.Context, complejoID uuid.UUID, filter ListPublicResenasFilter) (PublicResenasListResponse, error)
 }
 
 // Repository implementa Store sobre un pool pgx/v5 conectado a PostgreSQL 16 + PostGIS.
@@ -111,6 +112,11 @@ func (r *Repository) ExplorePublicComplejos(ctx context.Context, q ExploreComple
 		pagination += fmt.Sprintf(" OFFSET $%d", len(args))
 	}
 
+	orderBySQL := sortBy
+	if q.Orden == OrdenExploreMejorCalificados {
+		orderBySQL = "CASE WHEN rv.total_resenas > 0 THEN 1 ELSE 0 END DESC, (((rv.total_resenas::float8 * rv.avg_exacto) + (5.0 * 3.5)) / (rv.total_resenas::float8 + 5.0)) DESC, rv.total_resenas DESC, LOWER(c.nombre) ASC, c.id ASC"
+	}
+
 	selectSQL := fmt.Sprintf(`
 		SELECT
 			c.id,
@@ -139,6 +145,8 @@ func (r *Repository) ExplorePublicComplejos(ctx context.Context, q ExploreComple
 				  AND tf.activa = true
 				  AND (tf.cancha_id IS NULL OR ca.activa = true)
 			) AS tarifa_desde,
+			rv.rating_promedio,
+			rv.total_resenas,
 			COALESCE(
 				ARRAY(
 					SELECT DISTINCT ca.modalidad
@@ -150,10 +158,18 @@ func (r *Repository) ExplorePublicComplejos(ctx context.Context, q ExploreComple
 			) AS modalidades,
 			c.servicios
 		FROM complejos c
+		LEFT JOIN LATERAL (
+			SELECT
+				COALESCE(ROUND(AVG(rc.estrellas)::numeric, 2)::float8, 0) AS rating_promedio,
+				COUNT(*)::int AS total_resenas,
+				COALESCE(AVG(rc.estrellas)::float8, 0) AS avg_exacto
+			FROM resenas_cancha rc
+			WHERE rc.complejo_id = c.id
+		) rv ON true
 		WHERE %s
 		ORDER BY %s
 		%s`,
-		distExpr, whereSQL, sortBy, pagination,
+		distExpr, whereSQL, orderBySQL, pagination,
 	)
 
 	rows, err := r.pool.Query(ctx, selectSQL, args...)
@@ -181,6 +197,8 @@ func (r *Repository) ExplorePublicComplejos(ctx context.Context, q ExploreComple
 			&item.DistanciaMetros,
 			&item.FotoPortadaURL,
 			&item.TarifaDesde,
+			&item.RatingPromedio,
+			&item.TotalResenas,
 			&item.Modalidades,
 			&rawServicios,
 		); scanErr != nil {
@@ -228,10 +246,19 @@ func (r *Repository) GetComplejoBaseBySlug(ctx context.Context, slug string) (Co
 			c.horas_min_cancelacion,
 			c.terminos_reserva,
 			c.estado_suscripcion,
-			c.suscripcion_vence_at
+			c.suscripcion_vence_at,
+			rv.rating_promedio,
+			rv.total_resenas
 		FROM complejos c
 		LEFT JOIN recepcionistas_complejo r ON r.complejo_id = c.id AND r.usuario_id = c.contacto_recepcionista_id
 		LEFT JOIN usuarios u ON u.id = r.usuario_id
+		LEFT JOIN LATERAL (
+			SELECT
+				COALESCE(ROUND(AVG(rc.estrellas)::numeric, 2)::float8, 0) AS rating_promedio,
+				COUNT(*)::int AS total_resenas
+			FROM resenas_cancha rc
+			WHERE rc.complejo_id = c.id
+		) rv ON true
 		WHERE c.slug = $1`
 
 	var rec ComplejoBaseRecord
@@ -260,6 +287,8 @@ func (r *Repository) GetComplejoBaseBySlug(ctx context.Context, slug string) (Co
 		&rec.TerminosReserva,
 		&rec.EstadoSuscripcion,
 		&rec.SuscripcionVenceAt,
+		&rec.RatingPromedio,
+		&rec.TotalResenas,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -295,10 +324,22 @@ func (r *Repository) GetComplejoPublicCatalog(ctx context.Context, complejoID uu
 		ORDER BY es_portada DESC, orden ASC, created_at ASC`, complejoID)
 
 	batch.Queue(`
-		SELECT id, nombre, modalidad, superficie, techada, iluminacion, foto_url, orden
-		FROM canchas
-		WHERE complejo_id = $1 AND activa = true
-		ORDER BY orden ASC, nombre ASC`, complejoID)
+		SELECT
+			ca.id,
+			ca.nombre,
+			ca.modalidad,
+			ca.superficie,
+			ca.techada,
+			ca.iluminacion,
+			ca.foto_url,
+			ca.orden,
+			COALESCE(ROUND(AVG(rc.estrellas)::numeric, 2)::float8, 0) AS rating_promedio,
+			COUNT(rc.id)::int AS total_resenas
+		FROM canchas ca
+		LEFT JOIN resenas_cancha rc ON rc.cancha_id = ca.id AND rc.complejo_id = ca.complejo_id
+		WHERE ca.complejo_id = $1 AND ca.activa = true
+		GROUP BY ca.id
+		ORDER BY ca.orden ASC, ca.nombre ASC`, complejoID)
 
 	batch.Queue(`
 		SELECT dia_semana, minuto_apertura, minuto_cierre, cerrado
@@ -363,6 +404,8 @@ func (r *Repository) GetComplejoPublicCatalog(ctx context.Context, complejoID uu
 			&ca.Iluminacion,
 			&ca.FotoURL,
 			&ca.Orden,
+			&ca.RatingPromedio,
+			&ca.TotalResenas,
 		); scanErr != nil {
 			canchasRows.Close()
 			return nil, nil, nil, nil, nil, fmt.Errorf("error escaneando cancha pública: %w", scanErr)
@@ -449,6 +492,89 @@ func (r *Repository) GetComplejoPublicCatalog(ctx context.Context, complejoID uu
 	}
 
 	return fotos, canchas, horarios, tarifas, tiposMetodosPago, nil
+}
+
+// ListPublicComplejoResenas consulta reseñas verificadas paginadas del complejo (y opcionalmente de una cancha)
+// protegiendo estrictamente la privacidad del jugador (jamás selecciona email ni teléfono).
+func (r *Repository) ListPublicComplejoResenas(ctx context.Context, complejoID uuid.UUID, filter ListPublicResenasFilter) (PublicResenasListResponse, error) {
+	const summarySQL = `
+		SELECT
+			COALESCE(ROUND(AVG(rc.estrellas)::numeric, 2)::float8, 0),
+			COUNT(*)::int
+		FROM resenas_cancha rc
+		WHERE rc.complejo_id = $1
+		  AND ($2::uuid IS NULL OR rc.cancha_id = $2)`
+
+	var ratingPromedio float64
+	var total int
+	if err := r.pool.QueryRow(ctx, summarySQL, complejoID, filter.CanchaID).Scan(&ratingPromedio, &total); err != nil {
+		return PublicResenasListResponse{}, fmt.Errorf("error consultando resumen de reseñas públicas: %w", err)
+	}
+
+	if total == 0 {
+		return PublicResenasListResponse{
+			RatingPromedio: 0,
+			TotalResenas:   0,
+			Items:          []PublicResenaItem{},
+			Total:          0,
+			Limit:          filter.Limit,
+			Offset:         filter.Offset,
+		}, nil
+	}
+
+	const itemsSQL = `
+		SELECT
+			rc.id,
+			rc.cancha_id,
+			ca.nombre,
+			u.nombre_completo,
+			rc.estrellas,
+			rc.comentario,
+			rc.created_at
+		FROM resenas_cancha rc
+		INNER JOIN canchas ca ON ca.id = rc.cancha_id AND ca.complejo_id = rc.complejo_id
+		INNER JOIN usuarios u ON u.id = rc.jugador_id
+		WHERE rc.complejo_id = $1
+		  AND ($2::uuid IS NULL OR rc.cancha_id = $2)
+		ORDER BY rc.created_at DESC, rc.id DESC
+		LIMIT $3 OFFSET $4`
+
+	rows, err := r.pool.Query(ctx, itemsSQL, complejoID, filter.CanchaID, filter.Limit, filter.Offset)
+	if err != nil {
+		return PublicResenasListResponse{}, fmt.Errorf("error listando reseñas públicas: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]PublicResenaItem, 0, filter.Limit)
+	for rows.Next() {
+		var item PublicResenaItem
+		var rawNombre string
+		if scanErr := rows.Scan(
+			&item.ID,
+			&item.CanchaID,
+			&item.CanchaNombre,
+			&rawNombre,
+			&item.Estrellas,
+			&item.Comentario,
+			&item.CreatedAt,
+		); scanErr != nil {
+			return PublicResenasListResponse{}, fmt.Errorf("error escaneando reseña pública: %w", scanErr)
+		}
+		item.JugadorNombrePublico = FormatPublicReviewerName(rawNombre)
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return PublicResenasListResponse{}, fmt.Errorf("error iterando reseñas públicas: %w", err)
+	}
+
+	return PublicResenasListResponse{
+		RatingPromedio: ratingPromedio,
+		TotalResenas:   total,
+		Items:          items,
+		Total:          total,
+		Limit:          filter.Limit,
+		Offset:         filter.Offset,
+	}, nil
 }
 
 func decodeServiciosJSON(raw []byte) []string {

@@ -15,13 +15,18 @@ const (
 	ReverseCacheTTL    = 24 * time.Hour
 	PublicSlugCacheTTL = 60 * time.Second
 
-	DefaultRadioKm     = 10.0
-	MaxRadioKm         = 50.0
-	DefaultPublicLimit = 20
-	MaxPublicLimit     = 50
+	DefaultRadioKm      = 10.0
+	MaxRadioKm          = 50.0
+	DefaultPublicLimit  = 20
+	MaxPublicLimit      = 50
+	DefaultResenasLimit = 10
+	MaxResenasLimit     = 50
 
 	ModoBusquedaGPS  = "GPS"
 	ModoBusquedaZona = "ZONA"
+
+	OrdenExploreDefault          = "default"
+	OrdenExploreMejorCalificados = "mejor_calificados"
 
 	EstadoSuscripcionPrueba     = "PRUEBA"
 	EstadoSuscripcionActiva     = "ACTIVA"
@@ -62,6 +67,7 @@ type ReverseGeocodeResult struct {
 // Por privacidad estricta (RN-19 / RNF-04), Lat y Lng existen únicamente en memoria durante la petición.
 type ExploreComplejosFilter struct {
 	Cursor       string
+	Orden        string
 	Lat          *float64
 	Lng          *float64
 	RadioKm      *float64
@@ -78,6 +84,7 @@ type ExploreComplejosFilter struct {
 type ExploreComplejosQuery struct {
 	CursorMode   bool
 	After        *uuid.UUID
+	Orden        string
 	UseGPS       bool
 	Lat          float64
 	Lng          float64
@@ -106,6 +113,8 @@ type PublicComplejoItem struct {
 	DistanciaMetros  *float64  `json:"distancia_metros"`
 	FotoPortadaURL   *string   `json:"foto_portada_url"`
 	TarifaDesde      *float64  `json:"tarifa_desde"`
+	RatingPromedio   float64   `json:"rating_promedio"`
+	TotalResenas     int       `json:"total_resenas"`
 	Modalidades      []string  `json:"modalidades"`
 	Servicios        []string  `json:"servicios"`
 }
@@ -146,6 +155,8 @@ type ComplejoBaseRecord struct {
 	TerminosReserva     *string
 	EstadoSuscripcion   string
 	SuscripcionVenceAt  *time.Time
+	RatingPromedio      float64
+	TotalResenas        int
 }
 
 // PublicFoto expone una imagen de la galería pública del complejo (sin storage_key interno).
@@ -159,14 +170,16 @@ type PublicFoto struct {
 
 // PublicCancha expone una cancha activa del complejo (sin foto_storage_key interno).
 type PublicCancha struct {
-	ID          uuid.UUID `json:"id"`
-	Nombre      string    `json:"nombre"`
-	Modalidad   string    `json:"modalidad"`
-	Superficie  string    `json:"superficie"`
-	Techada     bool      `json:"techada"`
-	Iluminacion bool      `json:"iluminacion"`
-	FotoURL     *string   `json:"foto_url"`
-	Orden       int16     `json:"orden"`
+	ID             uuid.UUID `json:"id"`
+	Nombre         string    `json:"nombre"`
+	Modalidad      string    `json:"modalidad"`
+	Superficie     string    `json:"superficie"`
+	Techada        bool      `json:"techada"`
+	Iluminacion    bool      `json:"iluminacion"`
+	FotoURL        *string   `json:"foto_url"`
+	Orden          int16     `json:"orden"`
+	RatingPromedio float64   `json:"rating_promedio"`
+	TotalResenas   int       `json:"total_resenas"`
 }
 
 // PublicHorarioAtencion expone el horario de atención semanal por día (0=Domingo..6=Sábado).
@@ -216,6 +229,8 @@ type PublicComplejoFicha struct {
 	TelefonoContacto *string                 `json:"telefono_contacto,omitempty"`
 	Lat              *float64                `json:"lat,omitempty"`
 	Lng              *float64                `json:"lng,omitempty"`
+	RatingPromedio   float64                 `json:"rating_promedio"`
+	TotalResenas     int                     `json:"total_resenas"`
 	Servicios        []string                `json:"servicios"`
 	Fotos            []PublicFoto            `json:"fotos"`
 	Canchas          []PublicCancha          `json:"canchas"`
@@ -223,4 +238,32 @@ type PublicComplejoFicha struct {
 	Tarifas          []PublicTarifaFranja    `json:"tarifas"`
 	ReglasReserva    *PublicReglasReserva    `json:"reglas_reserva,omitempty"`
 	TiposMetodosPago []string                `json:"tipos_metodos_pago"`
+}
+
+// ListPublicResenasFilter agrupa los parámetros paginados para GET /api/v1/public/complejos/{slug}/resenas.
+type ListPublicResenasFilter struct {
+	CanchaID *uuid.UUID
+	Limit    int
+	Offset   int
+}
+
+// PublicResenaItem expone una reseña verificada cuidando la privacidad del jugador (RN-30).
+type PublicResenaItem struct {
+	ID                   uuid.UUID `json:"id"`
+	CanchaID             uuid.UUID `json:"cancha_id"`
+	CanchaNombre         string    `json:"cancha_nombre"`
+	JugadorNombrePublico string    `json:"jugador_nombre_publico"`
+	Estrellas            int16     `json:"estrellas"`
+	Comentario           *string   `json:"comentario"`
+	CreatedAt            time.Time `json:"created_at"`
+}
+
+// PublicResenasListResponse envuelve el listado público paginado de reseñas verificadas de un complejo.
+type PublicResenasListResponse struct {
+	RatingPromedio float64            `json:"rating_promedio"`
+	TotalResenas   int                `json:"total_resenas"`
+	Items          []PublicResenaItem `json:"items"`
+	Total          int                `json:"total"`
+	Limit          int                `json:"limit"`
+	Offset         int                `json:"offset"`
 }

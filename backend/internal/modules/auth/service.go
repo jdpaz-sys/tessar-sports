@@ -92,6 +92,19 @@ func (s *Service) WithLogger(logger *slog.Logger) *Service {
 	return s
 }
 
+// GetTerminosGlobales devuelve la versión y política actual de términos globales de la plataforma.
+func (s *Service) GetTerminosGlobales() TerminosGlobalesResponse {
+	return TerminosGlobalesResponse{
+		Version:              TerminosGlobalesVersionActual,
+		PoliticaNoDevolucion: true,
+		Resumen: "Al registrarte y reservar en Fútbol Digibyte Perú aceptas los Términos y Condiciones Globales de la plataforma. " +
+			"Política de no devolución: los adelantos aprobados por los complejos deportivos no son reembolsables por la plataforma; " +
+			"cualquier reprogramación o atención especial se rige por las reglas operativas del complejo deportivo.",
+		TextoDefinitivoPendiente: true,
+		ActualizadoEn:            TerminosGlobalesActualizadoEn,
+	}
+}
+
 // Register registra un nuevo JUGADOR con correo normalizado, password Argon2id y teléfono WhatsApp.
 func (s *Service) Register(ctx context.Context, req RegisterRequest) (UserProfile, error) {
 	email := NormalizeEmail(req.Email)
@@ -118,17 +131,74 @@ func (s *Service) Register(ctx context.Context, req RegisterRequest) (UserProfil
 		}
 	}
 
+	if req.AceptarTerminosGlobales != nil && !*req.AceptarTerminosGlobales {
+		return UserProfile{}, ErrTerminosNoAceptados
+	}
+
 	passwordHash, err := HashPasswordContext(ctx, req.Password)
 	if err != nil {
 		return UserProfile{}, fmt.Errorf("error generando hash de contraseña: %w", err)
 	}
 
-	user, err := s.repo.CreateJugador(ctx, email, passwordHash, nombre, telefono)
+	var user User
+	if req.AceptarTerminosGlobales != nil && *req.AceptarTerminosGlobales {
+		ver := TerminosGlobalesVersionActual
+		if txRepo, ok := s.repo.(interface {
+			CreateJugadorWithTerminos(ctx context.Context, email, passwordHash, nombreCompleto, telefono string, terminosVersion *string) (User, error)
+		}); ok {
+			user, err = txRepo.CreateJugadorWithTerminos(ctx, email, passwordHash, nombre, telefono, &ver)
+		} else {
+			user, err = s.repo.CreateJugador(ctx, email, passwordHash, nombre, telefono)
+			if err == nil {
+				user, err = s.repo.AcceptTerminos(ctx, user.ID, ver)
+			}
+		}
+	} else {
+		user, err = s.repo.CreateJugador(ctx, email, passwordHash, nombre, telefono)
+	}
 	if err != nil {
 		return UserProfile{}, err
 	}
 
 	return toUserProfile(user, nil), nil
+}
+
+// AceptarTerminos persiste la aceptación explícita de la versión vigente de términos globales.
+func (s *Service) AceptarTerminos(ctx context.Context, userID uuid.UUID, req AceptarTerminosRequest) (AceptarTerminosResponse, error) {
+	if v := strings.TrimSpace(req.Version); v != "" && v != TerminosGlobalesVersionActual {
+		return AceptarTerminosResponse{}, &ValidationError{
+			Message: "Versión de términos inválida",
+			Fields:  map[string]string{"version": "La versión vigente de términos globales es " + TerminosGlobalesVersionActual},
+		}
+	}
+
+	user, err := s.repo.FindByID(ctx, userID)
+	if err != nil {
+		return AceptarTerminosResponse{}, err
+	}
+	if !user.Activo {
+		return AceptarTerminosResponse{}, ErrAccountInactive
+	}
+
+	updated, err := s.repo.AcceptTerminos(ctx, userID, TerminosGlobalesVersionActual)
+	if err != nil {
+		return AceptarTerminosResponse{}, err
+	}
+
+	acceptedAt := s.now().UTC()
+	if updated.TerminosAceptadosAt != nil {
+		acceptedAt = *updated.TerminosAceptadosAt
+	}
+	ver := TerminosGlobalesVersionActual
+	if updated.TerminosVersion != nil {
+		ver = *updated.TerminosVersion
+	}
+
+	return AceptarTerminosResponse{
+		TerminosVersion:         ver,
+		TerminosAceptadosAt:     acceptedAt,
+		RequiereAceptarTerminos: false,
+	}, nil
 }
 
 // Login valida credenciales, actualiza ultimo_login_at y emite Access Token JWT + Refresh Token en Valkey.

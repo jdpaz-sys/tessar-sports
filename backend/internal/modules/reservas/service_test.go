@@ -14,14 +14,17 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/db"
 	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
+	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/auth"
 )
 
 // ---------- Fake in-memory Store para pruebas unitarias determinísticas ----------
@@ -51,12 +54,13 @@ type fakeReservaRecord struct {
 	PorValidarDesde        *time.Time
 	CodigoQR               *string
 	CheckinAt              *time.Time
-	CanceladoAt            *time.Time
-	MotivoCancelacion      *string
-	ReembolsoPendiente     bool
-	ReembolsoResueltoAt    *time.Time
-	ReprogramacionesCount  int16
-	CreatedAt              time.Time
+	CanceladoAt             *time.Time
+	MotivoCancelacion       *string
+	ReembolsoPendiente      bool
+	ReembolsoResueltoAt     *time.Time
+	ReprogramacionesCount   int16
+	TerminosGlobalesVersion *string
+	CreatedAt               time.Time
 }
 
 type fakeAuditRecord struct {
@@ -108,6 +112,7 @@ type fakeStore struct {
 	cupones       map[uuid.UUID]*CuponRecord
 	metodosPago   []MetodoPagoPublico
 	reservas      map[uuid.UUID]*fakeReservaRecord
+	resenas       map[uuid.UUID]ResenaCreada
 	comprobantes  map[uuid.UUID]ComprobanteAccessRecord
 	audits        []fakeAuditRecord
 	notifs        map[uuid.UUID]*fakeNotifRecord
@@ -125,6 +130,7 @@ func newFakeStore(now time.Time) *fakeStore {
 		horarios:     make(map[int16]*HorarioAtencion),
 		cupones:      make(map[uuid.UUID]*CuponRecord),
 		reservas:     make(map[uuid.UUID]*fakeReservaRecord),
+		resenas:      make(map[uuid.UUID]ResenaCreada),
 		comprobantes: make(map[uuid.UUID]ComprobanteAccessRecord),
 		notifs:       make(map[uuid.UUID]*fakeNotifRecord),
 		pushSubs:     make(map[string]*fakePushSubRecord),
@@ -291,22 +297,28 @@ func (f *fakeStore) CreateHoldTx(_ context.Context, in CreateHoldTxInput) (Creat
 		expira = f.now.Add(time.Duration(complejo.HoldDuracionMin) * time.Minute)
 		holdExpiraAt = &expira
 	}
+	termVer := strings.TrimSpace(in.TerminosGlobalesVersion)
+	if termVer == "" {
+		termVer = auth.TerminosGlobalesVersionActual
+	}
 	f.reservas[reservaID] = &fakeReservaRecord{
-		ID:             reservaID,
-		ComplejoID:     complejo.ID,
-		CanchaID:       cancha.ID,
-		JugadorID:      in.JugadorID,
-		Estado:         estado,
-		Inicio:         pricing.Inicio,
-		Fin:            pricing.Fin,
-		CuponID:        cuponID,
-		PrecioBase:     pricing.PrecioBase,
-		MontoDescuento: pricing.MontoDescuento,
-		MontoTotal:     pricing.MontoTotal,
-		MontoAdelanto:  pricing.MontoAdelanto,
-		SaldoPendiente: pricing.SaldoPendiente,
-		HoldExpiraAt:   holdExpiraAt,
-		CreatedAt:      f.now,
+		ID:                      reservaID,
+		ComplejoID:              complejo.ID,
+		CanchaID:                cancha.ID,
+		JugadorID:               in.JugadorID,
+		Origen:                  OrigenApp,
+		Estado:                  estado,
+		Inicio:                  pricing.Inicio,
+		Fin:                     pricing.Fin,
+		CuponID:                 cuponID,
+		PrecioBase:              pricing.PrecioBase,
+		MontoDescuento:          pricing.MontoDescuento,
+		MontoTotal:              pricing.MontoTotal,
+		MontoAdelanto:           pricing.MontoAdelanto,
+		SaldoPendiente:          pricing.SaldoPendiente,
+		HoldExpiraAt:            holdExpiraAt,
+		TerminosGlobalesVersion: &termVer,
+		CreatedAt:               f.now,
 	}
 	f.audits = append(f.audits, fakeAuditRecord{
 		ReservaID:   reservaID,
@@ -316,26 +328,27 @@ func (f *fakeStore) CreateHoldTx(_ context.Context, in CreateHoldTxInput) (Creat
 
 	return CreateHoldTxOutput{
 		Reserva: ReservaResumen{
-			ID:                  reservaID,
-			ComplejoID:          complejo.ID,
-			ComplejoNombre:      complejo.Nombre,
-			CanchaID:            cancha.ID,
-			CanchaNombre:        cancha.Nombre,
-			JugadorID:           in.JugadorID,
-			Origen:              OrigenApp,
-			Estado:              estado,
-			Inicio:              pricing.Inicio,
-			Fin:                 pricing.Fin,
-			DuracionMin:         pricing.DuracionMin,
-			CuponID:             cuponID,
-			PrecioBase:          pricing.PrecioBase,
-			MontoDescuento:      pricing.MontoDescuento,
-			MontoTotal:          pricing.MontoTotal,
-			MontoAdelanto:       pricing.MontoAdelanto,
-			SaldoPendiente:      pricing.SaldoPendiente,
-			TerminosAceptadosAt: f.now,
-			HoldExpiraAt:        expira,
-			CreatedAt:           f.now,
+			ID:                      reservaID,
+			ComplejoID:              complejo.ID,
+			ComplejoNombre:          complejo.Nombre,
+			CanchaID:                cancha.ID,
+			CanchaNombre:            cancha.Nombre,
+			JugadorID:               in.JugadorID,
+			Origen:                  OrigenApp,
+			Estado:                  estado,
+			Inicio:                  pricing.Inicio,
+			Fin:                     pricing.Fin,
+			DuracionMin:             pricing.DuracionMin,
+			CuponID:                 cuponID,
+			PrecioBase:              pricing.PrecioBase,
+			MontoDescuento:          pricing.MontoDescuento,
+			MontoTotal:              pricing.MontoTotal,
+			MontoAdelanto:           pricing.MontoAdelanto,
+			SaldoPendiente:          pricing.SaldoPendiente,
+			TerminosAceptadosAt:     f.now,
+			TerminosGlobalesVersion: &termVer,
+			HoldExpiraAt:            expira,
+			CreatedAt:               f.now,
 		},
 		Pricing:     pricing,
 		MetodosPago: f.metodosPago,
@@ -491,21 +504,38 @@ func (f *fakeStore) GetJugadorReservaDetail(_ context.Context, reservaID uuid.UU
 	dir := "Av. 28 de Julio 450, Huacho"
 	ref := "Frente al estadio Segundo Aranda"
 
+	origen := r.Origen
+	if origen == "" {
+		origen = OrigenApp
+	}
+	var resenaResumen *ResenaResumen
+	if existing, has := f.resenas[r.ID]; has {
+		resenaResumen = &ResenaResumen{
+			ID:         existing.ID,
+			Estrellas:  existing.Estrellas,
+			Comentario: existing.Comentario,
+			CreatedAt:  existing.CreatedAt,
+		}
+	}
+
 	return JugadorReservaDetail{
-		ID:             r.ID,
-		JugadorID:      r.JugadorID,
-		Estado:         r.Estado,
-		Origen:         OrigenApp,
-		Inicio:         r.Inicio,
-		Fin:            r.Fin,
-		DuracionMin:    int(r.Fin.Sub(r.Inicio) / time.Minute),
-		PrecioBase:     r.PrecioBase,
-		MontoDescuento: r.MontoDescuento,
-		MontoTotal:     r.MontoTotal,
-		MontoAdelanto:  r.MontoAdelanto,
-		SaldoPendiente: r.SaldoPendiente,
-		HoldExpiraAt:   r.HoldExpiraAt,
-		CodigoQR:       r.CodigoQR,
+		ID:                      r.ID,
+		JugadorID:               r.JugadorID,
+		Estado:                  r.Estado,
+		Origen:                  origen,
+		Inicio:                  r.Inicio,
+		Fin:                     r.Fin,
+		DuracionMin:             int(r.Fin.Sub(r.Inicio) / time.Minute),
+		PrecioBase:              r.PrecioBase,
+		MontoDescuento:          r.MontoDescuento,
+		MontoTotal:              r.MontoTotal,
+		MontoAdelanto:           r.MontoAdelanto,
+		SaldoPendiente:          r.SaldoPendiente,
+		TerminosGlobalesVersion: r.TerminosGlobalesVersion,
+		HoldExpiraAt:            r.HoldExpiraAt,
+		CodigoQR:                r.CodigoQR,
+		PuedeCalificar:          origen == OrigenApp && r.Estado == EstadoCompletada && resenaResumen == nil,
+		Resena:                  resenaResumen,
 		Complejo: ComplejoRutaInfo{
 			ID:               comp.ID,
 			Slug:             comp.Slug,
@@ -523,6 +553,38 @@ func (f *fakeStore) GetJugadorReservaDetail(_ context.Context, reservaID uuid.UU
 		CreatedAt:    r.CreatedAt,
 		UpdatedAt:    r.CreatedAt,
 	}, f.now, nil
+}
+
+func (f *fakeStore) CreateResenaTx(_ context.Context, in CreateResenaParams) (ResenaCreada, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.reservas[in.ReservaID]
+	if !ok || r.JugadorID != in.JugadorID {
+		return ResenaCreada{}, "", ErrReservaNotFound
+	}
+	origen := r.Origen
+	if origen == "" {
+		origen = OrigenApp
+	}
+	if origen != OrigenApp || r.Estado != EstadoCompletada {
+		return ResenaCreada{}, "", ErrReservaNoCompletada
+	}
+	if _, exists := f.resenas[in.ReservaID]; exists {
+		return ResenaCreada{}, "", ErrResenaYaExiste
+	}
+	comp := f.complejos[r.ComplejoID]
+	created := ResenaCreada{
+		ID:         uuid.New(),
+		ReservaID:  r.ID,
+		ComplejoID: r.ComplejoID,
+		CanchaID:   r.CanchaID,
+		JugadorID:  in.JugadorID,
+		Estrellas:  in.Estrellas,
+		Comentario: in.Comentario,
+		CreatedAt:  f.now,
+	}
+	f.resenas[r.ID] = created
+	return created, comp.Slug, nil
 }
 
 func (f *fakeStore) GetComprobanteAccess(_ context.Context, comprobanteID uuid.UUID) (ComprobanteAccessRecord, error) {
@@ -1480,4 +1542,125 @@ func TestMargenAnticipacionEnCotizacionYHold(t *testing.T) {
 	store.now = dbNow
 	post(quotePath, quote, http.StatusOK)
 	post("/reservas", hold, http.StatusCreated)
+}
+
+func TestFaseB3_ResenasVerificadasInvalidacionCacheYTerminosEnReserva(t *testing.T) {
+	store, complejo, cancha, _, now := setupBaseFixture(t)
+	loc := LimaLocation()
+	jugadorID := uuid.New()
+	otroJugadorID := uuid.New()
+	spyCache := &spySlugInvalidator{}
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	svc := NewService(store, nil, logger).WithPublicCacheInvalidator(spyCache)
+	svc.now = func() time.Time { return now }
+	handler := NewHandler(svc, nil, logger)
+
+	router := apphttp.NewRouter(apphttp.RouterConfig{
+		Logger: logger,
+		TokenParser: func(token string) (apphttp.AuthUser, error) {
+			switch token {
+			case "jugador":
+				return apphttp.AuthUser{UserID: jugadorID, Rol: apphttp.RoleJugador}, nil
+			case "otro":
+				return apphttp.AuthUser{UserID: otroJugadorID, Rol: apphttp.RoleJugador}, nil
+			default:
+				return apphttp.AuthUser{}, errors.New("token inválido")
+			}
+		},
+		MountJugador: func(r chi.Router) {
+			handler.RegisterJugadorRoutes(r)
+		},
+	})
+
+	// 1. Crear reserva APP -> debe guardar terminos_globales_version="v1.0"
+	inicio := time.Date(2026, 11, 26, 17, 0, 0, 0, loc)
+	fin := inicio.Add(time.Hour)
+	createdHold, err := svc.CreateReserva(context.Background(), jugadorID, CreateReservaRequest{
+		ComplejoID:     complejo.ID.String(),
+		CanchaID:       cancha.ID.String(),
+		Inicio:         inicio.Format(time.RFC3339),
+		Fin:            fin.Format(time.RFC3339),
+		AceptaTerminos: true,
+	})
+	if err != nil {
+		t.Fatalf("CreateReserva falló: %v", err)
+	}
+	if createdHold.Reserva.TerminosGlobalesVersion == nil || *createdHold.Reserva.TerminosGlobalesVersion != auth.TerminosGlobalesVersionActual {
+		t.Fatalf("terminos_globales_version esperado %q, obtenido %v", auth.TerminosGlobalesVersionActual, createdHold.Reserva.TerminosGlobalesVersion)
+	}
+	resID := createdHold.Reserva.ID
+
+	// 2. En estado CONFIRMADA: puede_calificar=false, resena=null y POST /resena -> 422 RESERVA_NO_COMPLETADA
+	store.reservas[resID].Estado = EstadoConfirmada
+	detailConf, err := svc.GetJugadorReservaDetail(context.Background(), jugadorID, resID)
+	if err != nil {
+		t.Fatalf("GetJugadorReservaDetail: %v", err)
+	}
+	if detailConf.PuedeCalificar || detailConf.Resena != nil {
+		t.Fatalf("en CONFIRMADA esperaba puede_calificar=false y resena=nil: %+v", detailConf)
+	}
+
+	postResena := func(token, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/jugador/reservas/"+resID.String()+"/resena", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	rec422 := postResena("jugador", `{"estrellas":5,"comentario":"Excelente"}`)
+	if rec422.Code != http.StatusUnprocessableEntity || !strings.Contains(rec422.Body.String(), "RESERVA_NO_COMPLETADA") {
+		t.Fatalf("en CONFIRMADA esperaba 422 RESERVA_NO_COMPLETADA, obtuvo %d: %s", rec422.Code, rec422.Body.String())
+	}
+
+	// 3. Pasa a COMPLETADA -> puede_calificar=true; otro jugador recibe 404; campos desconocidos -> 400
+	store.reservas[resID].Estado = EstadoCompletada
+	detailComp, err := svc.GetJugadorReservaDetail(context.Background(), jugadorID, resID)
+	if err != nil || !detailComp.PuedeCalificar || detailComp.Resena != nil {
+		t.Fatalf("en COMPLETADA sin reseña esperaba puede_calificar=true: %+v %v", detailComp, err)
+	}
+
+	rec404 := postResena("otro", `{"estrellas":5}`)
+	if rec404.Code != http.StatusNotFound {
+		t.Fatalf("otro jugador debía recibir 404, obtuvo %d: %s", rec404.Code, rec404.Body.String())
+	}
+
+	recUnknown := postResena("jugador", `{"estrellas":5,"extra":true}`)
+	if recUnknown.Code != http.StatusBadRequest {
+		t.Fatalf("DisallowUnknownFields debía rechazar campo extra con 400, obtuvo %d", recUnknown.Code)
+	}
+
+	// 4. Crear reseña válida con comentario en blanco -> 201 Created, comentario=null e invalida caché Valkey del slug
+	rec201 := postResena("jugador", `{"estrellas":5,"comentario":"   "}`)
+	if rec201.Code != http.StatusCreated {
+		t.Fatalf("crear reseña en COMPLETADA esperaba 201, obtuvo %d: %s", rec201.Code, rec201.Body.String())
+	}
+	var resEnv struct {
+		Data ResenaCreada `json:"data"`
+	}
+	if err := json.Unmarshal(rec201.Body.Bytes(), &resEnv); err != nil {
+		t.Fatalf("JSON inválido en 201 reseña: %v", err)
+	}
+	if resEnv.Data.Estrellas != 5 || resEnv.Data.Comentario != nil {
+		t.Fatalf("reseña creada inesperada (comentario vacío debía ser nil): %+v", resEnv.Data)
+	}
+	spyCache.mu.Lock()
+	invalidated := append([]string(nil), spyCache.slugs...)
+	spyCache.mu.Unlock()
+	if len(invalidated) != 1 || invalidated[0] != complejo.Slug {
+		t.Fatalf("esperaba invalidación Valkey del slug %q, obtuvo %v", complejo.Slug, invalidated)
+	}
+
+	// 5. Intento duplicado -> 409 RESENA_YA_EXISTE y detalle ahora muestra puede_calificar=false + resena poblada
+	rec409 := postResena("jugador", `{"estrellas":4,"comentario":"Segunda vez"}`)
+	if rec409.Code != http.StatusConflict || !strings.Contains(rec409.Body.String(), "RESENA_YA_EXISTE") {
+		t.Fatalf("reseña duplicada esperaba 409 RESENA_YA_EXISTE, obtuvo %d: %s", rec409.Code, rec409.Body.String())
+	}
+
+	detailAfter, err := svc.GetJugadorReservaDetail(context.Background(), jugadorID, resID)
+	if err != nil || detailAfter.PuedeCalificar || detailAfter.Resena == nil || detailAfter.Resena.ID != resEnv.Data.ID {
+		t.Fatalf("detalle tras reseña inesperado: %+v %v", detailAfter, err)
+	}
 }

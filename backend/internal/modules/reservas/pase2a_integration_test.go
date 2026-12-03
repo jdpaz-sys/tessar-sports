@@ -21,6 +21,8 @@ import (
 
 	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
 	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/auth"
+	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/complejos"
+	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/geo"
 	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/reportes"
 )
 
@@ -65,6 +67,7 @@ func openPase2APostgres(t *testing.T) (context.Context, *pgxpool.Pool) {
 		"000003_cero_reembolsos.up.sql", "000003_cero_reembolsos.up.sql",
 		"000004_planes_cuotas_multicomplejo.up.sql",
 		"000005_cuotas_recepcion_contacto.up.sql",
+		"000006_multideporte_resenas_terminos.up.sql",
 	} {
 		sql, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", file))
 		if err != nil {
@@ -396,4 +399,214 @@ func TestPase2APostgresReservaYRecepcion(t *testing.T) {
 		t.Fatalf("finanzas conciliadas inesperadas: %+v", got)
 	}
 
+}
+
+func TestFaseB3PostgresMultideporteResenasRankingYTerminos(t *testing.T) {
+	ctx, pool := openPase2APostgres(t)
+
+	id := func(sql string, args ...any) uuid.UUID {
+		t.Helper()
+		var out uuid.UUID
+		if err := pool.QueryRow(ctx, sql, args...).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	owner := id(`INSERT INTO usuarios (rol, email, password_hash, nombre_completo, telefono)
+		VALUES ('DUENO', 'dueno-b3@example.test', 'test', 'Dueño B3', '987654321') RETURNING id`)
+	otherPlayer := id(`INSERT INTO usuarios (rol, email, password_hash, nombre_completo, telefono)
+		VALUES ('JUGADOR', 'otro-b3@example.test', 'test', 'Pedro Gómez', '987654322') RETURNING id`)
+
+	createVenue := func(slug, nombre string) uuid.UUID {
+		v := id(`INSERT INTO complejos
+			(dueno_id, slug, nombre, publicado, ubicacion, direccion_escrita, terminos_reserva, suscripcion_vence_at)
+			VALUES ($1, $2, $3, true, ST_GeogFromText('SRID=4326;POINT(-77.606 -11.106)'),
+				'Av. Grau 100', 'Términos del complejo', NOW() + interval '30 days') RETURNING id`, owner, slug, nombre)
+		exec(`INSERT INTO horarios_atencion (complejo_id, dia_semana, minuto_apertura, minuto_cierre)
+			SELECT $1, d, 0, 1440 FROM generate_series(0,6) d`, v)
+		exec(`INSERT INTO tarifas_franja (complejo_id, dia_semana, minuto_inicio, minuto_fin, precio_hora)
+			SELECT $1, d, 0, 1440, 80 FROM generate_series(0,6) d`, v)
+		exec(`INSERT INTO metodos_pago_complejo (complejo_id, tipo) VALUES ($1, 'YAPE')`, v)
+		return v
+	}
+
+	venueTop := createVenue("complejo-top-b3", "Complejo Top B3")
+	venueUna := createVenue("complejo-una-b3", "Complejo Una B3")
+	venueCero := createVenue("complejo-cero-b3", "Complejo Cero B3")
+
+	// 1. Multi-deporte libre + ARENA en complejos, geo y disponibilidad_unificada
+	complejosSvc := complejos.NewService(complejos.NewRepository(pool))
+	var voleyPlayaCourt uuid.UUID
+	for _, spec := range []struct{ mod, sup string }{
+		{"VOLEY", "LOZA"},
+		{"VOLEY_PLAYA", "ARENA"},
+		{"FUTSAL", "PARQUET"},
+		{"BASQUET", "PARQUET"},
+		{"PADEL", "SINTETICO"},
+		{"MULTIDEPORTIVA", "ARENA"},
+	} {
+		created, err := complejosSvc.CreateCancha(ctx, venueTop, complejos.CreateCanchaRequest{
+			Nombre:     "Cancha " + spec.mod,
+			Modalidad:  strings.ToLower(spec.mod),
+			Superficie: strings.ToLower(spec.sup),
+		})
+		if err != nil {
+			t.Fatalf("CreateCancha(%s, %s): %v", spec.mod, spec.sup, err)
+		}
+		if created.Modalidad != spec.mod || created.Superficie != spec.sup {
+			t.Fatalf("persistencia canónica inesperada: %+v", created)
+		}
+		if spec.mod == "VOLEY_PLAYA" {
+			voleyPlayaCourt = created.ID
+		}
+	}
+	courtUna := id(`INSERT INTO canchas (complejo_id, nombre, modalidad, superficie)
+		VALUES ($1, 'Cancha 5v5', '5v5', 'SINTETICO') RETURNING id`, venueUna)
+	_ = id(`INSERT INTO canchas (complejo_id, nombre, modalidad, superficie)
+		VALUES ($1, 'Cancha Arena', 'VOLEY_PLAYA', 'ARENA') RETURNING id`, venueCero)
+
+	now := time.Now().In(limaLocation)
+	day, err := ParseFechaLima(now.AddDate(0, 0, 1).Format(time.DateOnly))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dispOut, err := NewDisponibilidadUnificada(pool, nil).query(ctx, disponibilidadFiltro{
+		Dia: day, Minuto: 16 * 60, Duracion: 60, Modalidad: "VOLEY_PLAYA",
+	})
+	if err != nil || len(dispOut.Disponibles) < 2 {
+		t.Fatalf("disponibilidad unificada VOLEY_PLAYA inesperada: %+v, err=%v", dispOut, err)
+	}
+
+	// 2. Términos globales (register false/true/nil + aceptar-terminos + reserva APP con terminos_globales_version)
+	authRepo := auth.NewRepository(pool)
+	authSvc := auth.NewService(authRepo, nil, "secreto-b3-integracion-con-mas-de-32-caracteres", 15*time.Minute, 24*time.Hour)
+	falso, verdadero := false, true
+	if _, err := authSvc.Register(ctx, auth.RegisterRequest{
+		Email: "rechazo-b3@example.test", Password: "Password2026!", NombreCompleto: "Usuario Rechazo",
+		Telefono: "987654321", AceptarTerminosGlobales: &falso,
+	}); !errors.Is(err, auth.ErrTerminosNoAceptados) {
+		t.Fatalf("register con false debía fallar con ErrTerminosNoAceptados, obtuvo: %v", err)
+	}
+	regDirecto, err := authSvc.Register(ctx, auth.RegisterRequest{
+		Email: "directo-b3@example.test", Password: "Password2026!", NombreCompleto: "Juan Pérez",
+		Telefono: "987654321", AceptarTerminosGlobales: &verdadero,
+	})
+	if err != nil || regDirecto.TerminosVersion == nil || *regDirecto.TerminosVersion != auth.TerminosGlobalesVersionActual || regDirecto.RequiereAceptarTerminos {
+		t.Fatalf("register(true) inesperado: %+v, err=%v", regDirecto, err)
+	}
+	regPendiente, err := authSvc.Register(ctx, auth.RegisterRequest{
+		Email: "pendiente-b3@example.test", Password: "Password2026!", NombreCompleto: "Carla Quispe",
+		Telefono: "987654321",
+	})
+	if err != nil || !regPendiente.RequiereAceptarTerminos || regPendiente.TerminosVersion != nil {
+		t.Fatalf("register(nil) inesperado: %+v, err=%v", regPendiente, err)
+	}
+	accepted, err := authSvc.AceptarTerminos(ctx, regPendiente.ID, auth.AceptarTerminosRequest{})
+	if err != nil || accepted.TerminosVersion != auth.TerminosGlobalesVersionActual || accepted.RequiereAceptarTerminos {
+		t.Fatalf("AceptarTerminos inesperado: %+v, err=%v", accepted, err)
+	}
+
+	// Crear reserva APP y verificar terminos_globales_version en PostgreSQL
+	reservasRepo := NewRepository(pool)
+	spyCache := &spySlugInvalidator{}
+	reservasSvc := NewService(reservasRepo, nil, nil).WithPublicCacheInvalidator(spyCache)
+	start := day.Add(18 * time.Hour)
+	createdReserva, err := reservasSvc.CreateReserva(ctx, regDirecto.ID, CreateReservaRequest{
+		ComplejoID:     venueTop.String(),
+		CanchaID:       voleyPlayaCourt.String(),
+		Inicio:         start.Format(time.RFC3339),
+		Fin:            start.Add(time.Hour).Format(time.RFC3339),
+		AceptaTerminos: true,
+	})
+	if err != nil {
+		t.Fatalf("CreateReserva APP: %v", err)
+	}
+	var savedTermVer *string
+	if err := pool.QueryRow(ctx, `SELECT terminos_globales_version FROM reservas WHERE id = $1`, createdReserva.Reserva.ID).Scan(&savedTermVer); err != nil ||
+		savedTermVer == nil || *savedTermVer != auth.TerminosGlobalesVersionActual {
+		t.Fatalf("terminos_globales_version en BD = %v, err=%v", savedTermVer, err)
+	}
+
+	// 3. Ciclo completo de reseña verificada en PostgreSQL + privacidad + invalidación caché
+	exec(`UPDATE reservas SET estado = 'CONFIRMADA' WHERE id = $1`, createdReserva.Reserva.ID)
+	if _, err := reservasSvc.CreateResena(ctx, regDirecto.ID, createdReserva.Reserva.ID, CreateResenaRequest{Estrellas: 5}); !errors.Is(err, ErrReservaNoCompletada) {
+		t.Fatalf("reseñar en CONFIRMADA debía devolver ErrReservaNoCompletada, obtuvo %v", err)
+	}
+	exec(`UPDATE reservas SET estado = 'COMPLETADA' WHERE id = $1`, createdReserva.Reserva.ID)
+	if _, err := reservasSvc.CreateResena(ctx, otherPlayer, createdReserva.Reserva.ID, CreateResenaRequest{Estrellas: 5}); !errors.Is(err, ErrReservaNotFound) {
+		t.Fatalf("otro jugador reseñando debía devolver ErrReservaNotFound (404), obtuvo %v", err)
+	}
+	comentario := "Arena impecable para vóley playa"
+	resena1, err := reservasSvc.CreateResena(ctx, regDirecto.ID, createdReserva.Reserva.ID, CreateResenaRequest{
+		Estrellas:  5,
+		Comentario: &comentario,
+	})
+	if err != nil || resena1.Estrellas != 5 {
+		t.Fatalf("CreateResena 1 falló: %+v, %v", resena1, err)
+	}
+	if _, err := reservasSvc.CreateResena(ctx, regDirecto.ID, createdReserva.Reserva.ID, CreateResenaRequest{Estrellas: 4}); !errors.Is(err, ErrResenaYaExiste) {
+		t.Fatalf("reseña duplicada debía devolver ErrResenaYaExiste (409), obtuvo %v", err)
+	}
+	spyCache.mu.Lock()
+	slugs := append([]string(nil), spyCache.slugs...)
+	spyCache.mu.Unlock()
+	if len(slugs) != 1 || slugs[0] != "complejo-top-b3" {
+		t.Fatalf("invalidación Valkey tras reseña = %v", slugs)
+	}
+
+	// Sembrar 19 reseñas adicionales en venueTop (17 de 5★ y 2 de 4★ -> total 20 reseñas, suma 98, promedio 4.90★)
+	for i := 0; i < 19; i++ {
+		stars := 5
+		if i >= 17 {
+			stars = 4
+		}
+		slot := now.Add(-time.Duration(i+2) * 2 * time.Hour)
+		rid := id(`INSERT INTO reservas (complejo_id, cancha_id, jugador_id, origen, estado, rango_horario, terminos_aceptados_at, terminos_globales_version)
+			VALUES ($1, $2, $3, 'APP', 'COMPLETADA', tstzrange($4, $5, '[)'), NOW(), 'v1.0') RETURNING id`,
+			venueTop, voleyPlayaCourt, regDirecto.ID, slot, slot.Add(time.Hour))
+		exec(`INSERT INTO resenas_cancha (reserva_id, complejo_id, cancha_id, jugador_id, estrellas, comentario)
+			VALUES ($1, $2, $3, $4, $5, 'Partido verificado')`, rid, venueTop, voleyPlayaCourt, regDirecto.ID, stars)
+	}
+
+	// Sembrar 1 sola reseña de 5★ en venueUna (promedio 5.00★ con 1 reseña)
+	ridUna := id(`INSERT INTO reservas (complejo_id, cancha_id, jugador_id, origen, estado, rango_horario, terminos_aceptados_at, terminos_globales_version)
+		VALUES ($1, $2, $3, 'APP', 'COMPLETADA', tstzrange($4, $5, '[)'), NOW(), 'v1.0') RETURNING id`,
+		venueUna, courtUna, regPendiente.ID, now.Add(-5*time.Hour), now.Add(-4*time.Hour))
+	exec(`INSERT INTO resenas_cancha (reserva_id, complejo_id, cancha_id, jugador_id, estrellas, comentario)
+		VALUES ($1, $2, $3, $4, 5, 'Única reseña 5 estrellas')`, ridUna, venueUna, courtUna, regPendiente.ID)
+
+	// 4. Explorar con orden=mejor_calificados en SQL real y verificar ficha + listado público de reseñas
+	geoSvc := geo.NewService(geo.NewRepository(pool), nil, geo.ServiceConfig{})
+	ranked, err := geoSvc.ExploreComplejos(ctx, geo.ExploreComplejosFilter{
+		Orden: geo.OrdenExploreMejorCalificados,
+	})
+	if err != nil {
+		t.Fatalf("ExploreComplejos(mejor_calificados): %v", err)
+	}
+	if len(ranked.Items) != 3 ||
+		ranked.Items[0].ID != venueTop || ranked.Items[0].RatingPromedio != 4.9 || ranked.Items[0].TotalResenas != 20 ||
+		ranked.Items[1].ID != venueUna || ranked.Items[1].RatingPromedio != 5.0 || ranked.Items[1].TotalResenas != 1 ||
+		ranked.Items[2].ID != venueCero || ranked.Items[2].RatingPromedio != 0 || ranked.Items[2].TotalResenas != 0 {
+		t.Fatalf("ranking ponderado SQL inesperado: %+v", ranked.Items)
+	}
+
+	fichaTop, err := geoSvc.GetPublicComplejoBySlug(ctx, "complejo-top-b3")
+	if err != nil || fichaTop.RatingPromedio != 4.9 || fichaTop.TotalResenas != 20 {
+		t.Fatalf("ficha pública rating inesperado: %+v, %v", fichaTop, err)
+	}
+
+	pubResenas, err := geoSvc.ListPublicComplejoResenas(ctx, "complejo-top-b3", geo.ListPublicResenasFilter{Limit: 5})
+	if err != nil || pubResenas.TotalResenas != 20 || len(pubResenas.Items) != 5 {
+		t.Fatalf("ListPublicComplejoResenas inesperado: %+v, %v", pubResenas, err)
+	}
+	if pubResenas.Items[0].JugadorNombrePublico != "Juan P." {
+		t.Fatalf("privacidad jugador_nombre_publico = %q, esperado 'Juan P.'", pubResenas.Items[0].JugadorNombrePublico)
+	}
 }

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -28,16 +29,51 @@ const (
 )
 
 var (
-	slugFormatRegex   = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-	allowedModalities = map[string]struct{}{
-		"5v5":   {},
-		"6v6":   {},
-		"7v7":   {},
-		"8v8":   {},
-		"9v9":   {},
-		"11v11": {},
+	slugFormatRegex      = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	canonicalModalities = map[string]string{
+		"5v5":            "5v5",
+		"6v6":            "6v6",
+		"7v7":            "7v7",
+		"8v8":            "8v8",
+		"9v9":            "9v9",
+		"11v11":          "11v11",
+		"futsal":         "FUTSAL",
+		"voley":          "VOLEY",
+		"voley_playa":    "VOLEY_PLAYA",
+		"basquet":        "BASQUET",
+		"tenis":          "TENIS",
+		"padel":          "PADEL",
+		"multideportiva": "MULTIDEPORTIVA",
 	}
 )
+
+// NormalizeModalidad normaliza una modalidad deportiva a su valor canónico.
+func NormalizeModalidad(raw string) (string, bool) {
+	key := strings.ToLower(strings.TrimSpace(raw))
+	if key == "" {
+		return "", false
+	}
+	canonical, ok := canonicalModalities[key]
+	return canonical, ok
+}
+
+// FormatPublicReviewerName devuelve solo el primer nombre + inicial del apellido (ej. "Juan P.").
+func FormatPublicReviewerName(nombreCompleto string) string {
+	parts := strings.Fields(strings.TrimSpace(nombreCompleto))
+	if len(parts) == 0 {
+		return "Jugador"
+	}
+	firstRunes := []rune(parts[0])
+	first := string(append([]rune{unicode.ToUpper(firstRunes[0])}, firstRunes[1:]...))
+	if len(parts) == 1 {
+		return first
+	}
+	lastRunes := []rune(parts[1])
+	if len(lastRunes) == 0 {
+		return first
+	}
+	return fmt.Sprintf("%s %c.", first, unicode.ToUpper(lastRunes[0]))
+}
 
 // Cache abstrae la caché en Valkey exclusivamente para:
 // 1. Geocodificación inversa de coordenadas del dueño (TTL 24h).
@@ -280,11 +316,22 @@ func (s *Service) ExploreComplejos(ctx context.Context, filter ExploreComplejosF
 		fields["offset"] = "El parámetro offset debe ser mayor o igual a 0"
 	}
 
-	modalidad := strings.ToLower(strings.TrimSpace(filter.Modalidad))
-	if modalidad != "" {
-		if _, ok := allowedModalities[modalidad]; !ok {
-			fields["modalidad"] = "Modalidad inválida (permitidas: 5v5, 6v6, 7v7, 8v8, 9v9, 11v11)"
+	rawMod := strings.TrimSpace(filter.Modalidad)
+	var modalidad string
+	if rawMod != "" {
+		canonical, ok := NormalizeModalidad(rawMod)
+		if !ok {
+			fields["modalidad"] = "Modalidad inválida (permitidas: 5v5, 6v6, 7v7, 8v8, 9v9, 11v11, FUTSAL, VOLEY, VOLEY_PLAYA, BASQUET, TENIS, PADEL, MULTIDEPORTIVA)"
+		} else {
+			modalidad = canonical
 		}
+	}
+
+	orden := strings.ToLower(strings.TrimSpace(filter.Orden))
+	if orden == "" {
+		orden = OrdenExploreDefault
+	} else if orden != OrdenExploreDefault && orden != OrdenExploreMejorCalificados {
+		fields["orden"] = "El parámetro orden debe ser default o mejor_calificados"
 	}
 
 	departamento := strings.TrimSpace(filter.Departamento)
@@ -314,10 +361,13 @@ func (s *Service) ExploreComplejos(ctx context.Context, filter ExploreComplejosF
 
 	cursorMode := filter.Cursor != ""
 	var after *uuid.UUID
+	if cursorMode && orden == OrdenExploreMejorCalificados {
+		fields["cursor"] = "El parámetro cursor no es compatible con orden=mejor_calificados; usa limit y offset"
+	}
 	if cursorMode && filter.Offset != 0 {
 		fields["offset"] = "Usa cursor u offset"
 	}
-	if cursorMode && filter.Cursor != "inicio" {
+	if cursorMode && filter.Cursor != "inicio" && fields["cursor"] == "" {
 		id, err := uuid.Parse(filter.Cursor)
 		if err != nil || id == uuid.Nil {
 			fields["cursor"] = "Usa inicio o el siguiente_cursor devuelto"
@@ -336,6 +386,7 @@ func (s *Service) ExploreComplejos(ctx context.Context, filter ExploreComplejosF
 	repoQuery := ExploreComplejosQuery{
 		CursorMode:   cursorMode,
 		After:        after,
+		Orden:        orden,
 		UseGPS:       useGPS,
 		Lat:          latVal,
 		Lng:          lngVal,
@@ -488,6 +539,8 @@ func (s *Service) GetPublicComplejoBySlug(ctx context.Context, rawSlug string) (
 		TelefonoContacto: base.TelefonoContacto,
 		Lat:              base.Lat,
 		Lng:              base.Lng,
+		RatingPromedio:   roundRating2(base.RatingPromedio),
+		TotalResenas:     base.TotalResenas,
 		Servicios:        servicios,
 		Fotos:            fotos,
 		Canchas:          canchas,
@@ -520,6 +573,71 @@ func (s *Service) GetPublicComplejoBySlug(ctx context.Context, rawSlug string) (
 	}
 
 	return ficha, nil
+}
+
+// ListPublicComplejoResenas devuelve las reseñas verificadas de un complejo publicado y vigente (RN-30).
+func (s *Service) ListPublicComplejoResenas(ctx context.Context, rawSlug string, filter ListPublicResenasFilter) (PublicResenasListResponse, error) {
+	slug := strings.ToLower(strings.TrimSpace(rawSlug))
+	if slug == "" || len(slug) > 120 || !slugFormatRegex.MatchString(slug) {
+		return PublicResenasListResponse{}, ErrComplejoNotFound
+	}
+
+	fields := make(map[string]string)
+	limit := filter.Limit
+	if limit == 0 {
+		limit = DefaultResenasLimit
+	} else if limit < 1 || limit > MaxResenasLimit {
+		fields["limit"] = "El parámetro limit debe estar entre 1 y 50"
+	}
+	if filter.Offset < 0 {
+		fields["offset"] = "El parámetro offset debe ser mayor o igual a 0"
+	}
+	if filter.CanchaID != nil && *filter.CanchaID == uuid.Nil {
+		fields["cancha_id"] = "El parámetro cancha_id debe ser un UUID válido"
+	}
+	if len(fields) > 0 {
+		return PublicResenasListResponse{}, &ValidationError{
+			Message: "Parámetros de listado de reseñas inválidos",
+			Fields:  fields,
+		}
+	}
+
+	base, err := s.repo.GetComplejoBaseBySlug(ctx, slug)
+	if err != nil {
+		return PublicResenasListResponse{}, err
+	}
+
+	now := s.now()
+	esVigente := (base.EstadoSuscripcion == EstadoSuscripcionPrueba || base.EstadoSuscripcion == EstadoSuscripcionActiva) &&
+		base.SuscripcionVenceAt != nil &&
+		base.SuscripcionVenceAt.After(now)
+	if !esVigente {
+		return PublicResenasListResponse{}, ErrComplejoNotFound
+	}
+
+	res, err := s.repo.ListPublicComplejoResenas(ctx, base.ID, ListPublicResenasFilter{
+		CanchaID: filter.CanchaID,
+		Limit:    limit,
+		Offset:   filter.Offset,
+	})
+	if err != nil {
+		return PublicResenasListResponse{}, err
+	}
+	if res.Items == nil {
+		res.Items = []PublicResenaItem{}
+	}
+	for i := range res.Items {
+		res.Items[i].JugadorNombrePublico = FormatPublicReviewerName(res.Items[i].JugadorNombrePublico)
+	}
+	res.RatingPromedio = roundRating2(res.RatingPromedio)
+	return res, nil
+}
+
+func roundRating2(v float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 {
+		return 0
+	}
+	return math.Round(v*100) / 100
 }
 
 type nominatimAddress struct {

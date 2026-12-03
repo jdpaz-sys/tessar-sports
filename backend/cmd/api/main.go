@@ -115,7 +115,8 @@ func run() error {
 		VAPIDSubject:   cfg.VAPIDSubject,
 	}, reservasRepo, logger)
 	reservasService := reservas.NewService(reservasRepo, fileStorage, logger).
-		WithPushDispatcher(pushDispatcher)
+		WithPushDispatcher(pushDispatcher).
+		WithPublicCacheInvalidator(geoCache)
 	reservasHandler := reservas.NewHandler(reservasService, rateLimiter, logger)
 	expirationWorker := reservas.NewExpirationWorker(reservasRepo, reservas.DefaultWorkerInterval, logger).
 		WithMaintenance(reservasRepo, reservas.DefaultMaintenanceInterval).
@@ -143,6 +144,7 @@ func run() error {
 			authHandler.RegisterRoutes(v1)
 		},
 		MountPublic: func(public chi.Router) {
+			authHandler.RegisterPublicRoutes(public)
 			geoHandler.RegisterPublicRoutes(public)
 			complejosHandler.RegisterPublicRoutes(public)
 			reservasHandler.RegisterPublicRoutes(public)

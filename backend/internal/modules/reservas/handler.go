@@ -61,6 +61,7 @@ func (h *Handler) RegisterJugadorRoutes(jugador chi.Router) {
 	jugador.Post("/reservas/{reservaID}/comprobante", h.handleUploadComprobante)
 	jugador.Get("/reservas", h.handleListJugadorReservas)
 	jugador.Get("/reservas/{reservaID}", h.handleGetJugadorReservaDetail)
+	jugador.Post("/reservas/{reservaID}/resena", h.handleCreateResena)
 	jugador.Post("/reservas/{reservaID}/cancelar", h.handleCancelReservaJugador)
 	jugador.Post("/reservas/{reservaID}/no-podre-asistir", h.handleAvisoNoAsistencia)
 	jugador.Post("/reservas/{reservaID}/reprogramar", h.handleReprogramarJugador)
@@ -338,6 +339,34 @@ func (h *Handler) handleGetJugadorReservaDetail(w http.ResponseWriter, r *http.R
 	apphttp.WriteJSON(w, http.StatusOK, detail)
 }
 
+func (h *Handler) handleCreateResena(w http.ResponseWriter, r *http.Request) {
+	user, ok := apphttp.AuthUserFromContext(r.Context())
+	if !ok {
+		apphttp.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Autenticación requerida")
+		return
+	}
+
+	reservaID, err := uuid.Parse(strings.TrimSpace(chi.URLParam(r, "reservaID")))
+	if err != nil || reservaID == uuid.Nil {
+		apphttp.WriteError(w, http.StatusBadRequest, "INVALID_ID", "Identificador de reserva inválido")
+		return
+	}
+
+	var req CreateResenaRequest
+	if err := apphttp.DecodeJSON(w, r, &req); err != nil {
+		apphttp.WriteError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+
+	res, err := h.service.CreateResena(r.Context(), user.UserID, reservaID, req)
+	if err != nil {
+		h.writeServiceError(w, r, "jugador_create_resena_error", err)
+		return
+	}
+
+	apphttp.WriteJSON(w, http.StatusCreated, res)
+}
+
 func (h *Handler) handleGetComprobanteEvidencia(w http.ResponseWriter, r *http.Request) {
 	user, ok := apphttp.AuthUserFromContext(r.Context())
 	if !ok {
@@ -423,6 +452,10 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, even
 		apphttp.WriteError(w, http.StatusConflict, "HOLD_EXPIRED", err.Error())
 	case errors.Is(err, ErrInvalidReservaState):
 		apphttp.WriteError(w, http.StatusConflict, "INVALID_RESERVA_STATE", err.Error())
+	case errors.Is(err, ErrReservaNoCompletada):
+		apphttp.WriteError(w, http.StatusUnprocessableEntity, "RESERVA_NO_COMPLETADA", err.Error())
+	case errors.Is(err, ErrResenaYaExiste):
+		apphttp.WriteError(w, http.StatusConflict, "RESENA_YA_EXISTE", err.Error())
 	case errors.Is(err, ErrInvalidReservaOrigen):
 		apphttp.WriteError(w, http.StatusUnprocessableEntity, "INVALID_RESERVA_ORIGEN", err.Error())
 	case errors.Is(err, ErrCancellationWindowExpired):

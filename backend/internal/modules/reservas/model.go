@@ -127,6 +127,8 @@ var (
 	ErrPushEndpointConflict      = errors.New("endpoint Web Push ya asociado")
 	ErrPushSubscriptionLimit     = errors.New("máximo de cinco suscripciones activas")
 	ErrPushSubscriptionNotFound  = errors.New("suscripción Web Push no encontrada")
+	ErrReservaNoCompletada       = errors.New("solo puedes calificar reservas de la aplicación que estén en estado COMPLETADA")
+	ErrResenaYaExiste            = errors.New("esta reserva ya cuenta con una reseña registrada")
 )
 
 // ValidationError representa errores de validación de entrada con detalle por campo.
@@ -362,11 +364,12 @@ type ReservaResumen struct {
 	PrecioBase          float64    `json:"precio_base"`
 	MontoDescuento      float64    `json:"monto_descuento"`
 	MontoTotal          float64    `json:"monto_total"`
-	MontoAdelanto       float64    `json:"monto_adelanto"`
-	SaldoPendiente      float64    `json:"saldo_pendiente"`
-	TerminosAceptadosAt time.Time  `json:"terminos_aceptados_at"`
-	HoldExpiraAt        time.Time  `json:"hold_expira_at,omitzero"`
-	CreatedAt           time.Time  `json:"created_at"`
+	MontoAdelanto           float64    `json:"monto_adelanto"`
+	SaldoPendiente          float64    `json:"saldo_pendiente"`
+	TerminosAceptadosAt     time.Time  `json:"terminos_aceptados_at"`
+	TerminosGlobalesVersion *string    `json:"terminos_globales_version,omitempty"`
+	HoldExpiraAt            time.Time  `json:"hold_expira_at,omitzero"`
+	CreatedAt               time.Time  `json:"created_at"`
 }
 
 // CreateReservaResponse devuelve el Hold creado, temporizador restante y medios de cobro directos (RN-10).
@@ -487,38 +490,75 @@ type ComplejoRutaInfo struct {
 // JugadorReservaDetail entrega la vista completa de una reserva para el jugador (CU-13).
 // CodigoQR únicamente se expone cuando Estado es CONFIRMADA o COMPLETADA.
 type JugadorReservaDetail struct {
-	DuenoNotificacionID   uuid.UUID           `json:"-"`
-	ID                    uuid.UUID           `json:"id"`
-	JugadorID             uuid.UUID           `json:"jugador_id"`
-	Estado                string              `json:"estado"`
-	Origen                string              `json:"origen"`
-	Inicio                time.Time           `json:"inicio"`
-	Fin                   time.Time           `json:"fin"`
-	DuracionMin           int                 `json:"duracion_min"`
-	PrecioBase            float64             `json:"precio_base"`
-	MontoDescuento        float64             `json:"monto_descuento"`
-	MontoTotal            float64             `json:"monto_total"`
-	MontoAdelanto         float64             `json:"monto_adelanto"`
-	SaldoPendiente        float64             `json:"saldo_pendiente"`
-	MetodoPagoSaldo       *string             `json:"metodo_pago_saldo,omitempty"`
-	SaldoPagadoAt         *time.Time          `json:"saldo_pagado_at,omitempty"`
-	TerminosAceptadosAt   *time.Time          `json:"terminos_aceptados_at,omitempty"`
-	HoldExpiraAt          *time.Time          `json:"hold_expira_at,omitempty"`
-	HoldSegundosRestantes *int                `json:"hold_segundos_restantes,omitempty"`
-	PorValidarDesde       *time.Time          `json:"por_validar_desde,omitempty"`
-	CodigoQR              *string             `json:"codigo_qr,omitempty"`
-	CheckinAt             *time.Time          `json:"checkin_at,omitempty"`
-	CanceladoAt           *time.Time          `json:"cancelado_at,omitempty"`
-	MotivoCancelacion     *string             `json:"motivo_cancelacion,omitempty"`
-	ReembolsoPendiente    bool                `json:"reembolso_pendiente"`
-	ReembolsoResueltoAt   *time.Time          `json:"reembolso_resuelto_at,omitempty"`
-	ReprogramacionesCount int16               `json:"reprogramaciones_count"`
-	Complejo              ComplejoRutaInfo    `json:"complejo"`
-	Cancha                CanchaInfo          `json:"cancha"`
-	Comprobantes          []ComprobanteInfo   `json:"comprobantes"`
-	MetodosPago           []MetodoPagoPublico `json:"metodos_pago,omitempty"`
-	CreatedAt             time.Time           `json:"created_at"`
-	UpdatedAt             time.Time           `json:"updated_at"`
+	DuenoNotificacionID     uuid.UUID           `json:"-"`
+	ID                      uuid.UUID           `json:"id"`
+	JugadorID               uuid.UUID           `json:"jugador_id"`
+	Estado                  string              `json:"estado"`
+	Origen                  string              `json:"origen"`
+	Inicio                  time.Time           `json:"inicio"`
+	Fin                     time.Time           `json:"fin"`
+	DuracionMin             int                 `json:"duracion_min"`
+	PrecioBase              float64             `json:"precio_base"`
+	MontoDescuento          float64             `json:"monto_descuento"`
+	MontoTotal              float64             `json:"monto_total"`
+	MontoAdelanto           float64             `json:"monto_adelanto"`
+	SaldoPendiente          float64             `json:"saldo_pendiente"`
+	MetodoPagoSaldo         *string             `json:"metodo_pago_saldo,omitempty"`
+	SaldoPagadoAt           *time.Time          `json:"saldo_pagado_at,omitempty"`
+	TerminosAceptadosAt     *time.Time          `json:"terminos_aceptados_at,omitempty"`
+	TerminosGlobalesVersion *string             `json:"terminos_globales_version,omitempty"`
+	HoldExpiraAt            *time.Time          `json:"hold_expira_at,omitempty"`
+	HoldSegundosRestantes   *int                `json:"hold_segundos_restantes,omitempty"`
+	PorValidarDesde         *time.Time          `json:"por_validar_desde,omitempty"`
+	CodigoQR                *string             `json:"codigo_qr,omitempty"`
+	CheckinAt               *time.Time          `json:"checkin_at,omitempty"`
+	CanceladoAt             *time.Time          `json:"cancelado_at,omitempty"`
+	MotivoCancelacion       *string             `json:"motivo_cancelacion,omitempty"`
+	ReembolsoPendiente      bool                `json:"reembolso_pendiente"`
+	ReembolsoResueltoAt     *time.Time          `json:"reembolso_resuelto_at,omitempty"`
+	ReprogramacionesCount   int16               `json:"reprogramaciones_count"`
+	PuedeCalificar          bool                `json:"puede_calificar"`
+	Resena                  *ResenaResumen      `json:"resena"`
+	Complejo                ComplejoRutaInfo    `json:"complejo"`
+	Cancha                  CanchaInfo          `json:"cancha"`
+	Comprobantes            []ComprobanteInfo   `json:"comprobantes"`
+	MetodosPago             []MetodoPagoPublico `json:"metodos_pago,omitempty"`
+	CreatedAt               time.Time           `json:"created_at"`
+	UpdatedAt               time.Time           `json:"updated_at"`
+}
+
+// CreateResenaRequest representa el cuerpo de POST /api/v1/jugador/reservas/{reservaID}/resena.
+type CreateResenaRequest struct {
+	Estrellas  int     `json:"estrellas"`
+	Comentario *string `json:"comentario"`
+}
+
+// ResenaResumen expone la calificación asociada a una reserva en el detalle del jugador.
+type ResenaResumen struct {
+	ID         uuid.UUID `json:"id"`
+	Estrellas  int16     `json:"estrellas"`
+	Comentario *string   `json:"comentario"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// ResenaCreada representa el registro persistido tras calificar una reserva completada (RN-30).
+type ResenaCreada struct {
+	ID         uuid.UUID `json:"id"`
+	ReservaID  uuid.UUID `json:"reserva_id"`
+	ComplejoID uuid.UUID `json:"complejo_id"`
+	CanchaID   uuid.UUID `json:"cancha_id"`
+	JugadorID  uuid.UUID `json:"jugador_id"`
+	Estrellas  int16     `json:"estrellas"`
+	Comentario *string   `json:"comentario"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// CreateResenaParams encapsula los datos validados para insertar una reseña verificada en PostgreSQL.
+type CreateResenaParams struct {
+	ReservaID  uuid.UUID
+	JugadorID  uuid.UUID
+	Estrellas  int16
+	Comentario *string
 }
 
 // ---------- Contratos API: Operación Diaria del Dueño (Fase 3B) ----------
