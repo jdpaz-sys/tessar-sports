@@ -610,6 +610,11 @@ type publishErrorDetail struct {
 }
 
 func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, event string, err error) {
+	var ruleErr *ruleError
+	if errors.As(err, &ruleErr) {
+		apphttp.WriteError(w, http.StatusUnprocessableEntity, ruleErr.Code, ruleErr.Message)
+		return
+	}
 	var valErr *ValidationError
 	if errors.As(err, &valErr) {
 		apphttp.WriteValidationError(w, valErr.Message, valErr.Fields)

@@ -75,13 +75,12 @@ func (r *PostgresRepository) CreateFoto(ctx context.Context, foto ComplejoFoto) 
 		_ = tx.Rollback(ctx)
 	}()
 
-	// Bloqueo del complejo padre para serializar cambios de es_portada sin violar uq_complejo_fotos_portada.
-	var lockID uuid.UUID
-	if err := tx.QueryRow(ctx, `SELECT id FROM complejos WHERE id = $1 FOR UPDATE`, foto.ComplejoID).Scan(&lockID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ComplejoFoto{}, ErrComplejoNotFound
-		}
-		return ComplejoFoto{}, fmt.Errorf("error bloqueando complejo para foto: %w", err)
+	// El bloqueo del complejo serializa tanto el cupo como los cambios de portada.
+	if _, err := lockComplejoPublicado(ctx, tx, foto.ComplejoID); err != nil {
+		return ComplejoFoto{}, err
+	}
+	if err := enforceQuota(ctx, tx, foto.ComplejoID, cuotaFotos); err != nil {
+		return ComplejoFoto{}, err
 	}
 
 	if foto.EsPortada {

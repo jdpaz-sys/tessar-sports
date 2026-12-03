@@ -7,20 +7,24 @@ import (
 )
 
 const (
-	ZonaHorariaLima    = "America/Lima"
-	DefaultRangeDays   = 30
-	MaxRangeDays       = 366
-	OrigenApp          = "APP"
-	OrigenExterna      = "EXTERNA"
-	OrigenBloqueo      = "BLOQUEO_MANTENIMIENTO"
-	EstadoPendiente    = "PENDIENTE_PAGO"
-	EstadoPorValidar   = "POR_VALIDAR"
-	EstadoConfirmada   = "CONFIRMADA"
-	EstadoCompletada   = "COMPLETADA"
-	EstadoExpirada     = "EXPIRADA"
-	EstadoRechazada    = "RECHAZADA"
-	EstadoCancelada    = "CANCELADA"
-	EstadoNoShow       = "NO_SHOW"
+	ZonaHorariaLima  = "America/Lima"
+	DefaultRangeDays = 30
+	MaxRangeDays     = 366
+	OrigenApp        = "APP"
+	OrigenExterna    = "EXTERNA"
+	OrigenBloqueo    = "BLOQUEO_MANTENIMIENTO"
+	EstadoPendiente  = "PENDIENTE_PAGO"
+	EstadoPorValidar = "POR_VALIDAR"
+	EstadoConfirmada = "CONFIRMADA"
+	EstadoCompletada = "COMPLETADA"
+	EstadoExpirada   = "EXPIRADA"
+	EstadoRechazada  = "RECHAZADA"
+	EstadoCancelada  = "CANCELADA"
+	EstadoNoShow     = "NO_SHOW"
+
+	nivelBasico   = "BASICO"
+	nivelEstandar = "ESTANDAR"
+	nivelCompleto = "COMPLETO"
 )
 
 var (
@@ -80,8 +84,36 @@ type OcupacionCancha struct {
 	TasaOcupacionPorcentaje float64   `json:"tasa_ocupacion_porcentaje"`
 }
 
+type reportPlan struct {
+	nivel           string
+	permiteExportar bool
+}
+
+func (p reportPlan) maxDias() int {
+	switch p.nivel {
+	case nivelBasico:
+		return 31
+	case nivelEstandar:
+		return 90
+	default:
+		return MaxRangeDays
+	}
+}
+
+type reportPolicyError struct {
+	status  int
+	code    string
+	message string
+}
+
+func (e *reportPolicyError) Error() string { return e.message }
+
 // ResumenResponse es el contrato JSON de GET /api/v1/dueno/reportes/resumen (RF-16, CU-09).
 type ResumenResponse struct {
+	NivelReportes           string `json:"nivel_reportes"`
+	PermiteExportarReportes bool   `json:"permite_exportar_reportes"`
+	MaxDiasRango            int    `json:"max_dias_rango"`
+
 	ComplejoID         uuid.UUID         `json:"complejo_id"`
 	Desde              string            `json:"desde"`
 	Hasta              string            `json:"hasta"`

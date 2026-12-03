@@ -81,6 +81,13 @@ type RequisitoPublicacion struct {
 	Mensaje string `json:"mensaje"`
 }
 
+type ruleError struct {
+	Code    string
+	Message string
+}
+
+func (e *ruleError) Error() string { return e.Message }
+
 // PublishRequirementsError indica que el complejo no cumple RN-03 para pasar a publicado = true (HTTP 422).
 type PublishRequirementsError struct {
 	Message             string
@@ -145,6 +152,9 @@ type ChecklistPublicacion struct {
 
 // ComplejoPerfil representa el perfil completo del complejo del dueño con coordenadas y checklist RN-03.
 type ComplejoPerfil struct {
+	ContactoRecepcionistaID  *uuid.UUID `json:"contacto_recepcionista_id"`
+	TelefonoContactoEfectivo *string    `json:"telefono_contacto_efectivo"`
+
 	ModalidadPago           string `json:"modalidad_pago"`
 	MargenAnticipacionMin   int    `json:"margen_anticipacion_min"`
 	ExigirAdelantoSi4Faltas bool   `json:"exigir_adelanto_si_4_faltas"`
@@ -180,6 +190,8 @@ type ComplejoPerfil struct {
 
 // UpdateComplejoRequest define los campos editables por el dueño en PATCH /api/v1/dueno/complejo.
 type UpdateComplejoRequest struct {
+	ContactoRecepcionistaID OptionalUUID `json:"contacto_recepcionista_id"`
+
 	ModalidadPago           *string `json:"modalidad_pago"`
 	MargenAnticipacionMin   *int    `json:"margen_anticipacion_min"`
 	ExigirAdelantoSi4Faltas *bool   `json:"exigir_adelanto_si_4_faltas"`
@@ -206,6 +218,7 @@ type UpdateComplejoRequest struct {
 
 // UpdateComplejoParams contiene los valores validados listos para persistir en complejos.
 type UpdateComplejoParams struct {
+	ContactoRecepcionistaID OptionalUUID
 	ModalidadPago           *string
 	MargenAnticipacionMin   *int
 	ExigirAdelantoSi4Faltas *bool

@@ -11,7 +11,9 @@ import (
 
 // Store abstrae las consultas agregadas del módulo reportes para desacoplar pruebas unitarias.
 type Store interface {
+	GetReportPlan(ctx context.Context, complejoID uuid.UUID) (reportPlan, error)
 	GetPeriodoAggregates(ctx context.Context, complejoID uuid.UUID, rangeStart, rangeEnd time.Time) (PeriodoAggregates, error)
+	GetPeriodoTotals(ctx context.Context, complejoID uuid.UUID, rangeStart, rangeEnd time.Time) (PeriodoAggregates, error)
 }
 
 // PostgresRepository implementa Store sobre PostgreSQL 16 mediante pgx/v5.
@@ -24,9 +26,26 @@ func NewRepository(pool *pgxpool.Pool) *PostgresRepository {
 	return &PostgresRepository{pool: pool}
 }
 
+func (r *PostgresRepository) GetReportPlan(ctx context.Context, complejoID uuid.UUID) (reportPlan, error) {
+	var plan reportPlan
+	err := r.pool.QueryRow(ctx, `
+		SELECT COALESCE(p.nivel_reportes, 'COMPLETO'), COALESCE(p.permite_exportar_reportes, false)
+		FROM complejos c LEFT JOIN planes_suscripcion p ON p.id = c.plan_actual_id
+		WHERE c.id = $1`, complejoID).Scan(&plan.nivel, &plan.permiteExportar)
+	return plan, err
+}
+
 // GetPeriodoAggregates obtiene finanzas, conteos por estado/origen, horarios semanales y ocupación
 // por cancha filtrados estrictamente por complejo_id (RN-01) en [rangeStart, rangeEnd).
 func (r *PostgresRepository) GetPeriodoAggregates(ctx context.Context, complejoID uuid.UUID, rangeStart, rangeEnd time.Time) (PeriodoAggregates, error) {
+	return r.getPeriodoAggregates(ctx, complejoID, rangeStart, rangeEnd, true)
+}
+
+func (r *PostgresRepository) GetPeriodoTotals(ctx context.Context, complejoID uuid.UUID, rangeStart, rangeEnd time.Time) (PeriodoAggregates, error) {
+	return r.getPeriodoAggregates(ctx, complejoID, rangeStart, rangeEnd, false)
+}
+
+func (r *PostgresRepository) getPeriodoAggregates(ctx context.Context, complejoID uuid.UUID, rangeStart, rangeEnd time.Time, incluirOcupacion bool) (PeriodoAggregates, error) {
 	agg := PeriodoAggregates{
 		PorEstado: make(map[string]int, len(allEstados)),
 		PorOrigen: make(map[string]int, len(allOrigenes)),
@@ -126,6 +145,10 @@ func (r *PostgresRepository) GetPeriodoAggregates(ctx context.Context, complejoI
 	}
 	if err := origenRows.Err(); err != nil {
 		return PeriodoAggregates{}, fmt.Errorf("error iterando conteo por origen: %w", err)
+	}
+
+	if !incluirOcupacion {
+		return agg, nil
 	}
 
 	// 4. Horarios semanales del complejo

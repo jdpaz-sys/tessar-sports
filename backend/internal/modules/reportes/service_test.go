@@ -2,10 +2,12 @@ package reportes
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,14 +18,32 @@ import (
 )
 
 type fakeReportesStore struct {
-	gotComplejoID uuid.UUID
-	gotStart      time.Time
-	gotEnd        time.Time
-	agg           PeriodoAggregates
-	err           error
+	plan                reportPlan
+	gotIncluirOcupacion bool
+	gotComplejoID       uuid.UUID
+	gotStart            time.Time
+	gotEnd              time.Time
+	agg                 PeriodoAggregates
+	err                 error
 }
 
-func (f *fakeReportesStore) GetPeriodoAggregates(_ context.Context, complejoID uuid.UUID, rangeStart, rangeEnd time.Time) (PeriodoAggregates, error) {
+func (f *fakeReportesStore) GetReportPlan(_ context.Context, _ uuid.UUID) (reportPlan, error) {
+	if f.plan.nivel == "" {
+		return reportPlan{nivel: nivelCompleto}, nil
+	}
+	return f.plan, nil
+}
+
+func (f *fakeReportesStore) GetPeriodoAggregates(ctx context.Context, complejoID uuid.UUID, rangeStart, rangeEnd time.Time) (PeriodoAggregates, error) {
+	return f.getPeriodoAggregates(complejoID, rangeStart, rangeEnd, true)
+}
+
+func (f *fakeReportesStore) GetPeriodoTotals(ctx context.Context, complejoID uuid.UUID, rangeStart, rangeEnd time.Time) (PeriodoAggregates, error) {
+	return f.getPeriodoAggregates(complejoID, rangeStart, rangeEnd, false)
+}
+
+func (f *fakeReportesStore) getPeriodoAggregates(complejoID uuid.UUID, rangeStart, rangeEnd time.Time, incluirOcupacion bool) (PeriodoAggregates, error) {
+	f.gotIncluirOcupacion = incluirOcupacion
 	f.gotComplejoID = complejoID
 	f.gotStart = rangeStart
 	f.gotEnd = rangeEnd
@@ -276,5 +296,127 @@ func TestHandlerResumenTenantIsolationAndValidation(t *testing.T) {
 
 	if rrBad.Code != http.StatusBadRequest {
 		t.Fatalf("esperaba 400 para fecha inválida, got %d: %s", rrBad.Code, rrBad.Body.String())
+	}
+}
+
+func TestResumenPlanRangos(t *testing.T) {
+	desde := time.Date(2024, time.January, 1, 0, 0, 0, 0, limaLocation)
+	for _, tc := range []struct {
+		nivel     string
+		maxDias   int
+		ultimoDia int
+		ocupacion bool
+	}{
+		{nivelBasico, 31, 31, false},
+		{nivelEstandar, 90, 90, true},
+		{nivelCompleto, 366, 365, true},
+	} {
+		t.Run(tc.nivel, func(t *testing.T) {
+			store := &fakeReportesStore{
+				plan: reportPlan{nivel: tc.nivel},
+				agg: PeriodoAggregates{
+					Finanzas:  FinanzasResumen{IngresosConfirmadosTotal: 15},
+					PorEstado: map[string]int{EstadoConfirmada: 1},
+					Canchas:   []CanchaOcupacionRaw{{CanchaNombre: "Central"}},
+				},
+			}
+			service := NewService(store)
+			ctx := context.Background()
+			id := uuid.New()
+			last := desde.AddDate(0, 0, tc.ultimoDia).Format(time.DateOnly)
+			res, err := service.GetResumen(ctx, id, desde.Format(time.DateOnly), last)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.NivelReportes != tc.nivel || res.MaxDiasRango != tc.maxDias ||
+				res.Finanzas.IngresosConfirmadosTotal != 15 || res.Conteos.Total != 1 ||
+				res.OcupacionPorCancha == nil || (len(res.OcupacionPorCancha) > 0) != tc.ocupacion ||
+				store.gotIncluirOcupacion != tc.ocupacion {
+				t.Fatalf("resumen inesperado: %+v", res)
+			}
+			store.gotComplejoID = uuid.Nil
+			tooLate := desde.AddDate(0, 0, tc.ultimoDia+1).Format(time.DateOnly)
+			_, err = service.GetResumen(ctx, id, desde.Format(time.DateOnly), tooLate)
+			var policy *reportPolicyError
+			if !errors.As(err, &policy) || policy.status != http.StatusUnprocessableEntity ||
+				policy.code != "LIMITE_PLAN_REPORTES" || store.gotComplejoID != uuid.Nil {
+				t.Fatalf("límite aplicado incorrectamente: %v", err)
+			}
+		})
+	}
+}
+
+func TestExportarResumenPermisosYCSV(t *testing.T) {
+	owner, staff, tenant := uuid.New(), uuid.New(), uuid.New()
+	store := &fakeReportesStore{
+		plan: reportPlan{nivel: nivelCompleto},
+		agg: PeriodoAggregates{
+			Finanzas:  FinanzasResumen{IngresosConfirmadosTotal: 72.5},
+			PorEstado: map[string]int{EstadoCompletada: 1},
+			Canchas: []CanchaOcupacionRaw{{
+				CanchaID: uuid.New(), CanchaNombre: "=CMD|dato, \"texto\"", Modalidad: "7v7",
+			}},
+		},
+	}
+	handler := NewHandler(NewService(store), nil)
+	router := apphttp.NewRouter(apphttp.RouterConfig{
+		TokenParser: func(token string) (apphttp.AuthUser, error) {
+			switch token {
+			case "dueno":
+				return apphttp.AuthUser{UserID: owner, Rol: apphttp.RoleDueno, ComplejoID: &tenant}, nil
+			case "recepcionista":
+				return apphttp.AuthUser{UserID: staff, Rol: apphttp.RoleRecepcionista, ComplejoID: &tenant}, nil
+			default:
+				return apphttp.AuthUser{}, errors.New("token de prueba inválido")
+			}
+		},
+		TenantChecker: func(_ context.Context, userID, complejoID uuid.UUID) (bool, error) {
+			return (userID == owner || userID == staff) && complejoID == tenant, nil
+		},
+		MountDueno: handler.RegisterDuenoRoutes,
+	})
+	export := func(role string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/dueno/reportes/resumen/exportar?desde=2026-11-25&hasta=2026-11-26", nil)
+		req.Header.Set("Authorization", "Bearer "+role)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+	w := export("dueno")
+	if w.Code != 403 || !strings.Contains(w.Body.String(), "PLAN_NO_PERMITE_EXPORTAR") || store.gotComplejoID != uuid.Nil {
+		t.Fatalf("exportación sin permiso: %d %s", w.Code, w.Body)
+	}
+
+	store.plan.permiteExportar = true
+	if w = export("recepcionista"); w.Code != 403 || store.gotComplejoID != uuid.Nil {
+		t.Fatalf("exportación de recepción: %d %s", w.Code, w.Body)
+	}
+	w = export("dueno")
+	if w.Code != 200 || w.Header().Get("Content-Type") != "text/csv; charset=utf-8" ||
+		w.Header().Get("Content-Disposition") != `attachment; filename="reporte-resumen-2026-11-25-a-2026-11-26.csv"` {
+		t.Fatalf("descarga inesperada: %d %v %s", w.Code, w.Header(), w.Body)
+	}
+	rows, err := csv.NewReader(w.Body).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var finanzas, conteos, ocupacion bool
+	for _, row := range rows {
+		switch {
+		case row[1] == "ingresos_confirmados_total":
+			finanzas = row[4] == "72.50"
+		case row[1] == EstadoCompletada:
+			conteos = row[4] == "1"
+		case row[1] == "modalidad":
+			ocupacion = row[3] == "'"+store.agg.Canchas[0].CanchaNombre && row[4] == "7v7"
+		}
+	}
+	if !finanzas || !conteos || !ocupacion {
+		t.Fatalf("CSV incompleto o inseguro: %v", rows)
+	}
+	for _, field := range []string{"=dato", "+dato", "-dato", "@dato", "\tdato", "\rdato", " =dato"} {
+		if got := safeCSVText(field); got != "'"+field {
+			t.Errorf("campo %q migrado a %q", field, got)
+		}
 	}
 }

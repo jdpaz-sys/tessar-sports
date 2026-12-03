@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"net/http"
 	"strings"
 	"time"
 
@@ -37,12 +38,45 @@ func NewService(repo Store) *Service {
 // GetResumen devuelve finanzas, conteos por estado/origen y ocupación por cancha del rango solicitado.
 // Si no se envían fechas, aplica por defecto los últimos 30 días en zona America/Lima.
 func (s *Service) GetResumen(ctx context.Context, complejoID uuid.UUID, rawDesde, rawHasta string) (ResumenResponse, error) {
+	return s.getResumen(ctx, complejoID, rawDesde, rawHasta, false)
+}
+
+func (s *Service) getResumen(ctx context.Context, complejoID uuid.UUID, rawDesde, rawHasta string, exportar bool) (ResumenResponse, error) {
+	plan, err := s.repo.GetReportPlan(ctx, complejoID)
+	if err != nil {
+		return ResumenResponse{}, err
+	}
+	if exportar && !plan.permiteExportar {
+		return ResumenResponse{}, &reportPolicyError{
+			status: http.StatusForbidden, code: "PLAN_NO_PERMITE_EXPORTAR",
+			message: "El plan de este complejo no permite exportar reportes",
+		}
+	}
 	dr, err := s.resolveDateRange(rawDesde, rawHasta)
 	if err != nil {
 		return ResumenResponse{}, err
 	}
 
-	agg, err := s.repo.GetPeriodoAggregates(ctx, complejoID, dr.Desde, dr.RangeEnd)
+	maxDias := plan.maxDias()
+	finRango := dr.Hasta
+	if plan.nivel == nivelCompleto {
+		// COMPLETO conserva el máximo histórico de 366 fechas inclusivas.
+		finRango = dr.RangeEnd
+	}
+	if finRango.After(dr.Desde.AddDate(0, 0, maxDias)) {
+		return ResumenResponse{}, &reportPolicyError{
+			status: http.StatusUnprocessableEntity, code: "LIMITE_PLAN_REPORTES",
+			message: fmt.Sprintf("El rango máximo del plan es de %d días", maxDias),
+		}
+	}
+
+	incluirOcupacion := plan.nivel != nivelBasico
+	var agg PeriodoAggregates
+	if incluirOcupacion {
+		agg, err = s.repo.GetPeriodoAggregates(ctx, complejoID, dr.Desde, dr.RangeEnd)
+	} else {
+		agg, err = s.repo.GetPeriodoTotals(ctx, complejoID, dr.Desde, dr.RangeEnd)
+	}
 	if err != nil {
 		return ResumenResponse{}, err
 	}
@@ -67,6 +101,9 @@ func (s *Service) GetResumen(ctx context.Context, complejoID uuid.UUID, rawDesde
 		porOrigen[o] = agg.PorOrigen[o]
 	}
 
+	if !incluirOcupacion {
+		agg.Canchas = nil
+	}
 	minutosDisponibles := CalculateAvailableMinutes(dr.Desde, dr.Hasta, agg.Horarios)
 	horasDisponibles := round2(float64(minutosDisponibles) / 60.0)
 
@@ -90,11 +127,14 @@ func (s *Service) GetResumen(ctx context.Context, complejoID uuid.UUID, rawDesde
 	}
 
 	return ResumenResponse{
-		ComplejoID:  complejoID,
-		Desde:       dr.Desde.Format("2006-01-02"),
-		Hasta:       dr.Hasta.Format("2006-01-02"),
-		ZonaHoraria: ZonaHorariaLima,
-		Finanzas:    finanzas,
+		NivelReportes:           plan.nivel,
+		PermiteExportarReportes: plan.permiteExportar,
+		MaxDiasRango:            maxDias,
+		ComplejoID:              complejoID,
+		Desde:                   dr.Desde.Format("2006-01-02"),
+		Hasta:                   dr.Hasta.Format("2006-01-02"),
+		ZonaHoraria:             ZonaHorariaLima,
+		Finanzas:                finanzas,
 		Conteos: ConteosResumen{
 			Total:     totalEstado,
 			PorEstado: porEstado,
@@ -181,17 +221,6 @@ func (s *Service) resolveDateRange(rawDesde, rawHasta string) (DateRange, error)
 		return DateRange{}, &ValidationError{
 			Message: "Parámetros de rango de fechas inválidos",
 			Fields:  map[string]string{"hasta": "hasta debe ser mayor o igual a desde"},
-		}
-	}
-
-	days := 0
-	for d := desde; !d.After(hasta); d = d.AddDate(0, 0, 1) {
-		days++
-		if days > MaxRangeDays {
-			return DateRange{}, &ValidationError{
-				Message: "El rango máximo permitido es de 366 días",
-				Fields:  map[string]string{"hasta": "El periodo consultado no puede exceder 366 días"},
-			}
 		}
 	}
 

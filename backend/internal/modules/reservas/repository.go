@@ -818,7 +818,7 @@ func (r *PostgresRepository) GetJugadorReservaDetail(ctx context.Context, reserv
 			c.distrito,
 			c.provincia,
 			c.departamento,
-			c.telefono_contacto,
+			COALESCE(CASE WHEN rc.activo AND u.activo AND NULLIF(btrim(u.telefono), '') IS NOT NULL THEN u.telefono END, c.telefono_contacto),
 			CASE WHEN c.ubicacion IS NOT NULL THEN ST_Y(c.ubicacion::geometry)::float8 ELSE NULL END,
 			CASE WHEN c.ubicacion IS NOT NULL THEN ST_X(c.ubicacion::geometry)::float8 ELSE NULL END,
 			c.horas_min_cancelacion,
@@ -831,6 +831,8 @@ func (r *PostgresRepository) GetJugadorReservaDetail(ctx context.Context, reserv
 			NOW()
 		FROM reservas r
 		INNER JOIN complejos c ON c.id = r.complejo_id
+		LEFT JOIN recepcionistas_complejo rc ON rc.complejo_id = c.id AND rc.usuario_id = c.contacto_recepcionista_id
+		LEFT JOIN usuarios u ON u.id = rc.usuario_id
 		INNER JOIN canchas ca ON ca.id = r.cancha_id
 		WHERE r.id = $1`
 

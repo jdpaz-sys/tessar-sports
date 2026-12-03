@@ -160,7 +160,7 @@ func run() error {
 		MountDueno: func(dueno chi.Router) {
 			dueno.Use(disponibilidad.InvalidateOnMutation)
 			suscripcionesHandler.RegisterDuenoRoutes(dueno)
-			authHandler.RegisterRecepcionistasRoutes(dueno, authRepo)
+			authHandler.RegisterRecepcionistasRoutesWithCache(dueno, authRepo, geoCache.InvalidatePublicComplejo)
 			complejosHandler.RegisterDuenoRoutes(dueno)
 			geoHandler.RegisterDuenoRoutes(dueno)
 			reservasHandler.RegisterDuenoRoutes(dueno)

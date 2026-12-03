@@ -207,30 +207,32 @@ func (r *Repository) ExplorePublicComplejos(ctx context.Context, q ExploreComple
 func (r *Repository) GetComplejoBaseBySlug(ctx context.Context, slug string) (ComplejoBaseRecord, error) {
 	const query = `
 		SELECT
-			id,
-			slug,
-			nombre,
-			descripcion,
-			telefono_contacto,
-			servicios,
-			departamento,
-			provincia,
-			distrito,
-			CASE WHEN ubicacion IS NOT NULL THEN ST_Y(ubicacion::geometry)::float8 END AS lat,
-			CASE WHEN ubicacion IS NOT NULL THEN ST_X(ubicacion::geometry)::float8 END AS lng,
-			direccion_escrita,
-			referencias,
-			publicado,
-			unidad_reserva_min,
-			hold_duracion_min,
-			tipo_adelanto,
-			valor_adelanto::float8,
-			horas_min_cancelacion,
-			terminos_reserva,
-			estado_suscripcion,
-			suscripcion_vence_at
-		FROM complejos
-		WHERE slug = $1`
+			c.id,
+			c.slug,
+			c.nombre,
+			c.descripcion,
+			COALESCE(CASE WHEN r.activo AND u.activo AND NULLIF(btrim(u.telefono), '') IS NOT NULL THEN u.telefono END, c.telefono_contacto),
+			c.servicios,
+			c.departamento,
+			c.provincia,
+			c.distrito,
+			CASE WHEN c.ubicacion IS NOT NULL THEN ST_Y(c.ubicacion::geometry)::float8 END AS lat,
+			CASE WHEN c.ubicacion IS NOT NULL THEN ST_X(c.ubicacion::geometry)::float8 END AS lng,
+			c.direccion_escrita,
+			c.referencias,
+			c.publicado,
+			c.unidad_reserva_min,
+			c.hold_duracion_min,
+			c.tipo_adelanto,
+			c.valor_adelanto::float8,
+			c.horas_min_cancelacion,
+			c.terminos_reserva,
+			c.estado_suscripcion,
+			c.suscripcion_vence_at
+		FROM complejos c
+		LEFT JOIN recepcionistas_complejo r ON r.complejo_id = c.id AND r.usuario_id = c.contacto_recepcionista_id
+		LEFT JOIN usuarios u ON u.id = r.usuario_id
+		WHERE c.slug = $1`
 
 	var rec ComplejoBaseRecord
 	var rawServicios []byte

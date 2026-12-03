@@ -63,6 +63,8 @@ func openPase2APostgres(t *testing.T) (context.Context, *pgxpool.Pool) {
 		"000001_init.up.sql",
 		"000002_srs_v02.up.sql", "000002_srs_v02.up.sql",
 		"000003_cero_reembolsos.up.sql", "000003_cero_reembolsos.up.sql",
+		"000004_planes_cuotas_multicomplejo.up.sql",
+		"000005_cuotas_recepcion_contacto.up.sql",
 	} {
 		sql, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", file))
 		if err != nil {

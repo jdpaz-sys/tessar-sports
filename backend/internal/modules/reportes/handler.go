@@ -32,6 +32,7 @@ func NewHandler(service *Service, logger *slog.Logger) *Handler {
 // RegisterDuenoRoutes monta las rutas protegidas por RequireAuth + RequireRole("DUENO") + RequireTenant.
 func (h *Handler) RegisterDuenoRoutes(dueno chi.Router) {
 	dueno.Get("/reportes/resumen", h.handleGetResumen)
+	dueno.Get("/reportes/resumen/exportar", h.handleExportarResumen)
 }
 
 func (h *Handler) handleGetResumen(w http.ResponseWriter, r *http.Request) {
@@ -52,6 +53,11 @@ func (h *Handler) handleGetResumen(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, event string, err error) {
+	var policyErr *reportPolicyError
+	if errors.As(err, &policyErr) {
+		apphttp.WriteError(w, policyErr.status, policyErr.code, policyErr.message)
+		return
+	}
 	var valErr *ValidationError
 	if errors.As(err, &valErr) {
 		apphttp.WriteValidationError(w, valErr.Message, valErr.Fields)

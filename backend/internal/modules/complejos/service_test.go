@@ -315,7 +315,7 @@ func (m *memoryRepo) CreateCancha(_ context.Context, c Cancha) (Cancha, error) {
 	return c, nil
 }
 
-func (m *memoryRepo) UpdateCancha(_ context.Context, c Cancha) (Cancha, error) {
+func (m *memoryRepo) UpdateCancha(_ context.Context, c Cancha, _ *bool) (Cancha, error) {
 	existing, ok := m.canchas[c.ID]
 	if !ok || existing.ComplejoID != c.ComplejoID {
 		return Cancha{}, ErrCanchaNotFound
@@ -488,7 +488,7 @@ func (m *memoryRepo) CreateCupon(_ context.Context, c Cupon) (Cupon, error) {
 	return c, nil
 }
 
-func (m *memoryRepo) UpdateCupon(_ context.Context, c Cupon) (Cupon, error) {
+func (m *memoryRepo) UpdateCupon(_ context.Context, c Cupon, _ *bool) (Cupon, error) {
 	existing, ok := m.cupones[c.ID]
 	if !ok || existing.ComplejoID != c.ComplejoID {
 		return Cupon{}, ErrCuponNotFound

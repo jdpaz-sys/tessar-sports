@@ -30,7 +30,7 @@ type Repository interface {
 	ListCanchas(ctx context.Context, complejoID uuid.UUID, activa *bool) ([]Cancha, error)
 	GetCancha(ctx context.Context, complejoID, canchaID uuid.UUID) (Cancha, error)
 	CreateCancha(ctx context.Context, c Cancha) (Cancha, error)
-	UpdateCancha(ctx context.Context, c Cancha) (Cancha, error)
+	UpdateCancha(ctx context.Context, c Cancha, activa *bool) (Cancha, error)
 	DeactivateCancha(ctx context.Context, complejoID, canchaID uuid.UUID) (Cancha, error)
 	SetCanchaFoto(ctx context.Context, complejoID, canchaID uuid.UUID, fotoURL, fotoStorageKey *string) (Cancha, *string, *string, error)
 
@@ -46,7 +46,7 @@ type Repository interface {
 	ListCupones(ctx context.Context, complejoID uuid.UUID, activo *bool) ([]Cupon, error)
 	GetCupon(ctx context.Context, complejoID, cuponID uuid.UUID) (Cupon, error)
 	CreateCupon(ctx context.Context, c Cupon) (Cupon, error)
-	UpdateCupon(ctx context.Context, c Cupon) (Cupon, error)
+	UpdateCupon(ctx context.Context, c Cupon, activo *bool) (Cupon, error)
 
 	ListMetodosPago(ctx context.Context, complejoID uuid.UUID, activo *bool) ([]MetodoPago, error)
 	GetMetodoPago(ctx context.Context, complejoID, metodoID uuid.UUID) (MetodoPago, error)
@@ -79,6 +79,8 @@ const complejoSelectBase = `
 		c.nombre,
 		c.descripcion,
 		c.telefono_contacto,
+		c.contacto_recepcionista_id,
+		COALESCE(CASE WHEN r.activo AND u.activo AND NULLIF(btrim(u.telefono), '') IS NOT NULL THEN u.telefono END, c.telefono_contacto),
 		c.servicios,
 		c.departamento,
 		c.provincia,
@@ -104,6 +106,8 @@ const complejoSelectBase = `
 		(SELECT COUNT(*) FROM tarifas_franja t WHERE t.complejo_id = c.id AND t.activa = true)::int AS tarifas_activas,
 		(SELECT COUNT(*) FROM metodos_pago_complejo m WHERE m.complejo_id = c.id AND m.activo = true AND m.tipo IN ('YAPE', 'PLIN', 'TRANSFERENCIA'))::int AS metodos_pago_activos
 	FROM complejos c
+	LEFT JOIN recepcionistas_complejo r ON r.complejo_id = c.id AND r.usuario_id = c.contacto_recepcionista_id
+	LEFT JOIN usuarios u ON u.id = r.usuario_id
 	WHERE c.id = $1`
 
 func (r *PostgresRepository) GetComplejo(ctx context.Context, complejoID uuid.UUID) (ComplejoPerfil, error) {
@@ -136,6 +140,27 @@ func (r *PostgresRepository) UpdateComplejo(ctx context.Context, params UpdateCo
 		_ = tx.Rollback(ctx)
 	}()
 
+	contacto := params.ContactoRecepcionistaID
+	if contacto.Set && contacto.Value != nil {
+		if _, err := lockComplejoPublicado(ctx, tx, params.ComplejoID); err != nil {
+			return ComplejoPerfil{}, err
+		}
+		var valido bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM recepcionistas_complejo r
+				JOIN usuarios u ON u.id = r.usuario_id
+				WHERE r.complejo_id = $1 AND r.usuario_id = $2 AND r.activo AND u.activo
+			)`, params.ComplejoID, contacto.Value).Scan(&valido); err != nil {
+			return ComplejoPerfil{}, err
+		}
+		if !valido {
+			return ComplejoPerfil{}, &ruleError{
+				Code: "RECEPCIONISTA_CONTACTO_INVALIDO", Message: "El contacto debe ser un recepcionista activo de este complejo",
+			}
+		}
+	}
+
 	const updateQuery = `
 		UPDATE complejos
 		SET
@@ -161,7 +186,8 @@ func (r *PostgresRepository) UpdateComplejo(ctx context.Context, params UpdateCo
 			terminos_reserva = $18,
 			modalidad_pago = COALESCE($19::varchar, modalidad_pago),
 			margen_anticipacion_min = COALESCE($20::integer, margen_anticipacion_min),
-			exigir_adelanto_si_4_faltas = COALESCE($21::boolean, exigir_adelanto_si_4_faltas)
+			exigir_adelanto_si_4_faltas = COALESCE($21::boolean, exigir_adelanto_si_4_faltas),
+			contacto_recepcionista_id = CASE WHEN $22::boolean THEN $23::uuid ELSE contacto_recepcionista_id END
 		WHERE id = $1
 		RETURNING id`
 
@@ -188,6 +214,8 @@ func (r *PostgresRepository) UpdateComplejo(ctx context.Context, params UpdateCo
 		params.ModalidadPago,
 		params.MargenAnticipacionMin,
 		params.ExigirAdelantoSi4Faltas,
+		contacto.Set,
+		contacto.Value,
 	).Scan(&updatedID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -305,6 +333,8 @@ func queryComplejoPerfil(ctx context.Context, q rowScanner, query string, comple
 		&perfil.Nombre,
 		&perfil.Descripcion,
 		&perfil.TelefonoContacto,
+		&perfil.ContactoRecepcionistaID,
+		&perfil.TelefonoContactoEfectivo,
 		&serviciosRaw,
 		&perfil.Departamento,
 		&perfil.Provincia,
@@ -433,6 +463,19 @@ func (r *PostgresRepository) GetCancha(ctx context.Context, complejoID, canchaID
 }
 
 func (r *PostgresRepository) CreateCancha(ctx context.Context, c Cancha) (Cancha, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return Cancha{}, err
+	}
+	defer tx.Rollback(ctx)
+	if c.Activa {
+		if _, err := lockComplejoPublicado(ctx, tx, c.ComplejoID); err != nil {
+			return Cancha{}, err
+		}
+		if err := enforceQuota(ctx, tx, c.ComplejoID, cuotaCanchas); err != nil {
+			return Cancha{}, err
+		}
+	}
 	const query = `
 		INSERT INTO canchas (
 			complejo_id, nombre, modalidad, superficie, techada, iluminacion,
@@ -444,7 +487,7 @@ func (r *PostgresRepository) CreateCancha(ctx context.Context, c Cancha) (Cancha
 			foto_url, foto_storage_key, orden, activa, created_at, updated_at`
 
 	var out Cancha
-	err := r.pool.QueryRow(ctx, query,
+	err = tx.QueryRow(ctx, query,
 		c.ComplejoID,
 		c.Nombre,
 		c.Modalidad,
@@ -473,10 +516,10 @@ func (r *PostgresRepository) CreateCancha(ctx context.Context, c Cancha) (Cancha
 	if err != nil {
 		return Cancha{}, mapPgError(err)
 	}
-	return out, nil
+	return out, tx.Commit(ctx)
 }
 
-func (r *PostgresRepository) UpdateCancha(ctx context.Context, c Cancha) (Cancha, error) {
+func (r *PostgresRepository) UpdateCancha(ctx context.Context, c Cancha, activa *bool) (Cancha, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return Cancha{}, err
@@ -485,6 +528,23 @@ func (r *PostgresRepository) UpdateCancha(ctx context.Context, c Cancha) (Cancha
 	published, err := lockComplejoPublicado(ctx, tx, c.ComplejoID)
 	if err != nil {
 		return Cancha{}, err
+	}
+	var previous bool
+	if err := tx.QueryRow(ctx, `SELECT activa FROM canchas WHERE complejo_id = $1 AND id = $2 FOR UPDATE`,
+		c.ComplejoID, c.ID).Scan(&previous); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Cancha{}, ErrCanchaNotFound
+		}
+		return Cancha{}, err
+	}
+	c.Activa = previous
+	if activa != nil {
+		c.Activa = *activa
+	}
+	if c.Activa && !previous {
+		if err := enforceQuota(ctx, tx, c.ComplejoID, cuotaCanchas); err != nil {
+			return Cancha{}, err
+		}
 	}
 	const query = `
 		UPDATE canchas
@@ -980,6 +1040,19 @@ func (r *PostgresRepository) GetCupon(ctx context.Context, complejoID, cuponID u
 }
 
 func (r *PostgresRepository) CreateCupon(ctx context.Context, c Cupon) (Cupon, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return Cupon{}, err
+	}
+	defer tx.Rollback(ctx)
+	if c.Activo {
+		if _, err := lockComplejoPublicado(ctx, tx, c.ComplejoID); err != nil {
+			return Cupon{}, err
+		}
+		if err := enforceQuota(ctx, tx, c.ComplejoID, cuotaCupones); err != nil {
+			return Cupon{}, err
+		}
+	}
 	const query = `
 		INSERT INTO cupones (
 			complejo_id, codigo, descripcion, tipo_descuento, valor_descuento,
@@ -992,7 +1065,7 @@ func (r *PostgresRepository) CreateCupon(ctx context.Context, c Cupon) (Cupon, e
 			usos_actuales, acumulable_hora_muerta, activo, created_at, updated_at`
 
 	var out Cupon
-	err := r.pool.QueryRow(ctx, query,
+	err = tx.QueryRow(ctx, query,
 		c.ComplejoID,
 		c.Codigo,
 		c.Descripcion,
@@ -1022,10 +1095,35 @@ func (r *PostgresRepository) CreateCupon(ctx context.Context, c Cupon) (Cupon, e
 	if err != nil {
 		return Cupon{}, mapPgError(err)
 	}
-	return out, nil
+	return out, tx.Commit(ctx)
 }
 
-func (r *PostgresRepository) UpdateCupon(ctx context.Context, c Cupon) (Cupon, error) {
+func (r *PostgresRepository) UpdateCupon(ctx context.Context, c Cupon, activo *bool) (Cupon, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return Cupon{}, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := lockComplejoPublicado(ctx, tx, c.ComplejoID); err != nil {
+		return Cupon{}, err
+	}
+	var previous bool
+	if err := tx.QueryRow(ctx, `SELECT activo FROM cupones WHERE complejo_id = $1 AND id = $2 FOR UPDATE`,
+		c.ComplejoID, c.ID).Scan(&previous); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Cupon{}, ErrCuponNotFound
+		}
+		return Cupon{}, err
+	}
+	c.Activo = previous
+	if activo != nil {
+		c.Activo = *activo
+	}
+	if c.Activo && !previous {
+		if err := enforceQuota(ctx, tx, c.ComplejoID, cuotaCupones); err != nil {
+			return Cupon{}, err
+		}
+	}
 	const query = `
 		UPDATE cupones
 		SET
@@ -1045,7 +1143,7 @@ func (r *PostgresRepository) UpdateCupon(ctx context.Context, c Cupon) (Cupon, e
 			usos_actuales, acumulable_hora_muerta, activo, created_at, updated_at`
 
 	var out Cupon
-	err := r.pool.QueryRow(ctx, query,
+	err = tx.QueryRow(ctx, query,
 		c.ID,
 		c.ComplejoID,
 		c.Codigo,
@@ -1079,7 +1177,7 @@ func (r *PostgresRepository) UpdateCupon(ctx context.Context, c Cupon) (Cupon, e
 		}
 		return Cupon{}, mapPgError(err)
 	}
-	return out, nil
+	return out, tx.Commit(ctx)
 }
 
 // ---------- Métodos de Pago ----------

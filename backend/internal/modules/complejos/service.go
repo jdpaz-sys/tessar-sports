@@ -245,6 +245,8 @@ func (s *Service) UpdateComplejo(ctx context.Context, complejoID uuid.UUID, req 
 	fields := make(map[string]string)
 
 	params := UpdateComplejoParams{
+		ContactoRecepcionistaID: req.ContactoRecepcionistaID,
+
 		ComplejoID:          complejoID,
 		Nombre:              current.Nombre,
 		Descripcion:         current.Descripcion,
@@ -646,7 +648,7 @@ func (s *Service) UpdateCancha(ctx context.Context, complejoID, canchaID uuid.UU
 		}
 	}
 
-	updated, err := s.repo.UpdateCancha(ctx, current)
+	updated, err := s.repo.UpdateCancha(ctx, current, req.Activa)
 	if err != nil {
 		return Cancha{}, err
 	}
@@ -1145,7 +1147,7 @@ func (s *Service) UpdateCupon(ctx context.Context, complejoID, cuponID uuid.UUID
 		}
 	}
 
-	return s.repo.UpdateCupon(ctx, current)
+	return s.repo.UpdateCupon(ctx, current, req.Activo)
 }
 
 // ---------- Métodos de Pago ----------
@@ -1298,7 +1300,7 @@ func (s *Service) DeactivateMetodoPago(ctx context.Context, complejoID, metodoID
 // ---------- Helpers de validación ----------
 
 func hasUpdateComplejoFields(req UpdateComplejoRequest) bool {
-	return req.Nombre != nil ||
+	return req.ContactoRecepcionistaID.Set || req.Nombre != nil ||
 		req.Descripcion != nil ||
 		req.TelefonoContacto != nil ||
 		req.Telefono != nil ||
