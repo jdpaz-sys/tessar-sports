@@ -1,6 +1,6 @@
 import { invalidateCache, setCachedData } from "@/webapp/api/cache";
-import { apiRequest, toFiniteNumber } from "@/webapp/api/client";
-import { getSessionScope } from "@/webapp/api/storage";
+import { apiRequest, apiRequestBlob, getDuenoComplejoId, toFiniteNumber } from "@/webapp/api/client";
+import { getSession, getSessionScope } from "@/webapp/api/storage";
 import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import type {
   ComplejoFotoItem,
@@ -12,31 +12,39 @@ import type {
   EstadoReservaDueno,
   OrigenReservaDueno,
 } from "@/webapp/types/dueno";
+import type { CatalogoDueno, MisComplejos, NuevaSede } from "@/webapp/types/duenoPlan";
+import type { SolicitudPagoSaas } from "@/webapp/types/pagosSaas";
+
+export function duenoCacheKey(resource: string): string {
+  const user = getSession()?.user;
+  return `dueno:${user?.id ?? "sin-sesion"}:${getDuenoComplejoId() ?? "sin-sede"}:${resource}`;
+}
 
 export const DUENO_CACHE_KEYS = {
   prefix: "dueno:",
-  complejo: "dueno:complejo",
-  fotos: "dueno:fotos",
-  canchas: "dueno:canchas",
-  horarios: "dueno:horarios",
-  tarifas: "dueno:tarifas",
-  metodosPago: "dueno:metodos-pago",
-  cupones: "dueno:cupones",
-  recepcionistas: "dueno:recepcionistas",
-  porValidar: "dueno:reservas:por-validar",
-  operativoHoy: (fechaLima: string) => `dueno:operativo:hoy:${fechaLima}`,
+  get complejo() { return duenoCacheKey("complejo"); },
+  get fotos() { return duenoCacheKey("fotos"); },
+  get canchas() { return duenoCacheKey("canchas"); },
+  get horarios() { return duenoCacheKey("horarios"); },
+  get tarifas() { return duenoCacheKey("tarifas"); },
+  get metodosPago() { return duenoCacheKey("metodos-pago"); },
+  get cupones() { return duenoCacheKey("cupones"); },
+  get recepcionistas() { return duenoCacheKey("recepcionistas"); },
+  get porValidar() { return duenoCacheKey("reservas:por-validar"); },
+  operativoHoy: (fechaLima: string) => duenoCacheKey(`operativo:hoy:${fechaLima}`),
 } as const;
 
 const inFlightMap = new Map<string, Promise<unknown>>();
 
 export function invalidateDuenoResources(prefix: string): void {
-  const scopedPrefix = `${getSessionScope()}:${prefix}`;
+  const keyPrefix = prefix === "dueno:operativo:" ? duenoCacheKey("operativo:") : prefix;
+  const scopedPrefix = `${getSessionScope()}:${keyPrefix}`;
   for (const key of inFlightMap.keys()) {
     if (key.startsWith(scopedPrefix)) {
       inFlightMap.delete(key);
     }
   }
-  invalidateCache(prefix);
+  invalidateCache(keyPrefix);
 }
 
 export function dedupeDuenoGet<T>(
@@ -221,9 +229,14 @@ export async function getDuenoReservas(
 }
 
 async function getAllDuenoReservas(query: ListDuenoReservasQuery): Promise<DuenoReservasListResponse> {
+  const scope = getSessionScope();
+  const sede = getDuenoComplejoId();
   const firstPage = await getDuenoReservas({ ...query, limit: 100 });
   const items = [...firstPage.items];
   while (items.length < firstPage.total) {
+    if (scope !== getSessionScope() || sede !== getDuenoComplejoId()) {
+      throw new DOMException("Cambió el contexto de la solicitud.", "AbortError");
+    }
     const page = await getDuenoReservas({ ...query, limit: 100, offset: items.length });
     if (page.items.length === 0) break;
     items.push(...page.items);
@@ -335,4 +348,32 @@ export function getDuenoOperativoHoyBundle(
     },
     signal
   );
+}
+
+const SOLICITUDES_SAAS = "/dueno/suscripciones/solicitudes";
+
+export function getMisComplejos(signal: AbortSignal, complejoId: string | null) {
+  return apiRequest<MisComplejos>("/dueno/mis-complejos", { signal, duenoComplejoId: complejoId });
+}
+
+export function createDuenoSede(body: NuevaSede, signal: AbortSignal) {
+  return apiRequest<{ id: string }>("/dueno/complejos", { method: "POST", body, signal });
+}
+
+export function getDuenoPlanes(signal: AbortSignal) {
+  return apiRequest<CatalogoDueno>("/dueno/planes", { signal });
+}
+
+export function getDuenoHistorialSaas(signal: AbortSignal) {
+  return apiRequest<SolicitudPagoSaas[]>(SOLICITUDES_SAAS, { signal });
+}
+
+export function createDuenoSolicitudSaas(body: FormData, signal: AbortSignal) {
+  return apiRequest<SolicitudPagoSaas>(SOLICITUDES_SAAS, {
+    method: "POST", body, signal, timeoutMs: 30_000,
+  });
+}
+
+export function getDuenoArchivoSaas(id: string, recurso: "evidencia" | "comprobante-sunat", signal: AbortSignal) {
+  return apiRequestBlob(`${SOLICITUDES_SAAS}/${encodeURIComponent(id)}/${recurso}`, signal);
 }

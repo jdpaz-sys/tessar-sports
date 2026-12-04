@@ -5,6 +5,7 @@ import {
   CalendarDays,
   CheckCircle2,
   House,
+  Receipt,
   Settings,
   UserCog,
 } from "lucide-react";
@@ -21,6 +22,9 @@ import {
 import { useSwrResource } from "@/webapp/api/useSwrResource";
 import { BottomNav, type NavItemConfig } from "@/webapp/components/BottomNav";
 import { getInitials, Sidebar } from "@/webapp/components/Sidebar";
+import { getSessionScope } from "@/webapp/api/storage";
+import { SedeActivaProvider, useSedeActiva } from "../sedes/SedeActivaContext";
+import { SedeSelector } from "../sedes/SedeSelector";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
 
 interface DuenoShellProps {
@@ -28,19 +32,20 @@ interface DuenoShellProps {
 }
 
 function DuenoShellInner({ children }: DuenoShellProps) {
+  const { sedeActiva, cargando, error } = useSedeActiva();
   const pathname = usePathname();
   const { user, isAuthenticated } = useAuth();
 
   const { data: complejo } = useSwrResource(
     DUENO_CACHE_KEYS.complejo,
     getDuenoComplejo,
-    { enabled: isAuthenticated && user?.rol === "DUENO" }
+    { enabled: isAuthenticated && user?.rol === "DUENO" && Boolean(sedeActiva) }
   );
 
   const { data: porValidarData } = useSwrResource(
     DUENO_CACHE_KEYS.porValidar,
     getDuenoSolicitudesPorValidar,
-    { enabled: isAuthenticated && user?.rol === "DUENO" }
+    { enabled: isAuthenticated && user?.rol === "DUENO" && Boolean(sedeActiva) }
   );
 
   const pendingValidarCount = porValidarData?.total ?? 0;
@@ -56,6 +61,7 @@ function DuenoShellInner({ children }: DuenoShellProps) {
         badge: pendingValidarCount,
       },
       { label: "Config", href: "/dueno/config", icon: Settings },
+      { label: "Mi Plan", href: "/dueno/plan", icon: Receipt },
     ],
     [pendingValidarCount]
   );
@@ -71,7 +77,7 @@ function DuenoShellInner({ children }: DuenoShellProps) {
 
   const complejoSubtitle =
     complejo?.nombre?.trim() ||
-    user?.complejo_nombre?.trim() ||
+    sedeActiva?.nombre ||
     "Panel Dueño";
 
   const isCuentaActive = pathname === "/cuenta";
@@ -129,7 +135,14 @@ function DuenoShellInner({ children }: DuenoShellProps) {
       {/* Contenedor principal con safe area inferior para no tapar el último partido */}
       <div className="min-h-screen min-h-[100dvh] pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-60">
         <main className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
-          {children}
+          <div className="mb-5 rounded-2xl border border-slate-200 bg-white p-3 sm:mb-7 sm:px-5">
+            <SedeSelector perfil={complejo} />
+          </div>
+          {sedeActiva
+            ? <div key={sedeActiva.id}>{children}</div>
+            : cargando
+              ? <p role="status" className="text-sm text-slate-600">Cargando sedes…</p>
+              : !error && <p className="text-sm text-slate-600">Tu cuenta aún no tiene una sede asignada.</p>}
         </main>
       </div>
 
@@ -140,17 +153,15 @@ function DuenoShellInner({ children }: DuenoShellProps) {
 }
 
 export function DuenoShell({ children }: DuenoShellProps) {
+  const { user } = useAuth();
+  if (user?.rol !== "DUENO") return null;
+  const scope = getSessionScope();
+
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#111827]">
-          <main className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
-            {children}
-          </main>
-        </div>
-      }
-    >
-      <DuenoShellInner>{children}</DuenoShellInner>
+    <Suspense fallback={<p role="status" className="p-5 text-sm text-slate-600">Cargando panel…</p>}>
+      <SedeActivaProvider key={`${user.id}:${scope}`} userId={user.id} scope={scope}>
+        <DuenoShellInner>{children}</DuenoShellInner>
+      </SedeActivaProvider>
     </Suspense>
   );
 }

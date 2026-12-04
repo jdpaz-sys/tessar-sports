@@ -5,7 +5,9 @@ import {
   getSession,
   getSessionScope,
   setSession,
+  subscribeSessionChange,
 } from "@/webapp/api/storage";
+import { invalidateCache } from "@/webapp/api/cache";
 import {
   ApiClientError,
   type ApiErrorEnvelope,
@@ -18,6 +20,31 @@ const REQUEST_TIMEOUT_MS = 12_000;
 
 export const FRESH_TOKEN_MARGIN_MS = 5_000;
 let refreshInFlight: Promise<NonNullable<ReturnType<typeof getSession>>> | null = null;
+let duenoTenant: { scope: number; id: string; controller: AbortController } | undefined;
+let unsubscribeTenantSession: (() => void) | undefined;
+
+export function getDuenoComplejoId(): string | undefined {
+  return duenoTenant?.scope === getSessionScope() ? duenoTenant.id : undefined;
+}
+
+export function setDuenoComplejoId(id: string | undefined): void {
+  const scope = getSessionScope();
+  if (duenoTenant?.scope === scope && duenoTenant.id === id) return;
+  const previous = duenoTenant;
+  duenoTenant = id ? { scope, id, controller: new AbortController() } : undefined;
+  previous?.controller.abort();
+  if (previous?.scope === scope) invalidateCache();
+  if (id && !unsubscribeTenantSession) {
+    unsubscribeTenantSession = subscribeSessionChange(() => {
+      if (duenoTenant && duenoTenant.scope !== getSessionScope()) {
+        setDuenoComplejoId(undefined);
+      }
+    });
+  } else if (!id) {
+    unsubscribeTenantSession?.();
+    unsubscribeTenantSession = undefined;
+  }
+}
 
 export interface ApiRequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -28,6 +55,7 @@ export interface ApiRequestOptions {
   retryUnauthorized?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number;
+  duenoComplejoId?: string | null;
 }
 
 function isLoopback(host: string): boolean {
@@ -340,21 +368,34 @@ async function request<T>(
     throw expiredSession();
   }
 
+  const isDuenoRequest = auth && path.startsWith("/dueno/") && getSession()?.user.rol === "DUENO";
+  const useActiveTenant = isDuenoRequest && options.duenoComplejoId === undefined;
+  const tenant = useActiveTenant && duenoTenant?.scope === scope ? duenoTenant : undefined;
+  const tenantId = useActiveTenant ? tenant?.id : isDuenoRequest ? options.duenoComplejoId : undefined;
+  const requestSignal = tenant
+    ? signal ? AbortSignal.any([signal, tenant.controller.signal]) : tenant.controller.signal
+    : signal;
+  const requestOptions = {
+    ...options,
+    signal: requestSignal,
+    headers: tenantId ? { ...options.headers, "X-Complejo-ID": tenantId } : options.headers,
+  };
+
   function checkScope(): void {
-    signal?.throwIfAborted();
+    requestSignal?.throwIfAborted();
     if (auth && scope !== getSessionScope()) {
       throw new DOMException("La sesión cambió.", "AbortError");
     }
   }
 
-  let result = await performFetch(path, options, read, accessToken);
+  let result = await performFetch(path, requestOptions, read, accessToken);
   checkScope();
   let usedToken = accessToken;
   if (auth && retryUnauthorized && "error" in result && result.error.status === 401) {
     const renewed = await refreshSession(accessToken);
     checkScope();
     usedToken = renewed.accessToken;
-    result = await performFetch(path, options, read, usedToken);
+    result = await performFetch(path, requestOptions, read, usedToken);
     checkScope();
   }
   if ("error" in result) {

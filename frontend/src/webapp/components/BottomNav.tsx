@@ -46,6 +46,7 @@ export function resolveNavItems(
       { label: "Agenda", href: "/dueno/agenda", icon: CalendarDays },
       { label: "Validar", href: "/dueno/validar", icon: CheckCircle2 },
       { label: "Config", href: "/dueno/config", icon: Settings },
+      { label: "Mi Plan", href: "/dueno/plan", icon: Receipt },
     ];
   }
 
