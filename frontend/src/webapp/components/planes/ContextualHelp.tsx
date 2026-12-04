@@ -26,6 +26,10 @@ export const PLANES_HELP_ITEMS: readonly ContextualHelpItem[] = [
     body: "Al crear un plan, los botones Prueba, Cobre, Plata, Oro y Diamante solo rellenan valores sugeridos; puedes editar cualquier número antes de guardar.",
   },
   {
+    title: "Acabado automático",
+    body: "La periodicidad, el código y el nombre determinan el nivel visual que se muestra en Admin y en Mi Plan. Puedes ver el acabado al crear o editar.",
+  },
+  {
     title: "Límites e Ilimitado",
     body: "Marcar Ilimitado elimina el tope de ese recurso en el plan; poner 0 en cupones o recepcionistas deshabilita ese módulo para ese plan.",
   },

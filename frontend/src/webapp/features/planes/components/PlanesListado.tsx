@@ -1,12 +1,6 @@
-import { Archive, Check, Palette, Pencil, Plus, RotateCcw } from "lucide-react";
+import { Archive, Pencil, Plus, RotateCcw } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import { PlanTierCard } from "@/webapp/components/planes/PlanTierCard";
-import {
-  getThemeById,
-  PLAN_PASTEL_THEMES,
-  type PlanPastelThemeId,
-  resolvePlanTheme,
-} from "@/webapp/features/planes/planThemeStorage";
 import type { Plan } from "@/webapp/types/admin";
 import type { FilterTab } from "./planHelpers";
 import { PlanesSkeleton } from "./PlanesSkeleton";
@@ -16,12 +10,7 @@ interface PlanesListadoProps {
   filteredPlanes: Plan[];
   activeTab: FilterTab;
   openCreateDrawer: () => void;
-  themeOverrides: Record<string, PlanPastelThemeId>;
-  openColorPlanId: string | null;
   togglingPlanId: string | null;
-  setOpenColorPlanId: Dispatch<SetStateAction<string | null>>;
-  handleQuickColorSelect: (planId: string, themeId: PlanPastelThemeId) => void;
-  handleResetColorSelect: (planId: string) => void;
   openEditDrawer: (plan: Plan) => void;
   setArchivingPlan: Dispatch<SetStateAction<Plan | null>>;
   executeToggleActivo: (plan: Plan, nextActivo: boolean) => Promise<void>;
@@ -32,12 +21,7 @@ export function PlanesListado({
   filteredPlanes,
   activeTab,
   openCreateDrawer,
-  themeOverrides,
-  openColorPlanId,
   togglingPlanId,
-  setOpenColorPlanId,
-  handleQuickColorSelect,
-  handleResetColorSelect,
   openEditDrawer,
   setArchivingPlan,
   executeToggleActivo,
@@ -79,116 +63,33 @@ export function PlanesListado({
       className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
     >
       {filteredPlanes.map((plan) => {
-        const isTrial = plan.periodicidad === "PRUEBA";
-        const overrideId = themeOverrides[plan.id];
-        const hasOverride = Boolean(!isTrial && overrideId);
-        const customTheme = hasOverride ? getThemeById(overrideId) : undefined;
-        const effectiveTheme = resolvePlanTheme(plan, themeOverrides);
-        const colorMenuOpen = openColorPlanId === plan.id;
         const isToggling = togglingPlanId === plan.id;
 
         return (
           <PlanTierCard
             key={plan.id}
             plan={plan}
-            customSurface={
-              customTheme
-                ? { bg: customTheme.bg, border: customTheme.border }
-                : undefined
-            }
-            renderHeaderActions={({ isDark }) => (
-              <>
-                {!isTrial && (
-                  <div className="relative" data-color-popover-root>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenColorPlanId(colorMenuOpen ? null : plan.id)
-                      }
-                      aria-label={`Personalizar color de tarjeta para ${plan.nombre}`}
-                      aria-expanded={colorMenuOpen}
-                      title="Personalizar fondo en Admin"
-                      className={`flex min-h-11 min-w-11 items-center justify-center rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-[#124696] ${
-                        isDark
-                          ? "text-slate-200 hover:bg-white/15 hover:text-white"
-                          : "text-slate-600 hover:bg-slate-900/6 hover:text-[#0B2239]"
-                      }`}
-                    >
-                      <Palette className="size-4" aria-hidden="true" />
-                    </button>
-
-                    {colorMenuOpen && (
-                      <div
-                        role="dialog"
-                        aria-label="Selector rápido de fondo de tarjeta"
-                        className="absolute top-12 right-0 z-30 w-60 rounded-2xl border border-slate-200 bg-white p-3.5 text-[#0B2239] shadow-xl"
-                      >
-                        <div className="mb-2.5 flex items-center justify-between gap-2">
-                          <p className="text-[11px] font-bold text-[#0B2239]">
-                            Fondo en Admin
-                          </p>
-                          {hasOverride && (
-                            <button
-                              type="button"
-                              onClick={() => handleResetColorSelect(plan.id)}
-                              className="text-[11px] font-semibold text-[#124696] hover:underline"
-                            >
-                              Estilo del nivel
-                            </button>
-                          )}
-                        </div>
-                        <div className="grid grid-cols-6 gap-2">
-                          {PLAN_PASTEL_THEMES.map((item) => {
-                            const selected =
-                              hasOverride && item.id === effectiveTheme.id;
-                            return (
-                              <button
-                                key={item.id}
-                                type="button"
-                                onClick={() =>
-                                  handleQuickColorSelect(plan.id, item.id)
-                                }
-                                title={item.name}
-                                aria-label={item.name}
-                                className="flex size-8 items-center justify-center rounded-full border-2 transition-transform hover:scale-105"
-                                style={{
-                                  backgroundColor: item.bg,
-                                  borderColor: selected
-                                    ? "#124696"
-                                    : item.border,
-                                }}
-                              >
-                                {selected && (
-                                  <Check className="size-3.5 text-[#0B2239]" />
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => openEditDrawer(plan)}
-                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm focus-visible:outline-2 focus-visible:outline-[#124696] ${
-                    isDark
-                      ? "bg-white/12 text-white hover:bg-white/20"
-                      : "text-[#124696] hover:bg-[#124696]/8"
-                  }`}
-                >
-                  <Pencil className="size-3.5" aria-hidden="true" />
-                  <span>Editar</span>
-                </button>
-              </>
+            renderHeaderActions={({ isDark, tier }) => (
+              <button
+                type="button"
+                onClick={() => openEditDrawer(plan)}
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:text-sm ${
+                  isDark
+                    ? "border border-sky-300/40 bg-[#071A30]/65 text-white hover:bg-[#071A30] focus-visible:outline-sky-300"
+                    : tier === "ORO"
+                      ? "bg-[#0B2239] text-[#F6E29D] hover:bg-[#04101E] focus-visible:outline-[#0B2239]"
+                      : "text-[#124696] hover:bg-[#124696]/8 focus-visible:outline-[#124696]"
+                }`}
+              >
+                <Pencil className="size-3.5" aria-hidden="true" />
+                <span>Editar</span>
+              </button>
             )}
-            renderFooter={({ isDark }) => (
+            renderFooter={({ isDark, tier }) => (
               <div className="flex items-center justify-between gap-2">
                 <span
                   className={`truncate font-mono text-[11px] font-semibold tabular-nums ${
-                    isDark ? "text-slate-300" : "text-slate-600"
+                    isDark ? "text-sky-100" : tier === "ORO" ? "text-[#0B2239]" : "text-slate-600"
                   }`}
                 >
                   {plan.codigo}
@@ -199,10 +100,12 @@ export function PlanesListado({
                     type="button"
                     onClick={() => setArchivingPlan(plan)}
                     disabled={isToggling}
-                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                    className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold transition-colors focus-visible:outline-2 disabled:opacity-60 ${
                       isDark
-                        ? "text-slate-200 hover:bg-white/12 hover:text-red-300"
-                        : "text-slate-600 hover:bg-red-50 hover:text-red-700"
+                        ? "text-white hover:bg-[#071A30] hover:text-red-200 focus-visible:outline-sky-300"
+                        : tier === "ORO"
+                          ? "text-[#0B2239] hover:bg-[#FFFDF7] hover:text-red-900 focus-visible:outline-[#0B2239]"
+                          : "text-slate-600 hover:bg-red-50 hover:text-red-700 focus-visible:outline-[#124696]"
                     }`}
                   >
                     <Archive className="size-3.5" aria-hidden="true" />
@@ -215,9 +118,9 @@ export function PlanesListado({
                       void executeToggleActivo(plan, true);
                     }}
                     disabled={isToggling}
-                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                    className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors disabled:opacity-60 ${
                       isDark
-                        ? "bg-[#16A34A] text-white hover:bg-[#15803D]"
+                        ? "bg-[#BAE6FD] text-[#04101E] hover:bg-white"
                         : "bg-green-50 text-[#15803D] ring-1 ring-green-200 hover:bg-green-100"
                     }`}
                   >

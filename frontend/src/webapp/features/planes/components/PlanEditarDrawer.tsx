@@ -6,9 +6,8 @@ import {
   type SetStateAction,
 } from "react";
 import { PlanesContextualHelp } from "@/webapp/components/planes/ContextualHelp";
-import type { PlanPastelThemeId } from "@/webapp/features/planes/planThemeStorage";
+import { PlanTierPreview } from "@/webapp/components/planes/PlanTierCard";
 import type { Plan } from "@/webapp/types/admin";
-import { PastelSwatchesField } from "./PastelSwatchesField";
 import { PlanCuotasFields } from "./PlanCuotasFields";
 import type { CuotasDraft } from "./planCuotas";
 
@@ -28,9 +27,6 @@ interface PlanEditarDrawerProps {
   setEditDescripcion: Dispatch<SetStateAction<string>>;
   setEditActivo: Dispatch<SetStateAction<boolean>>;
   editActivo: boolean;
-  editThemeId: PlanPastelThemeId;
-  setEditThemeId: Dispatch<SetStateAction<PlanPastelThemeId>>;
-  setEditCustomThemeTouched: Dispatch<SetStateAction<boolean>>;
   updating: boolean;
 }
 
@@ -53,9 +49,6 @@ export function PlanEditarDrawer({
   setEditDescripcion,
   setEditActivo,
   editActivo,
-  editThemeId,
-  setEditThemeId,
-  setEditCustomThemeTouched,
   updating,
 }: PlanEditarDrawerProps) {
   useEffect(() => {
@@ -155,6 +148,8 @@ export function PlanEditarDrawer({
                 )}
               </div>
 
+              <PlanTierPreview plan={{ ...editingPlan, nombre: editNombre }} />
+
               <div>
                 <label
                   htmlFor="edit-plan-precio"
@@ -245,16 +240,6 @@ export function PlanEditarDrawer({
               setValue={setCuotas}
               errores={editFieldErrors}
             />
-
-            {editingPlan.periodicidad !== "PRUEBA" && (
-              <PastelSwatchesField
-                value={editThemeId}
-                onChange={(id) => {
-                  setEditThemeId(id);
-                  setEditCustomThemeTouched(true);
-                }}
-              />
-            )}
           </div>
 
           {/* Pie fijo siempre accesible en móvil 390px y desktop */}

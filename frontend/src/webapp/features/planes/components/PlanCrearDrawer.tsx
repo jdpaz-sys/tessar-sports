@@ -6,9 +6,8 @@ import {
   type SetStateAction,
 } from "react";
 import { PlanesContextualHelp } from "@/webapp/components/planes/ContextualHelp";
-import type { PlanPastelThemeId } from "@/webapp/features/planes/planThemeStorage";
+import { PlanTierPreview } from "@/webapp/components/planes/PlanTierCard";
 import type { PlanPeriodicidad, PlanUnidadDuracion } from "@/webapp/types/admin";
-import { PastelSwatchesField } from "./PastelSwatchesField";
 import { PlanCuotasFields } from "./PlanCuotasFields";
 import { PLANTILLAS_PLAN, type CuotasDraft } from "./planCuotas";
 import { deriveCodePreview } from "./planHelpers";
@@ -35,9 +34,6 @@ interface PlanCrearDrawerProps {
   setCreatePrecio: Dispatch<SetStateAction<string>>;
   createDescripcion: string;
   setCreateDescripcion: Dispatch<SetStateAction<string>>;
-  createThemeId: PlanPastelThemeId;
-  setCreateThemeId: Dispatch<SetStateAction<PlanPastelThemeId>>;
-  setCreateCustomThemeTouched: Dispatch<SetStateAction<boolean>>;
   creating: boolean;
 }
 
@@ -66,9 +62,6 @@ export function PlanCrearDrawer({
   setCreatePrecio,
   createDescripcion,
   setCreateDescripcion,
-  createThemeId,
-  setCreateThemeId,
-  setCreateCustomThemeTouched,
   creating,
 }: PlanCrearDrawerProps) {
   useEffect(() => {
@@ -173,6 +166,14 @@ export function PlanCrearDrawer({
                 })}
               </div>
             </fieldset>
+
+            <PlanTierPreview
+              plan={{
+                nombre: createNombre,
+                codigo: createCodigo,
+                periodicidad: createPeriodicidad,
+              }}
+            />
 
             {/* Sección 2: Identidad y condiciones comerciales */}
             <div className="space-y-4">
@@ -371,17 +372,6 @@ export function PlanCrearDrawer({
               setValue={setCuotas}
               errores={createFieldErrors}
             />
-
-            {/* Sección 4: Color opcional en Admin */}
-            {createPeriodicidad !== "PRUEBA" && (
-              <PastelSwatchesField
-                value={createThemeId}
-                onChange={(id) => {
-                  setCreateThemeId(id);
-                  setCreateCustomThemeTouched(true);
-                }}
-              />
-            )}
           </div>
 
           {/* Pie fijo siempre accesible en móvil 390px y desktop */}

@@ -32,37 +32,20 @@ const TIER_EMBLEMS: Partial<Record<PlanVisualTier, string>> = {
   DIAMANTE: "/images/planes/diamante.webp",
 };
 
-const COMMERCIAL_KEYWORDS: readonly { token: string; tier: PlanVisualTier }[] = [
-  { token: "DIAMANTE", tier: "DIAMANTE" },
-  { token: "ORO", tier: "ORO" },
-  { token: "PLATA", tier: "PLATA" },
-  { token: "COBRE", tier: "COBRE" },
-];
-
-function normalizeTokens(raw: string): string[] {
-  return raw
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toUpperCase()
-    .split(/[^A-Z0-9]+/)
-    .filter(Boolean);
-}
-
 export function detectPlanVisualTier(
   plan: Pick<PlanTierData, "periodicidad" | "codigo" | "nombre">
 ): PlanVisualTier {
-  if (plan.periodicidad === "PRUEBA") {
-    return "PRUEBA";
-  }
-  const tokens = new Set([
-    ...normalizeTokens(plan.codigo),
-    ...normalizeTokens(plan.nombre),
-  ]);
-  for (const { token, tier } of COMMERCIAL_KEYWORDS) {
-    if (tokens.has(token)) {
-      return tier;
-    }
-  }
+  const identity = `${plan.codigo} ${plan.nombre}`
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ");
+
+  if (plan.periodicidad === "PRUEBA" || /prueba|trial/.test(identity)) return "PRUEBA";
+  if (identity.includes("diamante")) return "DIAMANTE";
+  if (/(?:^| )(?:oro|gold)(?: |$)/.test(identity)) return "ORO";
+  if (/plata|silver/.test(identity)) return "PLATA";
+  if (/cobre|bronce/.test(identity)) return "COBRE";
   return "PERSONALIZADO";
 }
 

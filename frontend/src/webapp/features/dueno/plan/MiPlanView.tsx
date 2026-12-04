@@ -162,7 +162,7 @@ function DuenoPlanCard({
       isCurrentPlan={actual}
       isRecommended={recommended}
       taxNote={resolveTaxNote(pago)}
-      renderFooter={({ isDark }) => (
+      renderFooter={({ isDark, tier }) => (
         <button
           type="button"
           disabled={blocked}
@@ -171,7 +171,9 @@ function DuenoPlanCard({
           className={
             isDark
               ? "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#0B2239] shadow-xs transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 disabled:cursor-not-allowed disabled:bg-white/20 disabled:text-slate-300"
-              : `${primaryButton} w-full`
+              : tier === "ORO"
+                ? "inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[#0B2239] px-4 py-2.5 text-sm font-bold text-[#F6E29D] shadow-xs transition-colors hover:bg-[#04101E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2239] disabled:cursor-not-allowed disabled:bg-[#EAD08A] disabled:text-[#0B2239]"
+                : `${primaryButton} w-full`
           }
         >
           {actual ? "Renovar este plan" : "Elegir plan"}

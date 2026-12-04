@@ -8,19 +8,10 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { ADMIN_CACHE_KEYS, listAdminPlanes } from "@/webapp/api/admin";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
 import { PlanesContextualHelp } from "@/webapp/components/planes/ContextualHelp";
-import {
-  clearPlanTheme,
-  getServerPlanThemesSnapshot,
-  type PlanPastelThemeId,
-  readStoredPlanThemes,
-  savePlanTheme,
-  subscribePlanThemes,
-} from "@/webapp/features/planes/planThemeStorage";
 import { useTransientBanner } from "@/webapp/hooks/useTransientBanner";
 import { NuevoQueryTrigger } from "../admin/NuevoQueryTrigger";
 import { PlanArchivarModal } from "./components/PlanArchivarModal";
@@ -47,12 +38,6 @@ export function AdminPlanesView() {
   } = useSwrResource(ADMIN_CACHE_KEYS.planesAll, fetchAllPlanes);
 
   const [activeTab, setActiveTab] = useState<FilterTab>("activos");
-  const themeOverrides = useSyncExternalStore(
-    subscribePlanThemes,
-    readStoredPlanThemes,
-    getServerPlanThemesSnapshot
-  );
-  const [openColorPlanId, setOpenColorPlanId] = useState<string | null>(null);
   const { feedbackBanner, showTransientBanner } = useTransientBanner(3500);
 
   const mutationAbortRef = useRef<AbortController | null>(null);
@@ -61,30 +46,6 @@ export function AdminPlanesView() {
     const abortMutation = () => mutationAbortRef.current?.abort();
     return abortMutation;
   }, []);
-
-  useEffect(() => {
-    if (!openColorPlanId) {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpenColorPlanId(null);
-      }
-    };
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("[data-color-popover-root]")) {
-        return;
-      }
-      setOpenColorPlanId(null);
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("mousedown", handlePointerDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("mousedown", handlePointerDown);
-    };
-  }, [openColorPlanId]);
 
   const allPlanes = useMemo(() => planes ?? [], [planes]);
 
@@ -123,7 +84,6 @@ export function AdminPlanesView() {
   });
 
   const { editingPlan, openEditDrawer, editarPlan } = usePlanEditar({
-    themeOverrides,
     showTransientBanner,
     mutationAbortRef,
     revalidate,
@@ -141,19 +101,6 @@ export function AdminPlanesView() {
     showTransientBanner,
     revalidate,
   });
-
-  const handleQuickColorSelect = (
-    planId: string,
-    themeId: PlanPastelThemeId
-  ) => {
-    savePlanTheme(planId, themeId);
-    setOpenColorPlanId(null);
-  };
-
-  const handleResetColorSelect = (planId: string) => {
-    clearPlanTheme(planId);
-    setOpenColorPlanId(null);
-  };
 
   return (
     <div className="space-y-5 lg:space-y-6">
@@ -271,12 +218,7 @@ export function AdminPlanesView() {
         filteredPlanes={filteredPlanes}
         activeTab={activeTab}
         openCreateDrawer={openCreateDrawer}
-        themeOverrides={themeOverrides}
-        openColorPlanId={openColorPlanId}
         togglingPlanId={togglingPlanId}
-        setOpenColorPlanId={setOpenColorPlanId}
-        handleQuickColorSelect={handleQuickColorSelect}
-        handleResetColorSelect={handleResetColorSelect}
         openEditDrawer={openEditDrawer}
         setArchivingPlan={setArchivingPlan}
         executeToggleActivo={executeToggleActivo}

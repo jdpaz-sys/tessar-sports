@@ -8,12 +8,6 @@ import {
   type SetStateAction,
 } from "react";
 import { createAdminPlan } from "@/webapp/api/admin";
-import {
-  getDefaultThemeIdForPeriodicidad,
-  type PlanPastelThemeId,
-  savePlanTheme,
-  resolvePlanTheme,
-} from "@/webapp/features/planes/planThemeStorage";
 import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import type { PlanPeriodicidad, PlanUnidadDuracion } from "@/webapp/types/admin";
 import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
@@ -43,10 +37,6 @@ export function usePlanCrear({
   const [createCantidad, setCreateCantidad] = useState("30");
   const [createPrecio, setCreatePrecio] = useState("79.00");
   const [createDescripcion, setCreateDescripcion] = useState("");
-  const [createThemeId, setCreateThemeId] =
-    useState<PlanPastelThemeId>("menta_suave");
-  const [createCustomThemeTouched, setCreateCustomThemeTouched] =
-    useState(false);
   const [createFieldErrors, setCreateFieldErrors] = useState<
     Record<string, string>
   >({});
@@ -63,8 +53,6 @@ export function usePlanCrear({
     setCreateCantidad("30");
     setCreatePrecio("79.00");
     setCreateDescripcion("");
-    setCreateThemeId("menta_suave");
-    setCreateCustomThemeTouched(false);
     setCreateFieldErrors({});
     setCreateGeneralError(null);
     setCreateOpen(true);
@@ -89,9 +77,6 @@ export function usePlanCrear({
       setCreateUnidad("DIAS");
       setCreateCantidad("365");
     }
-    if (!createCustomThemeTouched) {
-      setCreateThemeId(getDefaultThemeIdForPeriodicidad(next));
-    }
   };
 
   const applyTemplate = (template: (typeof PLANTILLAS_PLAN)[number]) => {
@@ -99,10 +84,6 @@ export function usePlanCrear({
     setCreateNombre(template.nombre);
     setCreateCodigo("");
     setCreateCantidad(String(template.cantidad_duracion));
-    setCreateCustomThemeTouched(false);
-    setCreateThemeId(resolvePlanTheme({
-      id: "", codigo: "", nombre: template.nombre, periodicidad: template.periodicidad,
-    }, {}).id);
     setCuotas(cuotasDraft(template.cuotas));
     setCreateFieldErrors({});
     setCreateGeneralError(null);
@@ -175,9 +156,6 @@ export function usePlanCrear({
         return;
       }
 
-      if (createCustomThemeTouched && created.periodicidad !== "PRUEBA") {
-        savePlanTheme(created.id, createThemeId);
-      }
       setCreateOpen(false);
       setActiveTab("activos");
       showTransientBanner(`Plan "${created.nombre}" creado correctamente.`);
@@ -234,9 +212,6 @@ export function usePlanCrear({
       setCreatePrecio,
       createDescripcion,
       setCreateDescripcion,
-      createThemeId,
-      setCreateThemeId,
-      setCreateCustomThemeTouched,
       creating,
     },
   };
