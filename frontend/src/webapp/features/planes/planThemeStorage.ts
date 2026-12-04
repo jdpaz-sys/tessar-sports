@@ -8,7 +8,7 @@ export type PlanPastelThemeId =
   | "turquesa_claro"
   | "arena_crema"
   | "durazno_suave"
-  | "rosa_palido"
+  | "gris_perla"
   | "lima_pastel"
   | "acero"
   | "marino"
@@ -20,7 +20,7 @@ export interface PlanPastelTheme {
   bg: string;
   border: string;
   swatch: string;
-  textPrimary: "#0F172A";
+  textPrimary: "#0B2239";
   textSecondary: "#334155";
 }
 
@@ -31,7 +31,7 @@ export const PLAN_PASTEL_THEMES: readonly PlanPastelTheme[] = [
     bg: "#FFFFFF",
     border: "#E2E8F0",
     swatch: "#F8FAFC",
-    textPrimary: "#0F172A",
+    textPrimary: "#0B2239",
     textSecondary: "#334155",
   },
   {
@@ -40,7 +40,7 @@ export const PLAN_PASTEL_THEMES: readonly PlanPastelTheme[] = [
     bg: "#F0F9FF",
     border: "#BAE6FD",
     swatch: "#BAE6FD",
-    textPrimary: "#0F172A",
+    textPrimary: "#0B2239",
     textSecondary: "#334155",
   },
   {
@@ -49,7 +49,7 @@ export const PLAN_PASTEL_THEMES: readonly PlanPastelTheme[] = [
     bg: "#ECFDF5",
     border: "#A7F3D0",
     swatch: "#A7F3D0",
-    textPrimary: "#0F172A",
+    textPrimary: "#0B2239",
     textSecondary: "#334155",
   },
   {
@@ -58,7 +58,7 @@ export const PLAN_PASTEL_THEMES: readonly PlanPastelTheme[] = [
     bg: "#EFF6FF",
     border: "#BFDBFE",
     swatch: "#BFDBFE",
-    textPrimary: "#0F172A",
+    textPrimary: "#0B2239",
     textSecondary: "#334155",
   },
   {
@@ -67,7 +67,7 @@ export const PLAN_PASTEL_THEMES: readonly PlanPastelTheme[] = [
     bg: "#F0FDFA",
     border: "#99F6E4",
     swatch: "#99F6E4",
-    textPrimary: "#0F172A",
+    textPrimary: "#0B2239",
     textSecondary: "#334155",
   },
   {
@@ -76,39 +76,63 @@ export const PLAN_PASTEL_THEMES: readonly PlanPastelTheme[] = [
     bg: "#F5F5F4",
     border: "#D6D3D1",
     swatch: "#D6D3D1",
-    textPrimary: "#0F172A",
+    textPrimary: "#0B2239",
     textSecondary: "#334155",
   },
   {
     id: "durazno_suave",
-    name: "Bronce",
+    name: "Bronce Suave",
     bg: "#F8EFE8",
     border: "#B98365",
     swatch: "#DFC2AF",
-    textPrimary: "#0F172A",
+    textPrimary: "#0B2239",
     textSecondary: "#334155",
   },
   {
-    id: "rosa_palido",
-    name: "Gris perla",
+    id: "gris_perla",
+    name: "Gris Perla",
     bg: "#F8FAFC",
     border: "#CBD5E1",
     swatch: "#CBD5E1",
-    textPrimary: "#0F172A",
+    textPrimary: "#0B2239",
     textSecondary: "#334155",
   },
   {
     id: "lima_pastel",
-    name: "Esmeralda suave",
+    name: "Esmeralda Suave",
     bg: "#F0FDF4",
     border: "#86EFAC",
     swatch: "#86EFAC",
-    textPrimary: "#0F172A",
+    textPrimary: "#0B2239",
     textSecondary: "#334155",
   },
-  { id: "acero", name: "Acero", bg: "#F1F5F9", border: "#94A3B8", swatch: "#CBD5E1", textPrimary: "#0F172A", textSecondary: "#334155" },
-  { id: "marino", name: "Azul marino", bg: "#EDF2F7", border: "#0B2239", swatch: "#0B2239", textPrimary: "#0F172A", textSecondary: "#334155" },
-  { id: "corporativo", name: "Azul corporativo", bg: "#EAF4FF", border: "#124696", swatch: "#124696", textPrimary: "#0F172A", textSecondary: "#334155" },
+  {
+    id: "acero",
+    name: "Acero",
+    bg: "#F1F5F9",
+    border: "#94A3B8",
+    swatch: "#CBD5E1",
+    textPrimary: "#0B2239",
+    textSecondary: "#334155",
+  },
+  {
+    id: "marino",
+    name: "Azul Marino",
+    bg: "#EDF2F7",
+    border: "#0B2239",
+    swatch: "#0B2239",
+    textPrimary: "#0B2239",
+    textSecondary: "#334155",
+  },
+  {
+    id: "corporativo",
+    name: "Azul Corporativo",
+    bg: "#EAF4FF",
+    border: "#124696",
+    swatch: "#124696",
+    textPrimary: "#0B2239",
+    textSecondary: "#334155",
+  },
 ] as const;
 
 const THEME_BY_ID = new Map<PlanPastelThemeId, PlanPastelTheme>(
@@ -171,11 +195,12 @@ export function readStoredPlanThemes(): Record<string, PlanPastelThemeId> {
     }
     const sanitized: Record<string, PlanPastelThemeId> = {};
     for (const [planId, value] of Object.entries(parsed)) {
+      const normalized = value === "rosa_palido" ? "gris_perla" : value;
       if (
-        typeof value === "string" &&
-        THEME_BY_ID.has(value as PlanPastelThemeId)
+        typeof normalized === "string" &&
+        THEME_BY_ID.has(normalized as PlanPastelThemeId)
       ) {
-        sanitized[planId] = value as PlanPastelThemeId;
+        sanitized[planId] = normalized as PlanPastelThemeId;
       }
     }
     cachedThemesSnapshot = sanitized;
@@ -193,15 +218,7 @@ export function subscribePlanThemes(listener: () => void): () => void {
   };
 }
 
-export function savePlanTheme(
-  planId: string,
-  themeId: PlanPastelThemeId
-): Record<string, PlanPastelThemeId> {
-  const current = readStoredPlanThemes();
-  const next: Record<string, PlanPastelThemeId> = {
-    ...current,
-    [planId]: themeId,
-  };
+function persistThemes(next: Record<string, PlanPastelThemeId>): void {
   cachedThemesSnapshot = next;
   if (typeof window !== "undefined") {
     try {
@@ -211,7 +228,32 @@ export function savePlanTheme(
     }
   }
   notifyThemeListeners();
+}
+
+export function savePlanTheme(
+  planId: string,
+  themeId: PlanPastelThemeId
+): Record<string, PlanPastelThemeId> {
+  const current = readStoredPlanThemes();
+  const next: Record<string, PlanPastelThemeId> = {
+    ...current,
+    [planId]: themeId,
+  };
+  persistThemes(next);
   return next;
+}
+
+export function clearPlanTheme(
+  planId: string
+): Record<string, PlanPastelThemeId> {
+  const current = readStoredPlanThemes();
+  if (!Object.hasOwn(current, planId)) {
+    return current;
+  }
+  const rest = { ...current };
+  delete rest[planId];
+  persistThemes(rest);
+  return rest;
 }
 
 const COMMERCIAL_THEMES: Record<string, PlanPastelThemeId> = {
@@ -226,7 +268,13 @@ export function resolvePlanTheme(
   overrides: Record<string, PlanPastelThemeId>
 ): PlanPastelTheme {
   const tier = [plan.codigo, plan.nombre]
-    .flatMap((value) => value.toUpperCase().split(/[^A-Z]+/))
+    .flatMap((value) =>
+      value
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase()
+        .split(/[^A-Z]+/)
+    )
     .find((word) => Object.hasOwn(COMMERCIAL_THEMES, word));
   const defaultTheme = tier
     ? COMMERCIAL_THEMES[tier]

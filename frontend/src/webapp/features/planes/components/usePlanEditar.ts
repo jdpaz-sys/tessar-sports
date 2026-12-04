@@ -1,12 +1,16 @@
-import { CUOTAS_INICIALES, cuotasDraft, parseCuotas } from "./planCuotas";
-import { toCentimos } from "@/webapp/lib/peruFormat";
-import { validatePlanName, validatePlanPrice } from "./planHelpers";
-import { type FormEvent, useState, type RefObject } from "react";
+import { type FormEvent, type RefObject, useState } from "react";
 import { updateAdminPlan } from "@/webapp/api/admin";
-import { type PlanPastelThemeId, resolvePlanTheme, savePlanTheme } from "@/webapp/features/planes/planThemeStorage";
-import { ApiClientError, isAbortError } from "@/webapp/types/api";
-import type { Plan, UpdatePlanRequest } from "@/webapp/types/admin";
+import {
+  type PlanPastelThemeId,
+  resolvePlanTheme,
+  savePlanTheme,
+} from "@/webapp/features/planes/planThemeStorage";
 import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
+import { toCentimos } from "@/webapp/lib/peruFormat";
+import type { Plan, UpdatePlanRequest } from "@/webapp/types/admin";
+import { ApiClientError, isAbortError } from "@/webapp/types/api";
+import { CUOTAS_INICIALES, cuotasDraft, parseCuotas } from "./planCuotas";
+import { validatePlanName, validatePlanPrice } from "./planHelpers";
 
 interface PlanEditarOptions {
   themeOverrides: Record<string, PlanPastelThemeId>;
@@ -30,11 +34,13 @@ export function usePlanEditar({
   const [editActivo, setEditActivo] = useState(true);
   const [editThemeId, setEditThemeId] =
     useState<PlanPastelThemeId>("blanco_nube");
+  const [editCustomThemeTouched, setEditCustomThemeTouched] = useState(false);
   const [editFieldErrors, setEditFieldErrors] = useState<
     Record<string, string>
   >({});
   const [editGeneralError, setEditGeneralError] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
+
   const openEditDrawer = (plan: Plan) => {
     const resolvedTheme = resolvePlanTheme(plan, themeOverrides);
     setCuotas(cuotasDraft(plan));
@@ -46,9 +52,11 @@ export function usePlanEditar({
     setEditDescripcion(plan.descripcion ?? "");
     setEditActivo(plan.activo);
     setEditThemeId(resolvedTheme.id);
+    setEditCustomThemeTouched(false);
     setEditFieldErrors({});
     setEditGeneralError(null);
   };
+
   const handleEditSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editingPlan || updating) {
@@ -101,9 +109,15 @@ export function usePlanEditar({
     }
 
     if (Object.keys(patchPayload).length === 0) {
-      if (editingPlan.periodicidad !== "PRUEBA") savePlanTheme(editingPlan.id, editThemeId);
+      if (editCustomThemeTouched && editingPlan.periodicidad !== "PRUEBA") {
+        savePlanTheme(editingPlan.id, editThemeId);
+      }
       setEditingPlan(null);
-      showTransientBanner("Personalización de tarjeta guardada.");
+      showTransientBanner(
+        editCustomThemeTouched
+          ? "Personalización de tarjeta guardada."
+          : "Sin cambios pendientes."
+      );
       return;
     }
 
@@ -130,7 +144,9 @@ export function usePlanEditar({
         return;
       }
 
-      if (editingPlan.periodicidad !== "PRUEBA") savePlanTheme(editingPlan.id, editThemeId);
+      if (editCustomThemeTouched && editingPlan.periodicidad !== "PRUEBA") {
+        savePlanTheme(editingPlan.id, editThemeId);
+      }
       setEditingPlan(null);
       showTransientBanner(`Plan "${updated.nombre}" actualizado.`);
       await revalidate();
@@ -176,6 +192,7 @@ export function usePlanEditar({
       editActivo,
       editThemeId,
       setEditThemeId,
+      setEditCustomThemeTouched,
       updating,
     },
   };

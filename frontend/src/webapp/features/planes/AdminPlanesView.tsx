@@ -1,8 +1,6 @@
 "use client";
 
 import { AlertCircle, Check, ChevronRight, Plus, RefreshCw } from "lucide-react";
-import { NuevoQueryTrigger } from "../admin/NuevoQueryTrigger";
-import { useTransientBanner } from "@/webapp/hooks/useTransientBanner";
 import {
   Suspense,
   useCallback,
@@ -14,18 +12,22 @@ import {
 } from "react";
 import { ADMIN_CACHE_KEYS, listAdminPlanes } from "@/webapp/api/admin";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
+import { PlanesContextualHelp } from "@/webapp/components/planes/ContextualHelp";
 import {
+  clearPlanTheme,
   getServerPlanThemesSnapshot,
   type PlanPastelThemeId,
   readStoredPlanThemes,
   savePlanTheme,
   subscribePlanThemes,
 } from "@/webapp/features/planes/planThemeStorage";
-import type { FilterTab } from "./components/planHelpers";
-import { PlanesListado } from "./components/PlanesListado";
+import { useTransientBanner } from "@/webapp/hooks/useTransientBanner";
+import { NuevoQueryTrigger } from "../admin/NuevoQueryTrigger";
+import { PlanArchivarModal } from "./components/PlanArchivarModal";
 import { PlanCrearDrawer } from "./components/PlanCrearDrawer";
 import { PlanEditarDrawer } from "./components/PlanEditarDrawer";
-import { PlanArchivarModal } from "./components/PlanArchivarModal";
+import type { FilterTab } from "./components/planHelpers";
+import { PlanesListado } from "./components/PlanesListado";
 import { usePlanCrear } from "./components/usePlanCrear";
 import { usePlanEditar } from "./components/usePlanEditar";
 import { usePlanEstado } from "./components/usePlanEstado";
@@ -112,18 +114,21 @@ export function AdminPlanesView() {
     }
     return allPlanes;
   }, [allPlanes, activeTab]);
+
   const { createOpen, openCreateDrawer, crearPlan } = usePlanCrear({
     mutationAbortRef,
     setActiveTab,
     showTransientBanner,
     revalidate,
   });
+
   const { editingPlan, openEditDrawer, editarPlan } = usePlanEditar({
     themeOverrides,
     showTransientBanner,
     mutationAbortRef,
     revalidate,
   });
+
   const {
     archivingPlan,
     setArchivingPlan,
@@ -136,11 +141,17 @@ export function AdminPlanesView() {
     showTransientBanner,
     revalidate,
   });
+
   const handleQuickColorSelect = (
     planId: string,
     themeId: PlanPastelThemeId
   ) => {
     savePlanTheme(planId, themeId);
+    setOpenColorPlanId(null);
+  };
+
+  const handleResetColorSelect = (planId: string) => {
+    clearPlanTheme(planId);
     setOpenColorPlanId(null);
   };
 
@@ -150,12 +161,13 @@ export function AdminPlanesView() {
         <NuevoQueryTrigger path="/admin/planes" onOpenCreate={openCreateDrawer} />
       </Suspense>
 
-      {/* Cabecera limpia fiel al boceto móvil */}
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-[28px] font-bold tracking-tight text-[#0F172A] sm:text-3xl">
+      {/* Cabecera con título, ayuda contextual `?` no invasiva y acción principal */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h1 className="text-[28px] font-extrabold tracking-tight text-[#0B2239] sm:text-3xl">
             Planes
           </h1>
+          <PlanesContextualHelp />
           <button
             type="button"
             onClick={() => {
@@ -163,10 +175,11 @@ export function AdminPlanesView() {
             }}
             disabled={isValidating}
             aria-label="Refrescar planes"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#64748B] transition-colors hover:text-[#0F172A] disabled:opacity-60"
+            className="flex size-11 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition-colors hover:border-[#124696]/40 hover:text-[#124696] disabled:opacity-60"
           >
             <RefreshCw
-              className={`h-4 w-4 ${isValidating ? "animate-spin text-[#1E40AF]" : ""}`}
+              className={`size-4 ${isValidating ? "animate-spin text-[#124696]" : ""}`}
+              aria-hidden="true"
             />
           </button>
         </div>
@@ -174,15 +187,15 @@ export function AdminPlanesView() {
         <button
           type="button"
           onClick={openCreateDrawer}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#10B981] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#059669] active:scale-[0.98]"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#16A34A] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#15803D] active:scale-[0.98]"
         >
-          <Plus className="h-4 w-4 stroke-[2.5]" />
+          <Plus className="size-4 stroke-[2.5]" aria-hidden="true" />
           <span>Nuevo plan</span>
-          <ChevronRight className="h-4 w-4 opacity-90" />
+          <ChevronRight className="size-4 opacity-90" aria-hidden="true" />
         </button>
       </header>
 
-      {/* Tabs rápidos con contador real */}
+      {/* Filtros por estado en paleta corporativa */}
       <div
         role="tablist"
         aria-label="Filtrar planes por estado"
@@ -203,18 +216,18 @@ export function AdminPlanesView() {
               role="tab"
               aria-selected={selected}
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+              className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${
                 selected
-                  ? "bg-[#1E40AF] text-white shadow-xs"
-                  : "border border-[#E2E8F0] bg-white text-[#475569] hover:text-[#0F172A]"
+                  ? "bg-[#0B2239] text-white shadow-xs"
+                  : "border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-[#0B2239]"
               }`}
             >
               <span>{tab.label}</span>
               <span
-                className={`tabular-mono rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
                   selected
                     ? "bg-white/20 text-white"
-                    : "bg-[#F8FAFC] text-[#475569]"
+                    : "bg-slate-100 text-slate-700"
                 }`}
               >
                 {tab.count}
@@ -225,8 +238,8 @@ export function AdminPlanesView() {
       </div>
 
       {feedbackBanner && (
-        <output className="flex items-center gap-2.5 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-sm font-medium text-[#065F46]">
-          <Check className="h-4 w-4 shrink-0 text-[#059669]" />
+        <output className="flex items-center gap-2.5 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-900">
+          <Check className="size-4 shrink-0 text-[#16A34A]" aria-hidden="true" />
           <span>{feedbackBanner}</span>
         </output>
       )}
@@ -234,10 +247,10 @@ export function AdminPlanesView() {
       {(error || toggleError) && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-sm text-[#DC2626]"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
         >
           <div className="flex items-center gap-2.5">
-            <AlertCircle className="h-4 w-4 shrink-0" />
+            <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
             <span>{toggleError ?? error?.message}</span>
           </div>
           <button
@@ -246,7 +259,7 @@ export function AdminPlanesView() {
               setToggleError(null);
               void revalidate();
             }}
-            className="min-h-[44px] rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] ring-1 ring-[#FECDD3]"
+            className="min-h-11 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-[#0B2239] ring-1 ring-red-200"
           >
             Reintentar
           </button>
@@ -263,16 +276,18 @@ export function AdminPlanesView() {
         togglingPlanId={togglingPlanId}
         setOpenColorPlanId={setOpenColorPlanId}
         handleQuickColorSelect={handleQuickColorSelect}
+        handleResetColorSelect={handleResetColorSelect}
         openEditDrawer={openEditDrawer}
         setArchivingPlan={setArchivingPlan}
         executeToggleActivo={executeToggleActivo}
       />
-      {createOpen && (
-        <PlanCrearDrawer {...crearPlan} />
-      )}
+
+      {createOpen && <PlanCrearDrawer {...crearPlan} />}
+
       {editingPlan && (
         <PlanEditarDrawer {...editarPlan} editingPlan={editingPlan} />
       )}
+
       {archivingPlan && (
         <PlanArchivarModal
           archivingPlan={archivingPlan}

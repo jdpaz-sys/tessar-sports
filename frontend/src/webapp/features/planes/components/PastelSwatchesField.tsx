@@ -1,5 +1,9 @@
 import { Check } from "lucide-react";
-import { getThemeById, PLAN_PASTEL_THEMES, type PlanPastelThemeId } from "@/webapp/features/planes/planThemeStorage";
+import {
+  getThemeById,
+  PLAN_PASTEL_THEMES,
+  type PlanPastelThemeId,
+} from "@/webapp/features/planes/planThemeStorage";
 
 export function PastelSwatchesField({
   value,
@@ -11,12 +15,12 @@ export function PastelSwatchesField({
   const selectedTheme = getThemeById(value);
 
   return (
-    <div>
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold text-[#475569]">
-          Color pastel de tarjeta
+    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <span className="text-xs font-bold text-[#0B2239]">
+          Fondo personalizado (opcional)
         </span>
-        <span className="text-xs font-medium text-[#334155]">
+        <span className="text-xs font-medium text-slate-600">
           {selectedTheme.name}
         </span>
       </div>
@@ -31,15 +35,15 @@ export function PastelSwatchesField({
               title={theme.name}
               aria-label={`Color ${theme.name}`}
               aria-pressed={selected}
-              className={`flex h-11 w-11 items-center justify-center rounded-full border-2 transition-transform active:scale-95 ${
-                selected ? "scale-105 ring-2 ring-[#1E40AF] ring-offset-1" : ""
+              className={`flex size-11 items-center justify-center rounded-full border-2 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#124696] ${
+                selected ? "scale-105 ring-2 ring-[#124696] ring-offset-1" : ""
               }`}
               style={{
                 backgroundColor: theme.bg,
-                borderColor: selected ? "#1E40AF" : theme.border,
+                borderColor: selected ? "#124696" : theme.border,
               }}
             >
-              {selected && <Check className="h-4 w-4 text-[#0F172A]" />}
+              {selected && <Check className="size-4 text-[#0B2239]" />}
             </button>
           );
         })}

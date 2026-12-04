@@ -1,11 +1,11 @@
 import type { ConfiguracionPlan, CreatePlanRequest } from "@/webapp/types/admin";
 
 export const CUOTAS = [
-  { key: "max_complejos", label: "Complejos", singular: "complejo", plural: "complejos", minimum: 1 },
-  { key: "max_canchas", label: "Canchas", singular: "cancha", plural: "canchas", minimum: 1 },
+  { key: "max_complejos", label: "Sedes / complejos", singular: "complejo", plural: "complejos", minimum: 1 },
+  { key: "max_canchas", label: "Canchas por sede", singular: "cancha", plural: "canchas", minimum: 1 },
   { key: "max_recepcionistas", label: "Recepcionistas", singular: "recepcionista", plural: "recepcionistas", minimum: 0 },
   { key: "max_cupones", label: "Cupones activos", singular: "cupón activo", plural: "cupones activos", minimum: 0 },
-  { key: "max_fotos", label: "Fotos", singular: "foto", plural: "fotos", minimum: 1 },
+  { key: "max_fotos", label: "Fotos de galería", singular: "foto", plural: "fotos", minimum: 1 },
 ] as const;
 
 export const REPORTES = {

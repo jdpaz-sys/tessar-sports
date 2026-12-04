@@ -1,11 +1,14 @@
-import { PlanCuotasResumen } from "./PlanCuotasResumen";
-import { formatSoles } from "@/webapp/lib/peruFormat";
 import { Archive, Check, Palette, Pencil, Plus, RotateCcw } from "lucide-react";
-import { PLAN_PASTEL_THEMES, type PlanPastelThemeId, resolvePlanTheme } from "@/webapp/features/planes/planThemeStorage";
-import type { Plan } from "@/webapp/types/admin";
 import type { Dispatch, SetStateAction } from "react";
-import { type FilterTab, formatPlanDuration } from "./planHelpers";
-import { PeriodicidadBadge, PeriodicidadIcon } from "./PlanPeriodicidad";
+import { PlanTierCard } from "@/webapp/components/planes/PlanTierCard";
+import {
+  getThemeById,
+  PLAN_PASTEL_THEMES,
+  type PlanPastelThemeId,
+  resolvePlanTheme,
+} from "@/webapp/features/planes/planThemeStorage";
+import type { Plan } from "@/webapp/types/admin";
+import type { FilterTab } from "./planHelpers";
 import { PlanesSkeleton } from "./PlanesSkeleton";
 
 interface PlanesListadoProps {
@@ -18,6 +21,7 @@ interface PlanesListadoProps {
   togglingPlanId: string | null;
   setOpenColorPlanId: Dispatch<SetStateAction<string | null>>;
   handleQuickColorSelect: (planId: string, themeId: PlanPastelThemeId) => void;
+  handleResetColorSelect: (planId: string) => void;
   openEditDrawer: (plan: Plan) => void;
   setArchivingPlan: Dispatch<SetStateAction<Plan | null>>;
   executeToggleActivo: (plan: Plan, nextActivo: boolean) => Promise<void>;
@@ -33,201 +37,199 @@ export function PlanesListado({
   togglingPlanId,
   setOpenColorPlanId,
   handleQuickColorSelect,
+  handleResetColorSelect,
   openEditDrawer,
   setArchivingPlan,
   executeToggleActivo,
 }: PlanesListadoProps) {
+  if (isLoading) {
+    return <PlanesSkeleton />;
+  }
+
+  if (filteredPlanes.length === 0) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+        <p className="text-base font-bold text-[#0B2239]">
+          {activeTab === "archivados"
+            ? "No hay planes archivados"
+            : "Aún no hay planes registrados"}
+        </p>
+        <p className="mt-1 text-sm text-slate-600">
+          {activeTab === "archivados"
+            ? "Los planes que retires del catálogo activo aparecerán aquí sin afectar complejos históricos."
+            : "Crea tus planes de prueba, mensuales o anuales para dar de alta complejos deportivos."}
+        </p>
+        {activeTab !== "archivados" && (
+          <button
+            type="button"
+            onClick={openCreateDrawer}
+            className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#124696] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0B2239]"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            <span>Crear primer plan</span>
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <>
-      {/* Listado de tarjetas */}
-      {isLoading ? (
-        <PlanesSkeleton />
-      ) : filteredPlanes.length === 0 ? (
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-8 text-center shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-          <p className="text-base font-bold text-[#0F172A]">
-            {activeTab === "archivados"
-              ? "No hay planes archivados"
-              : "Aún no hay planes registrados"}
-          </p>
-          <p className="mt-1 text-sm text-[#64748B]">
-            {activeTab === "archivados"
-              ? "Los planes que retires del catálogo activo aparecerán aquí sin afectar complejos históricos."
-              : "Crea tus planes de prueba, mensuales o anuales para dar de alta complejos deportivos."}
-          </p>
-          {activeTab !== "archivados" && (
-            <button
-              type="button"
-              onClick={openCreateDrawer}
-              className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#1E40AF] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1D4ED8]"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Crear primer plan</span>
-            </button>
-          )}
-        </div>
-      ) : (
-        <section
-          aria-label="Catálogo de planes"
-          className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
-        >
-          {filteredPlanes.map((plan) => {
-            const isTrial = plan.periodicidad === "PRUEBA";
-            const theme = resolvePlanTheme(plan, themeOverrides);
-            const colorMenuOpen = openColorPlanId === plan.id;
-            const isToggling = togglingPlanId === plan.id;
+    <section
+      aria-label="Catálogo de planes"
+      className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+    >
+      {filteredPlanes.map((plan) => {
+        const isTrial = plan.periodicidad === "PRUEBA";
+        const overrideId = themeOverrides[plan.id];
+        const hasOverride = Boolean(!isTrial && overrideId);
+        const customTheme = hasOverride ? getThemeById(overrideId) : undefined;
+        const effectiveTheme = resolvePlanTheme(plan, themeOverrides);
+        const colorMenuOpen = openColorPlanId === plan.id;
+        const isToggling = togglingPlanId === plan.id;
 
-            return (
-              <article
-                key={plan.id}
-                className={`relative flex flex-col justify-between rounded-2xl border p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors sm:p-5 ${isTrial ? "border-slate-300 bg-slate-100 text-slate-800" : ""}`}
-                style={isTrial ? undefined : {
-                  backgroundColor: theme.bg,
-                  borderColor: theme.border,
-                  color: theme.textPrimary,
-                }}
-              >
-                <div>
-                  {/* Fila superior: Periodicidad + Acciones rápidas Color / Editar */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <PeriodicidadBadge periodicidad={plan.periodicidad} />
-                      {!plan.activo && (
-                        <span className="inline-flex items-center rounded-full bg-slate-200/90 px-2.5 py-0.5 text-[11px] font-semibold text-[#334155]">
-                          Archivado
-                        </span>
-                      )}
-                    </div>
+        return (
+          <PlanTierCard
+            key={plan.id}
+            plan={plan}
+            customSurface={
+              customTheme
+                ? { bg: customTheme.bg, border: customTheme.border }
+                : undefined
+            }
+            renderHeaderActions={({ isDark }) => (
+              <>
+                {!isTrial && (
+                  <div className="relative" data-color-popover-root>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenColorPlanId(colorMenuOpen ? null : plan.id)
+                      }
+                      aria-label={`Personalizar color de tarjeta para ${plan.nombre}`}
+                      aria-expanded={colorMenuOpen}
+                      title="Personalizar fondo en Admin"
+                      className={`flex min-h-11 min-w-11 items-center justify-center rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-[#124696] ${
+                        isDark
+                          ? "text-slate-200 hover:bg-white/15 hover:text-white"
+                          : "text-slate-600 hover:bg-slate-900/6 hover:text-[#0B2239]"
+                      }`}
+                    >
+                      <Palette className="size-4" aria-hidden="true" />
+                    </button>
 
-                    <div className="flex items-center gap-1">
-                      {!isTrial && <div className="relative" data-color-popover-root>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOpenColorPlanId(colorMenuOpen ? null : plan.id)
-                          }
-                          aria-label={`Cambiar color de tarjeta para ${plan.nombre}`}
-                          aria-expanded={colorMenuOpen}
-                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[#334155] transition-colors hover:bg-white/75 hover:text-[#0F172A]"
-                          title="Personalizar color pastel"
-                        >
-                          <Palette className="h-4 w-4" />
-                        </button>
-
-                        {colorMenuOpen && (
-                          <div
-                            role="dialog"
-                            aria-label="Selector rápido de color pastel"
-                            className="absolute top-12 right-0 z-30 w-56 rounded-2xl border border-[#E2E8F0] bg-white p-3 shadow-lg"
-                          >
-                            <p className="mb-2 text-[11px] font-semibold text-[#475569]">
-                              Color de tarjeta
-                            </p>
-                            <div className="grid grid-cols-5 gap-2">
-                              {PLAN_PASTEL_THEMES.map((item) => {
-                                const selected = item.id === theme.id;
-                                return (
-                                  <button
-                                    key={item.id}
-                                    type="button"
-                                    onClick={() =>
-                                      handleQuickColorSelect(plan.id, item.id)
-                                    }
-                                    title={item.name}
-                                    aria-label={item.name}
-                                    className="flex h-9 w-9 items-center justify-center rounded-full border-2 transition-transform hover:scale-105"
-                                    style={{
-                                      backgroundColor: item.bg,
-                                      borderColor: selected
-                                        ? "#1E40AF"
-                                        : item.border,
-                                    }}
-                                  >
-                                    {selected && (
-                                      <Check className="h-3.5 w-3.5 text-[#0F172A]" />
-                                    )}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-                      </div>}
-
-                      <button
-                        type="button"
-                        onClick={() => openEditDrawer(plan)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-[#1E40AF] transition-colors hover:bg-white/75"
+                    {colorMenuOpen && (
+                      <div
+                        role="dialog"
+                        aria-label="Selector rápido de fondo de tarjeta"
+                        className="absolute top-12 right-0 z-30 w-60 rounded-2xl border border-slate-200 bg-white p-3.5 text-[#0B2239] shadow-xl"
                       >
-                        <Pencil className="h-3.5 w-3.5" />
-                        <span>Editar</span>
-                      </button>
-                    </div>
+                        <div className="mb-2.5 flex items-center justify-between gap-2">
+                          <p className="text-[11px] font-bold text-[#0B2239]">
+                            Fondo en Admin
+                          </p>
+                          {hasOverride && (
+                            <button
+                              type="button"
+                              onClick={() => handleResetColorSelect(plan.id)}
+                              className="text-[11px] font-semibold text-[#124696] hover:underline"
+                            >
+                              Estilo del nivel
+                            </button>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-6 gap-2">
+                          {PLAN_PASTEL_THEMES.map((item) => {
+                            const selected =
+                              hasOverride && item.id === effectiveTheme.id;
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() =>
+                                  handleQuickColorSelect(plan.id, item.id)
+                                }
+                                title={item.name}
+                                aria-label={item.name}
+                                className="flex size-8 items-center justify-center rounded-full border-2 transition-transform hover:scale-105"
+                                style={{
+                                  backgroundColor: item.bg,
+                                  borderColor: selected
+                                    ? "#124696"
+                                    : item.border,
+                                }}
+                              >
+                                {selected && (
+                                  <Check className="size-3.5 text-[#0B2239]" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
+                )}
 
-                  {/* Cuerpo fiel al boceto: nombre, precio mono grande, duración e ícono limpio */}
-                  <div className="mt-2.5 flex items-center justify-between gap-4">
-                    <div className="min-w-0 flex-1">
-                      <h2 className="truncate text-lg font-bold">
-                        {plan.nombre}
-                      </h2>
-                      <p className="tabular-mono mt-0.5 text-[26px] font-bold leading-tight text-[#0F172A]">
-                        {formatSoles(plan.precio)}
-                      </p>
-                      <p className="mt-1 text-sm font-medium text-[#334155]">
-                        {formatPlanDuration(
-                          plan.cantidad_duracion,
-                          plan.unidad_duracion
-                        )}
-                      </p>
-                    </div>
+                <button
+                  type="button"
+                  onClick={() => openEditDrawer(plan)}
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm focus-visible:outline-2 focus-visible:outline-[#124696] ${
+                    isDark
+                      ? "bg-white/12 text-white hover:bg-white/20"
+                      : "text-[#124696] hover:bg-[#124696]/8"
+                  }`}
+                >
+                  <Pencil className="size-3.5" aria-hidden="true" />
+                  <span>Editar</span>
+                </button>
+              </>
+            )}
+            renderFooter={({ isDark }) => (
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={`truncate font-mono text-[11px] font-semibold tabular-nums ${
+                    isDark ? "text-slate-300" : "text-slate-600"
+                  }`}
+                >
+                  {plan.codigo}
+                </span>
 
-                    <PeriodicidadIcon periodicidad={plan.periodicidad} />
-                  </div>
-
-                  <PlanCuotasResumen plan={plan} />
-
-                  {plan.descripcion && (
-                    <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-[#334155]">
-                      {plan.descripcion}
-                    </p>
-                  )}
-                </div>
-
-                {/* Pie compacto: código técnico + Archivar / Restaurar */}
-                <div className="mt-3.5 flex items-center justify-between border-t border-slate-900/8 pt-2.5">
-                  <span className="tabular-mono truncate text-[11px] font-medium text-[#334155]">
-                    {plan.codigo}
-                  </span>
-
-                  {plan.activo ? (
-                    <button
-                      type="button"
-                      onClick={() => setArchivingPlan(plan)}
-                      disabled={isToggling}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-[#334155] transition-colors hover:bg-white/80 hover:text-[#DC2626] disabled:opacity-60"
-                    >
-                      <Archive className="h-3.5 w-3.5" />
-                      <span>Archivar</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void executeToggleActivo(plan, true);
-                      }}
-                      disabled={isToggling}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/90 px-3 text-xs font-semibold text-[#059669] ring-1 ring-[#A7F3D0] transition-colors hover:bg-[#ECFDF5] disabled:opacity-60"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      <span>{isToggling ? "Restaurando..." : "Restaurar"}</span>
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </section>
-      )}
-    </>
+                {plan.activo ? (
+                  <button
+                    type="button"
+                    onClick={() => setArchivingPlan(plan)}
+                    disabled={isToggling}
+                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                      isDark
+                        ? "text-slate-200 hover:bg-white/12 hover:text-red-300"
+                        : "text-slate-600 hover:bg-red-50 hover:text-red-700"
+                    }`}
+                  >
+                    <Archive className="size-3.5" aria-hidden="true" />
+                    <span>Archivar</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void executeToggleActivo(plan, true);
+                    }}
+                    disabled={isToggling}
+                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                      isDark
+                        ? "bg-[#16A34A] text-white hover:bg-[#15803D]"
+                        : "bg-green-50 text-[#15803D] ring-1 ring-green-200 hover:bg-green-100"
+                    }`}
+                  >
+                    <RotateCcw className="size-3.5" aria-hidden="true" />
+                    <span>{isToggling ? "Reactivando…" : "Reactivar"}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          />
+        );
+      })}
+    </section>
   );
 }
