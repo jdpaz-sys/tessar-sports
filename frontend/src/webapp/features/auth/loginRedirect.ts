@@ -1,5 +1,12 @@
 import type { UserRole } from "@/webapp/types/auth";
 
+export const VALIDAR_ROUTE = "/dueno/validar";
+export const ESCANEAR_ROUTE = "/dueno/escanear";
+
+export function isRecepcionistaRoute(pathname: string): boolean {
+  return [VALIDAR_ROUTE, ESCANEAR_ROUTE, "/cuenta"].includes(pathname);
+}
+
 const DISALLOWED_NEXT_PREFIXES = ["/login", "/admin/acceso"];
 const EXTERNAL_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 const CONTROL_OR_BACKSLASH_PATTERN = /[\u0000-\u001F\u007F\\]/;
@@ -62,7 +69,7 @@ function isStaffRestrictedPath(path: string): boolean {
  * Resuelve la ruta destino según el rol autenticado y un ?next= previamente sanitizado.
  * - SUPER_ADMIN -> /admin (o subruta propia si aplica)
  * - DUENO -> /dueno (o subruta propia si aplica)
- * - RECEPCIONISTA -> /recepcion (o subruta propia si aplica)
+ * - RECEPCIONISTA -> /dueno/validar (o un destino operativo permitido)
  * - JUGADOR -> next sanitizado (no restringido a staff) o /
  */
 export function resolvePostLoginDestination(
@@ -95,15 +102,9 @@ export function resolvePostLoginDestination(
       return "/dueno";
 
     case "RECEPCIONISTA":
-      if (
-        safeNext &&
-        (safeNext === "/recepcion" ||
-          safeNext.startsWith("/recepcion/") ||
-          safeNext === "/cuenta")
-      ) {
-        return safeNext;
-      }
-      return "/recepcion";
+      return safeNext && isRecepcionistaRoute(safeNext.split(/[?#]/, 1)[0])
+        ? safeNext
+        : VALIDAR_ROUTE;
 
     case "JUGADOR":
       if (safeNext && !isStaffRestrictedPath(safeNext)) {

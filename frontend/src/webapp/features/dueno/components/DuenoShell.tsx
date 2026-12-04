@@ -3,10 +3,6 @@
 import {
   BarChart3,
   CalendarDays,
-  CheckCircle2,
-  House,
-  Receipt,
-  Settings,
   UserCog,
 } from "lucide-react";
 import Image from "next/image";
@@ -20,11 +16,13 @@ import {
   getDuenoSolicitudesPorValidar,
 } from "@/webapp/api/dueno";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
-import { BottomNav, type NavItemConfig } from "@/webapp/components/BottomNav";
+import { BottomNav, resolveNavItems } from "@/webapp/components/BottomNav";
 import { getInitials, Sidebar } from "@/webapp/components/Sidebar";
 import { getSessionScope } from "@/webapp/api/storage";
 import { SedeActivaProvider, useSedeActiva } from "../sedes/SedeActivaContext";
 import { SedeSelector } from "../sedes/SedeSelector";
+import type { DuenoComplejoPerfil } from "@/webapp/types/dueno";
+import { isRecepcionistaRoute, VALIDAR_ROUTE } from "@/webapp/features/auth/loginRedirect";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
 
 interface DuenoShellProps {
@@ -33,52 +31,52 @@ interface DuenoShellProps {
 
 function DuenoShellInner({ children }: DuenoShellProps) {
   const { sedeActiva, cargando, error } = useSedeActiva();
-  const pathname = usePathname();
-  const { user, isAuthenticated } = useAuth();
-
   const { data: complejo } = useSwrResource(
     DUENO_CACHE_KEYS.complejo,
     getDuenoComplejo,
-    { enabled: isAuthenticated && user?.rol === "DUENO" && Boolean(sedeActiva) }
+    { enabled: Boolean(sedeActiva) }
   );
-
   const { data: porValidarData } = useSwrResource(
     DUENO_CACHE_KEYS.porValidar,
     getDuenoSolicitudesPorValidar,
-    { enabled: isAuthenticated && user?.rol === "DUENO" && Boolean(sedeActiva) }
+    { enabled: Boolean(sedeActiva) }
   );
 
-  const pendingValidarCount = porValidarData?.total ?? 0;
+  return (
+    <PanelShell complejo={complejo} subtitle={complejo?.nombre?.trim() || sedeActiva?.nombre || "Panel Dueño"}
+      pendientes={porValidarData?.total ?? 0}>
+      {sedeActiva
+        ? <div key={sedeActiva.id}>{children}</div>
+        : cargando
+          ? <p role="status" className="text-sm text-slate-600">Cargando sedes…</p>
+          : !error && <p className="text-sm text-slate-600">Tu cuenta aún no tiene una sede asignada.</p>}
+    </PanelShell>
+  );
+}
 
-  const mobileNavItems: readonly NavItemConfig[] = useMemo(
-    () => [
-      { label: "Inicio", href: "/dueno", icon: House, exact: true },
-      { label: "Agenda", href: "/dueno/agenda", icon: CalendarDays },
-      {
-        label: "Validar",
-        href: "/dueno/validar",
-        icon: CheckCircle2,
-        badge: pendingValidarCount,
-      },
-      { label: "Config", href: "/dueno/config", icon: Settings },
-      { label: "Mi Plan", href: "/dueno/plan", icon: Receipt },
-    ],
-    [pendingValidarCount]
+function PanelShell({ children, complejo, subtitle, pendientes = 0 }: DuenoShellProps & {
+  complejo?: DuenoComplejoPerfil;
+  subtitle: string;
+  pendientes?: number;
+}) {
+  const pathname = usePathname();
+  const { user, isAuthenticated } = useAuth();
+  const owner = user?.rol === "DUENO";
+
+  const mobileNavItems = useMemo(
+    () => resolveNavItems(user?.rol ?? null, isAuthenticated).map((item) =>
+      item.href === VALIDAR_ROUTE ? { ...item, badge: pendientes } : item
+    ),
+    [user?.rol, isAuthenticated, pendientes]
   );
 
-  const desktopNavItems: readonly NavItemConfig[] = useMemo(
-    () => [
-      ...mobileNavItems,
-      { label: "Reportes", href: "/dueno/reportes", icon: BarChart3 },
-      { label: "Cuenta", href: "/cuenta", icon: UserCog },
-    ],
-    [mobileNavItems]
-  );
-
-  const complejoSubtitle =
-    complejo?.nombre?.trim() ||
-    sedeActiva?.nombre ||
-    "Panel Dueño";
+  const desktopNavItems = owner ? [
+    ...mobileNavItems.slice(0, 1),
+    { label: "Agenda", href: "/dueno/agenda", icon: CalendarDays },
+    ...mobileNavItems.slice(1),
+    { label: "Reportes", href: "/dueno/reportes", icon: BarChart3 },
+    { label: "Cuenta", href: "/cuenta", icon: UserCog },
+  ] : mobileNavItems;
 
   const isCuentaActive = pathname === "/cuenta";
 
@@ -88,7 +86,7 @@ function DuenoShellInner({ children }: DuenoShellProps) {
       <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-white/95 backdrop-blur-sm lg:hidden">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4">
           <Link
-            href="/dueno"
+            href={owner ? "/dueno" : VALIDAR_ROUTE}
             className="flex min-h-11 min-w-0 items-center gap-2.5"
           >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-[#0B2239]">
@@ -101,7 +99,7 @@ function DuenoShellInner({ children }: DuenoShellProps) {
               />
             </span>
             <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
-              {complejoSubtitle}
+              {subtitle}
             </span>
           </Link>
 
@@ -128,21 +126,19 @@ function DuenoShellInner({ children }: DuenoShellProps) {
         variant="dark"
         items={desktopNavItems}
         pathname={pathname}
-        subtitle={complejoSubtitle}
+        subtitle={subtitle}
         showLandingLink={false}
       />
 
       {/* Contenedor principal con safe area inferior para no tapar el último partido */}
       <div className="min-h-screen min-h-[100dvh] pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-60">
         <main className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
-          <div className="mb-5 rounded-2xl border border-slate-200 bg-white p-3 sm:mb-7 sm:px-5">
-            <SedeSelector perfil={complejo} />
-          </div>
-          {sedeActiva
-            ? <div key={sedeActiva.id}>{children}</div>
-            : cargando
-              ? <p role="status" className="text-sm text-slate-600">Cargando sedes…</p>
-              : !error && <p className="text-sm text-slate-600">Tu cuenta aún no tiene una sede asignada.</p>}
+          {owner && (
+            <div className="mb-5 rounded-2xl border border-slate-200 bg-white p-3 sm:mb-7 sm:px-5">
+              <SedeSelector perfil={complejo} />
+            </div>
+          )}
+          {children}
         </main>
       </div>
 
@@ -153,9 +149,18 @@ function DuenoShellInner({ children }: DuenoShellProps) {
 }
 
 export function DuenoShell({ children }: DuenoShellProps) {
+  const pathname = usePathname();
   const { user } = useAuth();
-  if (user?.rol !== "DUENO") return null;
   const scope = getSessionScope();
+  if (user?.rol === "RECEPCIONISTA") {
+    if (!isRecepcionistaRoute(pathname)) return null;
+    return (
+      <PanelShell subtitle={user.complejo_nombre || "Recepción"}>
+        <div key={`${user.id}:${scope}:${user.complejo_id ?? ""}`}>{children}</div>
+      </PanelShell>
+    );
+  }
+  if (user?.rol !== "DUENO") return null;
 
   return (
     <Suspense fallback={<p role="status" className="p-5 text-sm text-slate-600">Cargando panel…</p>}>

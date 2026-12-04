@@ -3,12 +3,12 @@
 import {
   Building2,
   CalendarCheck2,
-  CalendarDays,
   CheckCircle2,
   Compass,
   House,
   LayoutGrid,
   Receipt,
+  ScanLine,
   type LucideIcon,
   Settings,
   Tag,
@@ -16,6 +16,7 @@ import {
   UserCog,
 } from "lucide-react";
 import Link from "next/link";
+import { ESCANEAR_ROUTE, VALIDAR_ROUTE } from "@/webapp/features/auth/loginRedirect";
 import type { UserRole } from "@/webapp/types/auth";
 
 export interface NavItemConfig {
@@ -40,18 +41,22 @@ export function resolveNavItems(
     ];
   }
 
+  const operacion = [
+    { label: "Validar", href: VALIDAR_ROUTE, icon: CheckCircle2 },
+    { label: "Escáner QR", href: ESCANEAR_ROUTE, icon: ScanLine },
+  ];
+
   if (rol === "DUENO") {
     return [
       { label: "Inicio", href: "/dueno", icon: House, exact: true },
-      { label: "Agenda", href: "/dueno/agenda", icon: CalendarDays },
-      { label: "Validar", href: "/dueno/validar", icon: CheckCircle2 },
+      ...operacion,
       { label: "Config", href: "/dueno/config", icon: Settings },
       { label: "Mi Plan", href: "/dueno/plan", icon: Receipt },
     ];
   }
 
   if (rol === "RECEPCIONISTA") {
-    return [{ label: "Cuenta", href: "/cuenta", icon: UserCog }];
+    return [...operacion, { label: "Cuenta", href: "/cuenta", icon: UserCog }];
   }
 
   return [

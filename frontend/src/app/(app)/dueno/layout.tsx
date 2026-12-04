@@ -17,7 +17,7 @@ export default function DuenoLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <RoleGuard allowedRoles={["DUENO"]}>
+    <RoleGuard allowedRoles={["DUENO", "RECEPCIONISTA"]}>
       <DuenoShell>{children}</DuenoShell>
     </RoleGuard>
   );

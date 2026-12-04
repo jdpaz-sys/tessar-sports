@@ -14,6 +14,7 @@ import {
   removeLegacySession,
   subscribeSessionChange,
 } from "@/webapp/api/storage";
+import { VALIDAR_ROUTE } from "./loginRedirect";
 import type { AuthUser, UserRole } from "@/webapp/types/auth";
 
 type AuthStatus = "loading" | "authenticated" | "unauthenticated";
@@ -36,7 +37,7 @@ export function getHomeRouteForRole(rol: UserRole): string {
     case "DUENO":
       return "/dueno";
     case "RECEPCIONISTA":
-      return "/cuenta";
+      return VALIDAR_ROUTE;
     case "JUGADOR":
       return "/explorar";
   }

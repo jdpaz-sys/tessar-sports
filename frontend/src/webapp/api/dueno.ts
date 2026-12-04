@@ -196,10 +196,7 @@ export interface ListDuenoReservasQuery {
   offset?: number;
 }
 
-export async function getDuenoReservas(
-  query: ListDuenoReservasQuery = {},
-  signal?: AbortSignal
-): Promise<DuenoReservasListResponse> {
+export function reservasQueryString(query: ListDuenoReservasQuery): string {
   const params = new URLSearchParams();
   if (query.fecha_desde) {
     params.set("fecha_desde", query.fecha_desde);
@@ -223,7 +220,15 @@ export async function getDuenoReservas(
     params.set("offset", String(query.offset));
   }
   const qs = params.toString();
-  const path = qs ? `/dueno/reservas?${qs}` : "/dueno/reservas";
+  return qs ? `?${qs}` : "";
+}
+
+export async function getDuenoReservas(
+  query: ListDuenoReservasQuery = {},
+  signal?: AbortSignal
+): Promise<DuenoReservasListResponse> {
+  const qs = reservasQueryString(query);
+  const path = `/dueno/reservas${qs}`;
   const raw = await apiRequest<DuenoReservasListResponse>(path, { signal });
   return normalizeReservasList(raw);
 }

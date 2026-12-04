@@ -1,10 +1,11 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { Suspense } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Suspense, useEffect } from "react";
 import { BottomNav, resolveNavItems } from "@/webapp/components/BottomNav";
 import { Sidebar } from "@/webapp/components/Sidebar";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
+import { isRecepcionistaRoute, VALIDAR_ROUTE } from "@/webapp/features/auth/loginRedirect";
 import { DuenoShell } from "@/webapp/features/dueno/components/DuenoShell";
 
 const CHROMELESS_PATHS = new Set(["/admin/acceso", "/login", "/registro"]);
@@ -20,6 +21,17 @@ function isDuenoRoute(pathname: string): boolean {
 function AppShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, status, isAuthenticated } = useAuth();
+  const router = useRouter();
+  const recepcionista = user?.rol === "RECEPCIONISTA";
+  const accesoRestringido = recepcionista && pathname !== "/login" && !isRecepcionistaRoute(pathname);
+
+  useEffect(() => {
+    if (accesoRestringido) router.replace(VALIDAR_ROUTE);
+  }, [accesoRestringido, router]);
+
+  if (accesoRestringido) {
+    return <p role="status" className="p-5 text-sm text-slate-700">Abriendo la bandeja de validación…</p>;
+  }
 
   if (isChromelessRoute(pathname) || isDuenoRoute(pathname)) {
     return (
@@ -29,11 +41,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // En /cuenta mantenemos el shell oscuro/móvil consistente cuando el rol activo es DUENO
+  // Mantiene la navegación operativa al abrir la cuenta del personal.
   if (
     pathname === "/cuenta" &&
     status === "authenticated" &&
-    user?.rol === "DUENO"
+    (user?.rol === "DUENO" || recepcionista)
   ) {
     return <DuenoShell>{children}</DuenoShell>;
   }
