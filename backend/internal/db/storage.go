@@ -261,3 +261,8 @@ func (s *LocalFileStorage) resolvePath(key string) (string, error) {
 
 	return fullPath, nil
 }
+
+// IsAllowedPrivatePDF valida la firma y el límite de un PDF para almacenamiento privado.
+func IsAllowedPrivatePDF(data []byte) bool {
+	return len(data) <= MaxImageBytes && bytes.HasPrefix(data, []byte("%PDF-"))
+}

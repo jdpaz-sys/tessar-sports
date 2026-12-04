@@ -513,15 +513,18 @@ func (r *PostgresRepository) GetComplejoDetail(ctx context.Context, complejoID u
 }
 
 func diasRegaloDisponible(ctx context.Context, q rowQuerier, duenoID uuid.UUID) (bool, error) {
-	const query = `
-		SELECT NOT EXISTS (
-			SELECT 1 FROM suscripciones_historial sh
-			JOIN complejos c ON c.id = sh.complejo_id
-			WHERE c.dueno_id = $1 AND (sh.dias_regalo > 0 OR sh.periodicidad IN ('MENSUAL', 'ANUAL'))
-		)`
 	var disponible bool
-	err := q.QueryRow(ctx, query, duenoID).Scan(&disponible)
+	err := q.QueryRow(ctx, `SELECT `+diasRegaloDisponibleSQL("$1"), duenoID).Scan(&disponible)
 	return disponible, err
+}
+
+// La expresión de dueño proviene exclusivamente de consultas internas.
+func diasRegaloDisponibleSQL(duenoExpr string) string {
+	return `NOT EXISTS (
+		SELECT 1 FROM suscripciones_historial sh
+		JOIN complejos c ON c.id = sh.complejo_id
+		WHERE c.dueno_id = ` + duenoExpr + ` AND (sh.dias_regalo > 0 OR sh.periodicidad IN ('MENSUAL', 'ANUAL'))
+	)`
 }
 
 // lockDuenoDeComplejo serializa los cambios comerciales antes de tomar locks de sedes.
@@ -604,20 +607,9 @@ func (r *PostgresRepository) RenovarSuscripcion(ctx context.Context, params Reno
 		return OperacionSuscripcionResponse{}, err
 	}
 
-	const updateComplejoSQL = `
-		UPDATE complejos
-		SET plan_actual_id = $2,
-		    estado_suscripcion = 'ACTIVA',
-		    suscripcion_vence_at = $3
-		WHERE dueno_id = $1
-		RETURNING slug`
-	rows, err := tx.Query(ctx, updateComplejoSQL, duenoID, plan.ID, finAt)
+	slugs, err := activarPlanSedes(ctx, tx, duenoID, plan.ID, finAt)
 	if err != nil {
-		return OperacionSuscripcionResponse{}, mapPgError(err)
-	}
-	slugs, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return OperacionSuscripcionResponse{}, mapPgError(err)
+		return OperacionSuscripcionResponse{}, err
 	}
 
 	histItem, err := insertHistorialTx(ctx, tx, insertHistorialArgs{
@@ -653,6 +645,23 @@ func (r *PostgresRepository) RenovarSuscripcion(ctx context.Context, params Reno
 		SlugsActualizados: slugs,
 		EventoHistorial:   histItem,
 	}, nil
+}
+
+func activarPlanSedes(ctx context.Context, tx pgx.Tx, duenoID, planID uuid.UUID, finAt time.Time) ([]string, error) {
+	const updateComplejoSQL = `
+		UPDATE complejos
+		SET plan_actual_id = $2,
+		    estado_suscripcion = 'ACTIVA',
+		    suscripcion_vence_at = $3
+		WHERE dueno_id = $1
+		RETURNING slug`
+	rows, err := tx.Query(ctx, updateComplejoSQL, duenoID, planID, finAt)
+	if err != nil {
+		return nil, mapPgError(err)
+	}
+	slugs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	return slugs, mapPgError(err)
+
 }
 
 func (r *PostgresRepository) CambiarEstadoSuscripcion(ctx context.Context, params CambiarEstadoParams) (OperacionSuscripcionResponse, error) {
@@ -948,19 +957,20 @@ func scanComplejoItem(scanner rowScanner) (ComplejoItem, error) {
 }
 
 type insertHistorialArgs struct {
-	diasRegalo     int
-	complejoID     uuid.UUID
-	planID         uuid.UUID
-	planNombre     string
-	periodicidad   string
-	montoCobrado   float64
-	metodoPagoSaaS *string
-	referenciaPago *string
-	estado         string
-	inicioAt       time.Time
-	finAt          time.Time
-	registradoPor  uuid.UUID
-	observaciones  *string
+	diasRegalo         int
+	complejoID         uuid.UUID
+	planID             uuid.UUID
+	planNombre         string
+	periodicidad       string
+	montoCobrado       float64
+	montoCobradoExacto string
+	metodoPagoSaaS     *string
+	referenciaPago     *string
+	estado             string
+	inicioAt           time.Time
+	finAt              time.Time
+	registradoPor      uuid.UUID
+	observaciones      *string
 }
 
 func insertHistorialTx(ctx context.Context, tx pgx.Tx, args insertHistorialArgs) (SuscripcionHistorialItem, error) {
@@ -984,13 +994,17 @@ func insertHistorialTx(ctx context.Context, tx pgx.Tx, args insertHistorialArgs)
 		FROM inserted i
 		LEFT JOIN usuarios u ON u.id = i.registrado_por`
 
+	monto := args.montoCobradoExacto
+	if monto == "" {
+		monto = formatDecimal(args.montoCobrado)
+	}
 	var h SuscripcionHistorialItem
 	err := tx.QueryRow(ctx, query,
 		args.complejoID,
 		args.planID,
 		args.planNombre,
 		args.periodicidad,
-		formatDecimal(args.montoCobrado),
+		monto,
 		args.metodoPagoSaaS,
 		args.referenciaPago,
 		args.estado,

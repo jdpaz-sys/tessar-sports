@@ -99,6 +99,7 @@ func run() error {
 	suscripcionesService := suscripciones.NewService(suscripcionesRepo, metricasCache).
 		WithPublicCacheInvalidator(geoCache, logger)
 	suscripcionesHandler := suscripciones.NewHandler(suscripcionesService, logger)
+	saasHandler := suscripciones.NewSaaSHandler(suscripcionesHandler, suscripcionesRepo, fileStorage)
 
 	complejosRepo := complejos.NewRepository(pgPool)
 	complejosService := complejos.NewService(complejosRepo).
@@ -153,6 +154,7 @@ func run() error {
 		MountAdmin: func(admin chi.Router) {
 			admin.Use(disponibilidad.InvalidateOnMutation)
 			suscripcionesHandler.RegisterAdminRoutes(admin)
+			saasHandler.RegisterAdminSaaS(admin)
 		},
 		MountRecepcionista: func(r chi.Router) {
 			r.Use(disponibilidad.InvalidateOnMutation)
@@ -162,6 +164,7 @@ func run() error {
 		MountDueno: func(dueno chi.Router) {
 			dueno.Use(disponibilidad.InvalidateOnMutation)
 			suscripcionesHandler.RegisterDuenoRoutes(dueno)
+			saasHandler.RegisterDuenoSaaS(dueno)
 			authHandler.RegisterRecepcionistasRoutesWithCache(dueno, authRepo, geoCache.InvalidatePublicComplejo)
 			complejosHandler.RegisterDuenoRoutes(dueno)
 			geoHandler.RegisterDuenoRoutes(dueno)
