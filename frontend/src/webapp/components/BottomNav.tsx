@@ -8,6 +8,7 @@ import {
   Compass,
   House,
   LayoutGrid,
+  Receipt,
   type LucideIcon,
   Settings,
   Tag,
@@ -34,6 +35,7 @@ export function resolveNavItems(
       { label: "Resumen", href: "/admin", icon: LayoutGrid, exact: true },
       { label: "Complejos", href: "/admin/complejos", icon: Building2 },
       { label: "Planes", href: "/admin/planes", icon: Tag },
+      { label: "Pagos SaaS", href: "/admin/pagos-saas", icon: Receipt },
       { label: "Cuenta", href: "/cuenta", icon: UserCog },
     ];
   }

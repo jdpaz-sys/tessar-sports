@@ -235,6 +235,7 @@ type HttpResult<T> = { data: T } | { error: ApiClientError };
 async function performFetch<T>(
   path: string,
   options: ApiRequestOptions,
+  read: (response: Response) => Promise<T>,
   accessToken?: string
 ): Promise<HttpResult<T>> {
   const {
@@ -286,8 +287,7 @@ async function performFetch<T>(
     if (response.status === 204) {
       return { data: undefined as T };
     }
-    const envelope = (await response.json()) as ApiSuccessEnvelope<T>;
-    return { data: envelope.data };
+    return { data: await read(response) };
   } catch (error) {
     if (timed.didTimeout()) {
       throw new ApiClientError({
@@ -314,9 +314,24 @@ async function performFetch<T>(
   }
 }
 
-export async function apiRequest<T>(
+export function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {}
+): Promise<T> {
+  return request(path, options, async (response) => {
+    const envelope = (await response.json()) as ApiSuccessEnvelope<T>;
+    return envelope.data;
+  });
+}
+
+export function apiRequestBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  return request(path, { signal, headers: { Accept: "*/*" } }, (response) => response.blob());
+}
+
+async function request<T>(
+  path: string,
+  options: ApiRequestOptions,
+  read: (response: Response) => Promise<T>
 ): Promise<T> {
   const { auth = true, retryUnauthorized = true, signal } = options;
   const scope = getSessionScope();
@@ -332,14 +347,14 @@ export async function apiRequest<T>(
     }
   }
 
-  let result = await performFetch<T>(path, options, accessToken);
+  let result = await performFetch(path, options, read, accessToken);
   checkScope();
   let usedToken = accessToken;
   if (auth && retryUnauthorized && "error" in result && result.error.status === 401) {
     const renewed = await refreshSession(accessToken);
     checkScope();
     usedToken = renewed.accessToken;
-    result = await performFetch<T>(path, options, usedToken);
+    result = await performFetch(path, options, read, usedToken);
     checkScope();
   }
   if ("error" in result) {

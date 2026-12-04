@@ -185,7 +185,7 @@ export function ComplejosListado({
                                 >
                                   {complejo.publicado
                                     ? "Publicado"
-                                    : "Borrador"}
+                                    : "En configuración"}
                                 </span>
                               </div>
                               <p className="mt-0.5 text-xs text-[#64748B]">

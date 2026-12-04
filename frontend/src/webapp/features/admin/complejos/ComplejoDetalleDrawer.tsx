@@ -137,7 +137,7 @@ export function ComplejoDetalleDrawer({
                           : "bg-white text-[#475569] ring-1 ring-[#E2E8F0]"
                       }`}
                     >
-                      {complejoDetail.publicado ? "Publicado" : "Borrador"}
+                      {complejoDetail.publicado ? "Publicado" : "En configuración"}
                     </span>
                   </div>
 
