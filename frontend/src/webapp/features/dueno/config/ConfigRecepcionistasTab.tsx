@@ -3,75 +3,40 @@
 import {
   AlertCircle,
   CheckCircle2,
-  Loader2,
+  Pencil,
   Mail,
   Phone,
   Plus,
   ShieldCheck,
-  UserPlus,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { DUENO_CACHE_KEYS } from "@/webapp/api/dueno";
 import {
   getDuenoRecepcionistas,
-  updateDuenoRecepcionista,
 } from "@/webapp/api/duenoOperacionConfig";
+import { PlanQuotaBanner, usePlanQuota } from "./PlanQuotaBanner";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
 import { getInitials } from "@/webapp/components/Sidebar";
 import { RecepcionistaFormDrawer } from "@/webapp/features/dueno/config/RecepcionistaFormDrawer";
 import { useTransientBanner } from "@/webapp/hooks/useTransientBanner";
-import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import type { DuenoRecepcionistaItem } from "@/webapp/types/dueno";
 
-const MAX_RECEPCIONISTAS_POR_COMPLEJO = 2;
-
-export function ConfigRecepcionistasTab() {
+export function ConfigRecepcionistasTab({ contactoId }: { contactoId: string | null }) {
+  const quota = usePlanQuota("RECEPCIONISTAS_LIMITE");
   const recepcionistasSwr = useSwrResource(
     DUENO_CACHE_KEYS.recepcionistas,
     getDuenoRecepcionistas
   );
   const users = recepcionistasSwr.data ?? [];
-  const totalUsed = users.length;
-  const remainingSlots = Math.max(0, MAX_RECEPCIONISTAS_POR_COMPLEJO - totalUsed);
-  const limitReached = totalUsed >= MAX_RECEPCIONISTAS_POR_COMPLEJO;
+  const limitReached = quota?.reached ?? false;
 
   const { feedbackBanner, showTransientBanner } = useTransientBanner(6_000);
-  const togglesRef = useRef(new Set<string>());
-  const [togglingIds, setTogglingIds] = useState<ReadonlySet<string>>(new Set());
-  const [toggleError, setToggleError] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editing, setEditing] = useState<DuenoRecepcionistaItem | null>(null);
 
   const handleOpenCreate = () => {
-    if (limitReached) return;
+    setEditing(null);
     setDrawerOpen(true);
-  };
-
-  const handleToggleActivo = async (rec: DuenoRecepcionistaItem) => {
-    if (togglesRef.current.has(rec.id)) return;
-    const nextActivo = !rec.activo;
-    setToggleError(null);
-    togglesRef.current.add(rec.id);
-    setTogglingIds(new Set(togglesRef.current));
-
-    try {
-      await updateDuenoRecepcionista(rec.id, { activo: nextActivo });
-      showTransientBanner(
-        nextActivo
-          ? `Acceso de ${rec.nombre_completo} reactivado correctamente.`
-          : `Acceso de ${rec.nombre_completo} desactivado. Sus sesiones activas se cerraron inmediatamente.`
-      );
-    } catch (err: unknown) {
-      if (!isAbortError(err)) {
-        setToggleError(
-          err instanceof ApiClientError
-            ? err.message
-            : "No se pudo cambiar el estado del recepcionista."
-        );
-      }
-    } finally {
-      togglesRef.current.delete(rec.id);
-      setTogglingIds(new Set(togglesRef.current));
-    }
   };
 
   return (
@@ -81,9 +46,6 @@ export function ConfigRecepcionistasTab() {
           <h2 className="text-lg font-bold text-[#111827] sm:text-xl">
             Equipo de recepción
           </h2>
-          <span className="tabular-nums inline-flex items-center rounded-full border border-[#E5E7EB] bg-white px-3 py-1 text-xs font-bold text-[#111827]">
-            {totalUsed} de {MAX_RECEPCIONISTAS_POR_COMPLEJO} cuentas usadas
-          </span>
         </div>
 
         <button
@@ -106,6 +68,8 @@ export function ConfigRecepcionistasTab() {
         </span>
       </div>
 
+      <PlanQuotaBanner quota={quota} />
+
       {feedbackBanner && (
         <output className="flex items-center gap-2.5 rounded-2xl border border-[#16A34A]/30 bg-[#DCFCE7] px-4 py-3 text-sm font-semibold text-[#16A34A]">
           <CheckCircle2 className="h-5 w-5 shrink-0" />
@@ -113,13 +77,13 @@ export function ConfigRecepcionistasTab() {
         </output>
       )}
 
-      {(toggleError || recepcionistasSwr.error) && (
+      {recepcionistasSwr.error && (
         <div
           role="alert"
           className="flex items-start gap-2.5 rounded-2xl border border-[#DC2626]/30 bg-[#FEF2F2] p-4 text-sm font-medium text-[#DC2626]"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{toggleError ?? recepcionistasSwr.error?.message}</span>
+          <span>{recepcionistasSwr.error.message}</span>
         </div>
       )}
 
@@ -135,10 +99,14 @@ export function ConfigRecepcionistasTab() {
             />
           ))}
         </div>
+      ) : !recepcionistasSwr.error && users.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-slate-200 p-5 text-sm text-slate-600">
+          Aún no hay cuentas de recepción registradas.
+        </p>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {users.map((rec) => {
-            const isToggling = togglingIds.has(rec.id);
+            const isPublicContact = contactoId === rec.id && rec.activo && Boolean(rec.telefono.trim());
 
             return (
               <article
@@ -163,7 +131,7 @@ export function ConfigRecepcionistasTab() {
                       </p>
                       <p className="tabular-nums flex items-center gap-1.5 text-xs font-medium text-[#111827] sm:text-sm">
                         <Phone className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" />
-                        <span>{rec.telefono}</span>
+                        <span>{rec.telefono || "Sin teléfono registrado"}</span>
                       </p>
                     </div>
                   </div>
@@ -180,71 +148,30 @@ export function ConfigRecepcionistasTab() {
                 </div>
 
                 <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#E5E7EB] pt-3">
-                  <span className="text-xs font-medium text-[#6B7280]">
-                    {rec.activo
-                      ? "Acceso habilitado en puerta"
-                      : "Sesiones revocadas"}
-                  </span>
-
+                  <div>
+                    {isPublicContact && (
+                      <span className="inline-flex rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-800">
+                        Contacto público
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
-                    role="switch"
-                    aria-checked={rec.activo}
-                    disabled={isToggling}
+                    aria-label={`Editar a ${rec.nombre_completo}`}
                     onClick={() => {
-                      void handleToggleActivo(rec);
+                      setEditing(rec);
+                      setDrawerOpen(true);
                     }}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl pl-2 text-xs font-bold disabled:opacity-60"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-[#124696] hover:bg-slate-50"
                   >
-                    <span
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                        rec.activo ? "bg-[#16A34A]" : "bg-[#CBD5E1]"
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
-                          rec.activo ? "translate-x-5" : "translate-x-0.5"
-                        }`}
-                      />
-                    </span>
-                    <span
-                      className={
-                        rec.activo ? "text-[#16A34A]" : "text-[#6B7280]"
-                      }
-                    >
-                      {isToggling ? (
-                        <Loader2 className="inline h-3.5 w-3.5 animate-spin" />
-                      ) : rec.activo ? (
-                        "Activo"
-                      ) : (
-                        "Inactivo"
-                      )}
-                    </span>
+                    <Pencil className="size-4" aria-hidden="true" />
+                    Editar
                   </button>
                 </div>
               </article>
             );
           })}
 
-          {remainingSlots > 0 && (
-            <button
-              type="button"
-              onClick={handleOpenCreate}
-              className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#CBD5E1] bg-white p-6 text-center transition-colors hover:border-[#124696] hover:bg-[#EFF6FF]/40"
-            >
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#DCFCE7] text-[#16A34A]">
-                <UserPlus className="h-5 w-5" />
-              </span>
-              <span className="tabular-nums text-sm font-bold text-[#111827]">
-                {remainingSlots === 1
-                  ? "1 cupo disponible (máx. 2 recepcionistas por complejo)"
-                  : "2 cupos disponibles (máx. 2 recepcionistas por complejo)"}
-              </span>
-              <span className="text-xs font-semibold text-[#124696]">
-                Toca para registrar cuenta de recepción
-              </span>
-            </button>
-          )}
         </div>
       )}
 
@@ -252,7 +179,9 @@ export function ConfigRecepcionistasTab() {
         <RecepcionistaFormDrawer
           open={drawerOpen}
           onClose={() => setDrawerOpen(false)}
-          onCreated={showTransientBanner}
+          recepcionista={editing}
+          isPublicContact={editing?.id === contactoId && Boolean(editing?.activo && editing.telefono.trim())}
+          onSaved={showTransientBanner}
         />
       )}
     </div>

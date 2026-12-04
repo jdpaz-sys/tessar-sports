@@ -4,6 +4,7 @@ import { AlertCircle, CheckCircle2, Clock, Info, Link2, Loader2 } from "lucide-r
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { DUENO_CACHE_KEYS } from "@/webapp/api/dueno";
 import { getDuenoHorarios, upsertDuenoHorarios } from "@/webapp/api/duenoHorariosTarifas";
+import { useSedeActiva } from "@/webapp/features/dueno/sedes/SedeActivaContext";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
 import { DuenoErrorState } from "@/webapp/features/dueno/components/DuenoInicioSkeleton";
 import {
@@ -58,6 +59,7 @@ export function ConfigHorariosTab() {
 }
 
 function HorariosEditorCard({ serverItems }: { serverItems: DuenoHorarioAtencionItem[] }) {
+  const { actualizarResumen } = useSedeActiva();
   const [serverSnapshot, setServerSnapshot] = useState(serverItems);
   const [draft, setDraft] = useState<HorarioDiaInput[]>(() => buildHorariosDraft(serverItems));
   const [forceDirty, setForceDirty] = useState(false);
@@ -129,6 +131,7 @@ function HorariosEditorCard({ serverItems }: { serverItems: DuenoHorarioAtencion
 
     try {
       const saved = await upsertDuenoHorarios({ horarios: check.payload }, controller.signal);
+      void actualizarResumen();
       if (controller.signal.aborted) return;
       setServerSnapshot(saved);
       setDraft(buildHorariosDraft(saved));
@@ -230,7 +233,7 @@ function HorariosEditorCard({ serverItems }: { serverItems: DuenoHorarioAtencion
               <div className="flex min-w-[9.5rem] items-center gap-2">
                 <span className="text-sm font-bold text-[#111827]">{meta.label}</span>
                 {meta.esFinDeSemana && (
-                  <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E]">
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
                     Fin de sem.
                   </span>
                 )}

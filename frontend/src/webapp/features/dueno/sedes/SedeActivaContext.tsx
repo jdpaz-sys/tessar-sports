@@ -42,12 +42,13 @@ export function useSedeActiva(): SedeActivaState {
 export function SedeActivaProvider({ userId, scope, children }: { userId: string; scope: number; children: ReactNode }) {
   const storageKey = `fdp:sede-activa:${userId}`;
   const request = useRef<AbortController | null>(null);
+  const queuedRefresh = useRef<string | undefined>(undefined);
   const [snapshot, setSnapshot] = useState<{ resumen: MisComplejos; actualizadoEn: number }>();
   const { resumen, actualizadoEn = 0 } = snapshot ?? {};
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<FormIssue | null>(null);
 
-  const cargar = useCallback(async (target?: string) => {
+  const cargar = useCallback(async function cargarSede(target?: string) {
     if (scope !== getSessionScope()) return;
     const controller = new AbortController();
     request.current?.abort();
@@ -103,13 +104,22 @@ export function SedeActivaProvider({ userId, scope, children }: { userId: string
     } finally {
       if (request.current === controller) {
         request.current = null;
-        if (!signal.aborted) setCargando(false);
+        const queuedSede = queuedRefresh.current;
+        queuedRefresh.current = undefined;
+        if (!signal.aborted) {
+          if (queuedSede && queuedSede === getDuenoComplejoId()) await cargarSede();
+          else setCargando(false);
+        }
       }
     }
   }, [scope, storageKey]);
 
   const actualizarResumen = useCallback(async () => {
-    if (!request.current) await cargar();
+    if (request.current) {
+      queuedRefresh.current = getDuenoComplejoId();
+      return;
+    }
+    await cargar();
   }, [cargar]);
 
   useEffect(() => {
@@ -122,6 +132,7 @@ export function SedeActivaProvider({ userId, scope, children }: { userId: string
       window.removeEventListener("focus", onFocus);
       request.current?.abort();
       request.current = null;
+      queuedRefresh.current = undefined;
     };
   }, [actualizarResumen]);
 

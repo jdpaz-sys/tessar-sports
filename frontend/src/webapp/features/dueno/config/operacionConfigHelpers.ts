@@ -212,16 +212,15 @@ export function limaEndOfDayRfc3339(yyyyMmDd: string): string {
  */
 export function validatePhoneGoCompatible(phone: string): boolean {
   const trimmed = phone.trim();
-  if (trimmed.length < 7 || trimmed.length > 20) {
+  const byteLength = textEncoder.encode(trimmed).length;
+  if (byteLength < 7 || byteLength > 20) {
     return false;
   }
   let digits = 0;
-  for (let i = 0; i < trimmed.length; i += 1) {
-    const ch = trimmed[i];
-    if (ch >= "0" && ch <= "9") {
+  const number = trimmed.startsWith("+") ? trimmed.slice(1) : trimmed;
+  for (const ch of number) {
+    if (/^\p{Decimal_Number}$/u.test(ch)) {
       digits += 1;
-    } else if (ch === "+" && i === 0) {
-      continue;
     } else if (ch === " " || ch === "-") {
       continue;
     } else {

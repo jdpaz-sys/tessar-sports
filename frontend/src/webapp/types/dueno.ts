@@ -40,6 +40,8 @@ export interface DuenoComplejoPerfil {
   nombre: string;
   descripcion: string | null;
   telefono_contacto: string | null;
+  contacto_recepcionista_id: string | null;
+  telefono_contacto_efectivo: string | null;
   servicios: string[];
   departamento: string;
   provincia: string;
@@ -188,9 +190,10 @@ export interface DuenoOperativoHoyBundle {
   resumenErrorMessage: string | null;
 }
 
-export type ModalidadCancha = "5v5" | "6v6" | "7v7" | "8v8" | "9v9" | "11v11";
+export type ModalidadCancha = "5v5" | "6v6" | "7v7" | "8v8" | "9v9" | "11v11"
+  | "FUTSAL" | "VOLEY" | "VOLEY_PLAYA" | "BASQUET" | "TENIS" | "PADEL" | "MULTIDEPORTIVA";
 
-export type SuperficieCancha = "SINTETICO" | "GRASS_NATURAL" | "LOZA" | "PARQUET";
+export type SuperficieCancha = "SINTETICO" | "GRASS_NATURAL" | "LOZA" | "PARQUET" | "ARENA";
 
 export interface DuenoCanchaItem {
   id: string;
@@ -212,6 +215,7 @@ export interface UpdateDuenoComplejoPayload {
   nombre?: string;
   descripcion?: string | null;
   telefono_contacto?: string | null;
+  contacto_recepcionista_id?: string | null;
   servicios?: string[];
   departamento?: string;
   provincia?: string;

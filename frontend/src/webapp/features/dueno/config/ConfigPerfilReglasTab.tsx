@@ -1,7 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { AlertCircle, CheckCircle2, Info, Loader2 } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { DUENO_CACHE_KEYS } from "@/webapp/api/dueno";
+import { getDuenoRecepcionistas } from "@/webapp/api/duenoOperacionConfig";
+import { useSwrResource } from "@/webapp/api/useSwrResource";
+import { useSedeActiva } from "@/webapp/features/dueno/sedes/SedeActivaContext";
 import { updateDuenoComplejo } from "@/webapp/api/duenoConfig";
 import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
 import { useTransientBanner } from "@/webapp/hooks/useTransientBanner";
@@ -41,6 +46,7 @@ function profileFields(complejo: DuenoComplejoPerfil) {
   return {
     nombre: complejo.nombre,
     telefono: complejo.telefono_contacto ?? "",
+    contactoId: complejo.contacto_recepcionista_id ?? null,
     descripcion: complejo.descripcion ?? "",
     terminos: complejo.terminos_reserva?.trim() || DEFAULT_TERMINOS_SUGERIDOS,
     payment,
@@ -60,22 +66,32 @@ function parseAdvance(raw: string): number {
 }
 
 export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) {
+  const { actualizarResumen } = useSedeActiva();
+  const recepcionistas = useSwrResource(DUENO_CACHE_KEYS.recepcionistas, getDuenoRecepcionistas);
   const [server, setServer] = useState(complejo);
   const [fields, setFields] = useState<ProfileFields>(() => profileFields(complejo));
-  const { nombre, telefono, descripcion, terminos, payment, tipoAdelanto, valorAdelantoStr, margenMin, exigir4Faltas } = fields;
+  const { nombre, telefono, contactoId, descripcion, terminos, payment, tipoAdelanto, valorAdelantoStr, margenMin, exigir4Faltas } = fields;
 
   const baseline = profileFields(server);
   const hasEdits = Object.keys(baseline).some((key) => {
     const field = key as keyof ProfileFields;
     return fields[field] !== baseline[field];
   });
+  const contactChanged = contactoId !== baseline.contactoId;
+  const eligibleContacts = recepcionistas.data?.filter((person) => person.activo && person.telefono.trim()) ?? [];
+  const selectedContact = eligibleContacts.find((person) => person.id === contactoId);
+  const previewChanged = contactChanged || (!contactoId && telefono.trim() !== baseline.telefono.trim());
+  const previewPhone = previewChanged
+    ? (selectedContact?.telefono ?? telefono.trim())
+    : complejo.telefono_contacto_efectivo;
   const isDirty = hasEdits || !server.terminos_reserva?.trim();
 
   if (server !== complejo) {
     setServer(complejo);
-    if (!hasEdits) {
-      setFields(profileFields(complejo));
-    }
+    const incoming = profileFields(complejo);
+    setFields(hasEdits
+      ? { ...fields, contactoId: contactChanged ? contactoId : incoming.contactoId }
+      : incoming);
   }
 
   function editField<K extends keyof ProfileFields>(key: K, value: ProfileFields[K]) {
@@ -115,6 +131,9 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const nextFieldErrors: Record<string, string> = {};
+    if (contactChanged && contactoId && !selectedContact) {
+      nextFieldErrors.contacto_recepcionista_id = "Elige un recepcionista activo con teléfono o usa el número principal.";
+    }
     const cleanNombre = nombre.trim();
     const cleanTelefono = telefono.trim();
     const cleanDescripcion = descripcion.trim();
@@ -180,6 +199,7 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
         {
           nombre: cleanNombre,
           telefono_contacto: cleanTelefono,
+          ...(contactChanged ? { contacto_recepcionista_id: contactoId } : {}),
           descripcion: cleanDescripcion,
           terminos_reserva: cleanTerminos,
           modalidad_pago: payment === "recinto" ? "SIN_ADELANTO" : "CON_ADELANTO",
@@ -188,6 +208,7 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
           exigir_adelanto_si_4_faltas: exigir4Faltas,
         }
       );
+      void actualizarResumen();
       if (controller.signal.aborted) {
         return;
       }
@@ -198,7 +219,12 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
         return;
       }
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        if (err.code === "RECEPCIONISTA_CONTACTO_INVALIDO") {
+          void recepcionistas.revalidate();
+          setErrorMsg("Ese recepcionista ya no está disponible. Elige otro contacto o usa el teléfono principal.");
+        } else {
+          setErrorMsg(err.message);
+        }
         setFieldErrors(err.details);
         setMissingReqs(err.requisitosFaltantes);
       } else {
@@ -277,7 +303,7 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
               htmlFor="cfg-telefono"
               className="mb-1.5 block text-xs font-semibold text-[#111827]"
             >
-              Teléfono de contacto
+              Teléfono principal del complejo
             </label>
             <input
               id="cfg-telefono"
@@ -295,6 +321,54 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
                 {fieldErrors.telefono_contacto}
               </p>
             )}
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-slate-200 p-3.5">
+            <label htmlFor="cfg-contacto-publico" className="block text-sm font-bold text-[#0B2239]">
+              Teléfono visible para jugadores (WhatsApp / En ruta)
+            </label>
+            <select
+              id="cfg-contacto-publico"
+              value={contactoId ?? ""}
+              onChange={(event) => editField("contactoId", event.target.value || null)}
+              disabled={saving}
+              aria-invalid={Boolean(fieldErrors.contacto_recepcionista_id)}
+              aria-describedby="cfg-contacto-ayuda"
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-[#0B2239]"
+            >
+              <option value="">Teléfono principal del complejo</option>
+              {contactoId && !selectedContact && (
+                <option value={contactoId} disabled>Recepcionista asignado</option>
+              )}
+              {eligibleContacts.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {person.nombre_completo} · {person.telefono}
+                </option>
+              ))}
+            </select>
+            {fieldErrors.contacto_recepcionista_id && (
+              <p className="text-xs font-medium text-[#DC2626]">{fieldErrors.contacto_recepcionista_id}</p>
+            )}
+            <p id="cfg-contacto-ayuda" className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600">
+              {recepcionistas.isLoading
+                ? "Cargando el equipo de recepción…"
+                : recepcionistas.error
+                  ? "No se pudo actualizar la lista de recepcionistas."
+                  : "Solo puedes elegir recepcionistas activos con teléfono."}
+              <Link href="/dueno/config?tab=recepcionistas" className="inline-flex min-h-11 items-center font-semibold text-[#124696] underline">
+                Gestionar recepcionistas
+              </Link>
+            </p>
+            <output aria-live="polite" className="block rounded-lg bg-slate-50 px-3 py-2 text-sm text-[#0B2239]">
+              <span className="block text-xs text-slate-600">
+                {previewChanged ? "Vista previa al guardar" : "Número visible actualmente"}
+              </span>
+              <strong className="tabular-nums">
+                {contactChanged && contactoId && !selectedContact
+                  ? "Elige un contacto disponible"
+                  : previewPhone || "Sin teléfono público"}
+              </strong>
+            </output>
           </div>
 
           <div>

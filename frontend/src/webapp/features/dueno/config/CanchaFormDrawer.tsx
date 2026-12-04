@@ -9,7 +9,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
+import { type ReactNode, type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
 import {
   createDuenoCancha,
   deleteDuenoCanchaFoto,
@@ -18,10 +18,12 @@ import {
   uploadDuenoCanchaFoto,
 } from "@/webapp/api/duenoConfig";
 import {
-  MODALIDAD_OPTIONS,
+  MODALIDAD_GROUPS,
   SUPERFICIE_OPTIONS,
 } from "@/webapp/features/dueno/config/configTabs";
 import { compressImageForUpload } from "@/webapp/features/dueno/config/imageCompression";
+import { useSedeActiva } from "@/webapp/features/dueno/sedes/SedeActivaContext";
+import { planQuotaError } from "./PlanQuotaBanner";
 import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
 import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import type {
@@ -47,6 +49,7 @@ export function CanchaFormDrawer({
 }: CanchaFormDrawerProps) {
   const isEditing = cancha !== null;
 
+  const { actualizarResumen } = useSedeActiva();
   const [nombre, setNombre] = useState(cancha?.nombre ?? "");
   const [modalidad, setModalidad] = useState<ModalidadCancha>(
     cancha?.modalidad ?? "7v7"
@@ -70,7 +73,7 @@ export function CanchaFormDrawer({
 
   const [optimizingPhoto, setOptimizingPhoto] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<ReactNode>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const acquireSubmit = useSubmitLock();
@@ -179,6 +182,8 @@ export function CanchaFormDrawer({
             activa: true,
           });
 
+      void actualizarResumen();
+
       if (!savedCancha && !controller.signal.aborted) {
         setCreatedCancha(saved);
       }
@@ -190,12 +195,14 @@ export function CanchaFormDrawer({
       if (pendingPhotoFile) {
         await uploadDuenoCanchaFoto(
           saved.id,
-          pendingPhotoFile
+          pendingPhotoFile,
+          controller.signal
         );
       } else if (removeExistingPhoto && saved.foto_url) {
-        await deleteDuenoCanchaFoto(saved.id);
+        await deleteDuenoCanchaFoto(saved.id, controller.signal);
       }
 
+      if (pendingPhotoFile || removeExistingPhoto) void actualizarResumen();
       if (controller.signal.aborted) {
         return;
       }
@@ -212,7 +219,7 @@ export function CanchaFormDrawer({
       }
       if (err instanceof ApiClientError) {
         setFieldErrors(err.details);
-        setErrorMsg(err.message);
+        setErrorMsg(planQuotaError(err) ?? err.message);
       } else {
         setErrorMsg("No se pudo guardar la cancha. Verifica tu conexión.");
       }
@@ -301,30 +308,24 @@ export function CanchaFormDrawer({
           </div>
 
           <div>
-            <span className="mb-2 block text-xs font-semibold text-[#111827]">
+            <label htmlFor="cancha-modalidad" className="mb-2 block text-xs font-semibold text-[#111827]">
               Formato de juego
-            </span>
-            <div className="grid grid-cols-3 gap-2">
-              {MODALIDAD_OPTIONS.map((opt) => {
-                const selected = modalidad === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => setModalidad(opt.value)}
-                    aria-pressed={selected}
-                    className={`min-h-11 rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors ${
-                      selected
-                        ? "border-[#124696] bg-[#124696] text-white shadow-2xs"
-                        : "border-[#E5E7EB] bg-white text-[#111827] hover:bg-[#F8FAFC]"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+            </label>
+            <select
+              id="cancha-modalidad"
+              value={modalidad}
+              onChange={(event) => setModalidad(event.target.value as ModalidadCancha)}
+              disabled={submitting}
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-[#0B2239]"
+            >
+              {MODALIDAD_GROUPS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.options.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
             {fieldErrors.modalidad && (
               <p className="mt-1 text-xs font-medium text-[#DC2626]">
                 {fieldErrors.modalidad}
@@ -369,7 +370,7 @@ export function CanchaFormDrawer({
               className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-1 text-left"
             >
               <span className="flex items-center gap-2.5 text-sm font-semibold text-[#111827]">
-                <Lightbulb className="h-4 w-4 text-[#F59E0B]" />
+                <Lightbulb className="h-4 w-4 text-[#124696]" />
                 <span>Iluminación LED</span>
               </span>
               <span

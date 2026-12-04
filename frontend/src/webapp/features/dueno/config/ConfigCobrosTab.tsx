@@ -17,6 +17,7 @@ import {
   getDuenoMetodosPago,
   updateDuenoMetodoPago,
 } from "@/webapp/api/duenoOperacionConfig";
+import { useSedeActiva } from "@/webapp/features/dueno/sedes/SedeActivaContext";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
 import { MetodoPagoFormDrawer } from "@/webapp/features/dueno/config/MetodoPagoFormDrawer";
 import { getMetodoPagoBrandBadge } from "@/webapp/features/dueno/config/operacionConfigHelpers";
@@ -25,6 +26,7 @@ import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import type { DuenoMetodoPagoItem } from "@/webapp/types/dueno";
 
 export function ConfigCobrosTab() {
+  const { actualizarResumen } = useSedeActiva();
   const metodosSwr = useSwrResource(DUENO_CACHE_KEYS.metodosPago, getDuenoMetodosPago);
   const metodos = metodosSwr.data ?? [];
 
@@ -71,6 +73,7 @@ export function ConfigCobrosTab() {
     markBusy(metodo.id, true);
     try {
       await updateDuenoMetodoPago(metodo.id, { activo: nextActivo });
+      void actualizarResumen();
       const badge = getMetodoPagoBrandBadge(metodo);
       showTransientBanner(
         nextActivo ? `${badge.label} activado para cobros directos.` : `${badge.label} marcado como inactivo.`
@@ -90,6 +93,7 @@ export function ConfigCobrosTab() {
     markBusy(metodo.id, true);
     try {
       await deactivateDuenoMetodoPago(metodo.id);
+      void actualizarResumen();
       setConfirmDeactivateId(null);
       const badge = getMetodoPagoBrandBadge(metodo);
       showTransientBanner(`${badge.label} desactivado correctamente.`);
@@ -229,7 +233,10 @@ export function ConfigCobrosTab() {
           open={drawerOpen}
           metodo={editingMetodo}
           onClose={() => setDrawerOpen(false)}
-          onSaved={showTransientBanner}
+          onSaved={(message) => {
+            void actualizarResumen();
+            showTransientBanner(message);
+          }}
         />
       )}
     </div>

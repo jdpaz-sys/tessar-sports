@@ -103,5 +103,7 @@ export interface CreateDuenoRecepcionistaPayload {
 }
 
 export interface UpdateDuenoRecepcionistaPayload {
-  activo: boolean;
+  activo?: boolean;
+  nombre_completo?: string;
+  telefono?: string;
 }

@@ -104,17 +104,34 @@ export const RONDA2_TAB_DETAILS: Record<
   },
 };
 
-export const MODALIDAD_OPTIONS: readonly {
-  value: ModalidadCancha;
+export const MODALIDAD_GROUPS: readonly {
   label: string;
+  options: readonly { value: ModalidadCancha; label: string }[];
 }[] = [
-  { value: "5v5", label: "Fútbol 5" },
-  { value: "6v6", label: "Fútbol 6" },
-  { value: "7v7", label: "Fútbol 7" },
-  { value: "8v8", label: "Fútbol 8" },
-  { value: "9v9", label: "Fútbol 9" },
-  { value: "11v11", label: "Fútbol 11" },
-] as const;
+  {
+    label: "Fútbol",
+    options: [
+      { value: "5v5", label: "Fútbol 5" },
+      { value: "6v6", label: "Fútbol 6" },
+      { value: "7v7", label: "Fútbol 7" },
+      { value: "8v8", label: "Fútbol 8" },
+      { value: "9v9", label: "Fútbol 9" },
+      { value: "11v11", label: "Fútbol 11" },
+      { value: "FUTSAL", label: "Futsal" },
+    ],
+  },
+  {
+    label: "Otros deportes",
+    options: [
+      { value: "VOLEY", label: "Vóley" },
+      { value: "VOLEY_PLAYA", label: "Vóley Playa" },
+      { value: "BASQUET", label: "Básquet" },
+      { value: "TENIS", label: "Tenis" },
+      { value: "PADEL", label: "Pádel" },
+      { value: "MULTIDEPORTIVA", label: "Multideportiva" },
+    ],
+  },
+];
 
 export const SUPERFICIE_OPTIONS: readonly {
   value: SuperficieCancha;
@@ -124,11 +141,12 @@ export const SUPERFICIE_OPTIONS: readonly {
   { value: "GRASS_NATURAL", label: "Grass natural" },
   { value: "LOZA", label: "Losa" },
   { value: "PARQUET", label: "Parquet" },
+  { value: "ARENA", label: "Arena" },
 ] as const;
 
 export function formatModalidadLabel(modalidad: string): string {
-  const found = MODALIDAD_OPTIONS.find((item) => item.value === modalidad);
-  return found ? `${found.label} (${found.value})` : modalidad;
+  const found = MODALIDAD_GROUPS.flatMap((group) => group.options).find((item) => item.value === modalidad);
+  return found?.label ?? modalidad;
 }
 
 export function formatSuperficieLabel(superficie: string): string {

@@ -17,6 +17,9 @@ import {
   resolvePublicMediaUrl,
   updateDuenoCancha,
 } from "@/webapp/api/duenoConfig";
+import type { ReactNode } from "react";
+import { useSedeActiva } from "@/webapp/features/dueno/sedes/SedeActivaContext";
+import { PlanQuotaBanner, planQuotaError, usePlanQuota } from "./PlanQuotaBanner";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
 import { CanchaFormDrawer } from "@/webapp/features/dueno/config/CanchaFormDrawer";
 import {
@@ -28,6 +31,8 @@ import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import type { DuenoCanchaItem } from "@/webapp/types/dueno";
 
 export function ConfigCanchasTab() {
+  const { actualizarResumen } = useSedeActiva();
+  const quota = usePlanQuota("LIMITE_PLAN_CANCHAS");
   const canchasSwr = useSwrResource(DUENO_CACHE_KEYS.canchas, getDuenoCanchas);
   const canchas = canchasSwr.data ?? [];
   const activasCount = canchas.filter((c) => c.activa).length;
@@ -36,7 +41,7 @@ export function ConfigCanchasTab() {
   const toggles = useRef(new Set<string>());
 
   const [togglingIds, setTogglingIds] = useState<ReadonlySet<string>>(new Set());
-  const [toggleError, setToggleError] = useState<string | null>(null);
+  const [toggleError, setToggleError] = useState<ReactNode>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingCancha, setEditingCancha] = useState<DuenoCanchaItem | null>(
     null
@@ -65,6 +70,7 @@ export function ConfigCanchasTab() {
 
     try {
       await updateDuenoCancha(cancha.id, { activa: nextActiva });
+      void actualizarResumen();
       showTransientBanner(
         nextActiva
           ? `"${cancha.nombre}" activada para recibir reservas.`
@@ -77,7 +83,7 @@ export function ConfigCanchasTab() {
       if (err instanceof ApiClientError) {
         const missingDetail = err.requisitosFaltantes[0]?.mensaje;
         setToggleError(
-          missingDetail ? `${err.message}: ${missingDetail}` : err.message
+          planQuotaError(err) ?? (missingDetail ? `${err.message}: ${missingDetail}` : err.message)
         );
       } else {
         setToggleError(
@@ -113,6 +119,8 @@ export function ConfigCanchasTab() {
           <span>Nueva cancha</span>
         </button>
       </div>
+
+      <PlanQuotaBanner quota={quota} />
 
       {feedbackBanner && (
         <output className="flex items-center gap-2.5 rounded-2xl border border-[#16A34A]/30 bg-[#DCFCE7] px-4 py-3 text-sm font-semibold text-[#16A34A]">
@@ -152,7 +160,7 @@ export function ConfigCanchasTab() {
             Aún no has registrado ninguna cancha
           </h3>
           <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#6B7280] sm:text-sm">
-            Necesitas al menos 1 cancha activa (5v5, 6v6, 7v7, 8v8, 9v9 u 11v11)
+            Necesitas al menos una cancha activa
             para configurar tarifas y publicar tu complejo.
           </p>
           <button
@@ -194,7 +202,7 @@ export function ConfigCanchasTab() {
                       className="h-24 w-40 rounded-lg border-2 border-white/25"
                     />
                     <span className="absolute bottom-2.5 left-3 rounded-lg bg-[#0B2239]/70 px-2.5 py-1 text-[11px] font-bold tracking-wide text-white backdrop-blur-xs">
-                      {cancha.modalidad.toUpperCase()}
+                      {formatModalidadLabel(cancha.modalidad)}
                     </span>
                   </div>
                 )}
@@ -213,8 +221,8 @@ export function ConfigCanchasTab() {
                           {formatSuperficieLabel(cancha.superficie)}
                         </span>
                         {cancha.iluminacion && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[#F59E0B]/40 bg-[#FEF3C7] px-2.5 py-0.5 text-xs font-semibold text-[#92400E]">
-                            <Lightbulb className="h-3 w-3 text-[#F59E0B]" />
+                          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                            <Lightbulb className="h-3 w-3 text-[#124696]" />
                             <span>LED</span>
                           </span>
                         )}

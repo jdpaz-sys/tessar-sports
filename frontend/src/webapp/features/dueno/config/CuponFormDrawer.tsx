@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertCircle, Loader2, X } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type ReactNode, type FormEvent, useEffect, useRef, useState } from "react";
 import {
   createDuenoCupon,
   updateDuenoCupon,
@@ -15,6 +15,8 @@ import {
   toLimaDateInputValue,
   validateCuponCodigoClient,
 } from "@/webapp/features/dueno/config/operacionConfigHelpers";
+import { useSedeActiva } from "@/webapp/features/dueno/sedes/SedeActivaContext";
+import { planQuotaError } from "./PlanQuotaBanner";
 import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
 import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import type { DuenoCuponItem, TipoDescuentoCupon } from "@/webapp/types/dueno";
@@ -34,6 +36,7 @@ export function CuponFormDrawer({
 }: CuponFormDrawerProps) {
   const isEditing = cupon !== null;
 
+  const { actualizarResumen } = useSedeActiva();
   const [codigo, setCodigo] = useState<string>(cupon?.codigo ?? "");
   const [descripcion, setDescripcion] = useState<string>(
     cupon?.descripcion ?? ""
@@ -66,7 +69,7 @@ export function CuponFormDrawer({
   const [activo, setActivo] = useState<boolean>(cupon?.activo ?? true);
 
   const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<ReactNode>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const acquireSubmit = useSubmitLock();
@@ -198,6 +201,7 @@ export function CuponFormDrawer({
       }
 
       if (controller.signal.aborted) return;
+      void actualizarResumen();
       onSaved(
         isEditing
           ? `Cupón ${normalizedCode} actualizado correctamente.`
@@ -208,7 +212,7 @@ export function CuponFormDrawer({
       if (controller.signal.aborted || isAbortError(err)) return;
       if (err instanceof ApiClientError) {
         setFieldErrors(err.details);
-        setErrorMsg(err.message);
+        setErrorMsg(planQuotaError(err) ?? err.message);
       } else {
         setErrorMsg("No se pudo guardar el cupón. Verifica tu conexión.");
       }

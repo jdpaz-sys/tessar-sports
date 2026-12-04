@@ -17,6 +17,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { getDuenoComplejoId } from "@/webapp/api/client";
+import { getSessionScope } from "@/webapp/api/storage";
 import { DUENO_CACHE_KEYS, getDuenoFotos } from "@/webapp/api/dueno";
 import {
   deleteDuenoFoto,
@@ -24,6 +26,9 @@ import {
   updateDuenoFoto,
   uploadDuenoFoto,
 } from "@/webapp/api/duenoConfig";
+import type { ReactNode } from "react";
+import { useSedeActiva } from "@/webapp/features/dueno/sedes/SedeActivaContext";
+import { PlanQuotaBanner, planQuotaError, usePlanQuota } from "./PlanQuotaBanner";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
 import {
   compressImageForUpload,
@@ -34,6 +39,8 @@ import { useTransientBanner } from "@/webapp/hooks/useTransientBanner";
 import { ApiClientError, isAbortError } from "@/webapp/types/api";
 
 export function ConfigFotosTab() {
+  const { actualizarResumen } = useSedeActiva();
+  const quota = usePlanQuota("LIMITE_PLAN_FOTOS");
   const fotosSwr = useSwrResource(DUENO_CACHE_KEYS.fotos, getDuenoFotos);
   const fotos = fotosSwr.data ?? [];
 
@@ -50,7 +57,7 @@ export function ConfigFotosTab() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [busyFotoId, setBusyFotoId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<ReactNode>(null);
 
   useEffect(() => {
     return () => {
@@ -71,7 +78,7 @@ export function ConfigFotosTab() {
   };
 
   const isBusy = uploadStage !== "idle" || busyFotoId !== null;
-  const canUpload = fotosSwr.data !== undefined && !isBusy;
+  const canUpload = fotosSwr.data !== undefined && !isBusy && !quota?.reached;
 
   const processSelectedFile = async (rawFile: File) => {
     if (!canUpload) return;
@@ -112,6 +119,7 @@ export function ConfigFotosTab() {
         }
       );
 
+      void actualizarResumen();
       if (controller.signal.aborted) {
         return;
       }
@@ -124,7 +132,7 @@ export function ConfigFotosTab() {
         return;
       }
       if (err instanceof ApiClientError) {
-        setErrorMessage(err.message);
+        setErrorMessage(planQuotaError(err) ?? err.message);
       } else if (err instanceof Error) {
         setErrorMessage(err.message);
       } else {
@@ -173,6 +181,7 @@ export function ConfigFotosTab() {
 
     try {
       await updateDuenoFoto(fotoId, { es_portada: true });
+      void actualizarResumen();
       showTransientBanner("Foto principal actualizada como portada.");
     } catch (err: unknown) {
       if (isAbortError(err)) {
@@ -198,13 +207,18 @@ export function ConfigFotosTab() {
     setErrorMessage(null);
     setBusyFotoId(fotoId);
 
+    const sede = getDuenoComplejoId();
+    const scope = getSessionScope();
     try {
       const deletingCover = fotos.some((foto) => foto.id === fotoId && foto.es_portada);
       const replacement = deletingCover ? fotos.find((foto) => foto.id !== fotoId) : undefined;
       if (replacement) {
         await updateDuenoFoto(replacement.id, { es_portada: true });
+        void actualizarResumen();
+        if (scope !== getSessionScope() || sede !== getDuenoComplejoId()) return;
       }
       await deleteDuenoFoto(fotoId);
+      void actualizarResumen();
       setConfirmDeleteId(null);
       showTransientBanner("Foto eliminada de la galería.");
     } catch (err: unknown) {
@@ -234,6 +248,8 @@ export function ConfigFotosTab() {
           automáticamente en tu dispositivo para cargar rápido en datos móviles.
         </p>
       </div>
+
+      <PlanQuotaBanner quota={quota} />
 
       {feedbackBanner && (
         <output className="flex items-center gap-2.5 rounded-2xl border border-[#16A34A]/30 bg-[#DCFCE7] px-4 py-3 text-sm font-semibold text-[#16A34A]">
@@ -311,12 +327,6 @@ export function ConfigFotosTab() {
               <span>Seleccionar imagen</span>
             </button>
           </div>
-        </div>
-
-        <div className="mt-4 flex items-center justify-between gap-2 text-xs font-semibold text-[#6B7280]">
-          <span className="tabular-nums text-[#111827]">
-            {fotos.length} {fotos.length === 1 ? "foto subida" : "fotos subidas"}
-          </span>
         </div>
 
         {fotosSwr.isLoading ? (

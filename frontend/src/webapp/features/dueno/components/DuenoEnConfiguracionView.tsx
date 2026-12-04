@@ -3,6 +3,7 @@
 import { AlertCircle, Loader2, RefreshCw, Rocket } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useSedeActiva } from "@/webapp/features/dueno/sedes/SedeActivaContext";
 import { publishDuenoComplejo } from "@/webapp/api/dueno";
 import { ChecklistRn03List } from "@/webapp/features/dueno/components/ChecklistRn03List";
 import { DuenoSuscripcionCard } from "@/webapp/features/dueno/components/DuenoSuscripcionCard";
@@ -18,7 +19,7 @@ import {
 } from "@/webapp/types/api";
 import type { DuenoComplejoPerfil } from "@/webapp/types/dueno";
 
-interface DuenoBorradorViewProps {
+interface DuenoEnConfiguracionViewProps {
   complejo: DuenoComplejoPerfil;
   fotosCount: number;
   fotosLoaded: boolean;
@@ -28,7 +29,7 @@ interface DuenoBorradorViewProps {
   onPublishedSuccess: () => void;
 }
 
-export function DuenoBorradorView({
+export function DuenoEnConfiguracionView({
   complejo,
   fotosCount,
   fotosLoaded,
@@ -36,7 +37,8 @@ export function DuenoBorradorView({
   isRefreshing,
   onRefreshAll,
   onPublishedSuccess,
-}: DuenoBorradorViewProps) {
+}: DuenoEnConfiguracionViewProps) {
+  const { actualizarResumen } = useSedeActiva();
   const heading = formatComplejoHeading(complejo);
   const checklist = buildRn03Checklist(complejo);
 
@@ -75,6 +77,7 @@ export function DuenoBorradorView({
 
     try {
       await publishDuenoComplejo();
+      void actualizarResumen();
       onPublishedSuccess();
     } catch (err: unknown) {
       if (controller.signal.aborted || isAbortError(err)) {
@@ -140,12 +143,12 @@ export function DuenoBorradorView({
             <h1 className="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">
               {heading.fullTitle}
             </h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F59E0B] bg-[#FEF3C7] px-3 py-1 text-xs font-bold text-[#92400E]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
               <span
                 aria-hidden="true"
-                className="h-2 w-2 rounded-full bg-[#F59E0B]"
+                className="h-2 w-2 rounded-full bg-slate-500"
               />
-              <span>En proceso · No visible</span>
+              <span>En configuración</span>
             </span>
           </div>
           <p className="mt-1 text-sm text-[#6B7280]">

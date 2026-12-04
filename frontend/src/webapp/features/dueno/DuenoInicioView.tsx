@@ -10,7 +10,7 @@ import {
   getDuenoSolicitudesPorValidar,
 } from "@/webapp/api/dueno";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
-import { DuenoBorradorView } from "@/webapp/features/dueno/components/DuenoBorradorView";
+import { DuenoEnConfiguracionView } from "@/webapp/features/dueno/components/DuenoEnConfiguracionView";
 import {
   DuenoErrorState,
   DuenoInicioSkeleton,
@@ -41,10 +41,10 @@ export function DuenoInicioView() {
   );
 
   const isPublicado = complejoSwr.data?.publicado === true;
-  const isBorrador = complejoSwr.data?.publicado === false;
+  const enConfiguracion = complejoSwr.data?.publicado === false;
 
   const fotosSwr = useSwrResource(DUENO_CACHE_KEYS.fotos, getDuenoFotos, {
-    enabled: isBorrador,
+    enabled: enConfiguracion,
   });
 
   const porValidarSwr = useSwrResource(
@@ -130,7 +130,7 @@ export function DuenoInicioView() {
           onRefreshAll={handleRefreshAll}
         />
       ) : (
-        <DuenoBorradorView
+        <DuenoEnConfiguracionView
           complejo={complejoSwr.data}
           fotosCount={fotosSwr.data?.length ?? 0}
           fotosLoaded={fotosSwr.data !== undefined}

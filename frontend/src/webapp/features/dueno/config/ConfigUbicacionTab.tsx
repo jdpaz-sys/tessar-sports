@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { type ClipboardEvent, type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useSedeActiva } from "@/webapp/features/dueno/sedes/SedeActivaContext";
 import { updateDuenoComplejo } from "@/webapp/api/duenoConfig";
 import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
 import { useTransientBanner } from "@/webapp/hooks/useTransientBanner";
@@ -79,6 +80,7 @@ interface ConfigUbicacionTabProps {
 }
 
 export function ConfigUbicacionTab({ complejo }: ConfigUbicacionTabProps) {
+  const { actualizarResumen } = useSedeActiva();
   const [server, setServer] = useState(complejo);
   const [fields, setFields] = useState(() => locationFields(complejo));
   const [pasted, setPasted] = useState<string | null>(null);
@@ -353,6 +355,7 @@ export function ConfigUbicacionTab({ complejo }: ConfigUbicacionTabProps) {
       if (controller.signal.aborted) {
         return;
       }
+      void actualizarResumen();
       setFields(locationFields(saved));
       setPasted(null);
       cancelGps();
@@ -393,7 +396,7 @@ export function ConfigUbicacionTab({ complejo }: ConfigUbicacionTabProps) {
         >
           <div className="space-y-3 p-5">
             <div className="flex items-center gap-2.5">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#FEF3C7] text-[#F59E0B]">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[#124696]">
                 <MapPin aria-hidden="true" className="size-5" />
               </span>
               <h2 id="cfg-location-tip-title" className="text-base font-bold">

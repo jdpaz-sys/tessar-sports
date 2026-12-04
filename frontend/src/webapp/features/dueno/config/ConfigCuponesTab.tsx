@@ -13,6 +13,9 @@ import {
   getDuenoCupones,
   updateDuenoCupon,
 } from "@/webapp/api/duenoOperacionConfig";
+import type { ReactNode } from "react";
+import { useSedeActiva } from "@/webapp/features/dueno/sedes/SedeActivaContext";
+import { PlanQuotaBanner, planQuotaError, usePlanQuota } from "./PlanQuotaBanner";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
 import { CuponFormDrawer } from "@/webapp/features/dueno/config/CuponFormDrawer";
 import {
@@ -26,13 +29,15 @@ import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import type { DuenoCuponItem } from "@/webapp/types/dueno";
 
 export function ConfigCuponesTab() {
+  const { actualizarResumen } = useSedeActiva();
+  const quota = usePlanQuota("LIMITE_PLAN_CUPONES");
   const cuponesSwr = useSwrResource(DUENO_CACHE_KEYS.cupones, getDuenoCupones);
   const cupones = cuponesSwr.data ?? [];
 
   const { feedbackBanner, showTransientBanner } = useTransientBanner(5_000);
   const togglesRef = useRef(new Set<string>());
   const [togglingIds, setTogglingIds] = useState<ReadonlySet<string>>(new Set());
-  const [toggleError, setToggleError] = useState<string | null>(null);
+  const [toggleError, setToggleError] = useState<ReactNode>(null);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingCupon, setEditingCupon] = useState<DuenoCuponItem | null>(null);
@@ -49,7 +54,7 @@ export function ConfigCuponesTab() {
   };
 
   const handleToggleActivo = async (cupon: DuenoCuponItem) => {
-    if (togglesRef.current.has(cupon.id)) return;
+    if (togglesRef.current.has(cupon.id) || (drawerOpen && editingCupon?.id === cupon.id)) return;
     const nextActivo = !cupon.activo;
     setToggleError(null);
     togglesRef.current.add(cupon.id);
@@ -57,6 +62,7 @@ export function ConfigCuponesTab() {
 
     try {
       await updateDuenoCupon(cupon.id, { activo: nextActivo });
+      void actualizarResumen();
       showTransientBanner(
         nextActivo
           ? `Cupón ${cupon.codigo} activado.`
@@ -66,7 +72,7 @@ export function ConfigCuponesTab() {
       if (!isAbortError(err)) {
         setToggleError(
           err instanceof ApiClientError
-            ? err.message
+            ? planQuotaError(err) ?? err.message
             : "No se pudo cambiar el estado del cupón."
         );
       }
@@ -98,6 +104,8 @@ export function ConfigCuponesTab() {
           <span>Nuevo cupón</span>
         </button>
       </div>
+
+      <PlanQuotaBanner quota={quota} />
 
       {feedbackBanner && (
         <output className="flex items-center gap-2.5 rounded-2xl border border-[#16A34A]/30 bg-[#DCFCE7] px-4 py-3 text-sm font-semibold text-[#16A34A]">

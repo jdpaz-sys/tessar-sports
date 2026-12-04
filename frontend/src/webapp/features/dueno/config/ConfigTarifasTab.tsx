@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from "react";
 import { DUENO_CACHE_KEYS } from "@/webapp/api/dueno";
 import { getDuenoCanchas } from "@/webapp/api/duenoConfig";
 import { deleteDuenoTarifa, getAllDuenoTarifas, updateDuenoTarifa } from "@/webapp/api/duenoHorariosTarifas";
+import { useSedeActiva } from "@/webapp/features/dueno/sedes/SedeActivaContext";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
 import { DuenoErrorState } from "@/webapp/features/dueno/components/DuenoInicioSkeleton";
 import {
@@ -23,7 +24,7 @@ import type { DuenoCanchaItem, DuenoTarifaFranjaItem } from "@/webapp/types/duen
 const BADGE_STYLES: Record<TarifaBadgeTone, string> = {
   green: "border-[#16A34A]/25 bg-[#DCFCE7] text-[#16A34A]",
   blue: "border-[#124696]/20 bg-[#EFF6FF] text-[#124696]",
-  amber: "border-[#F59E0B]/35 bg-[#FEF3C7] text-[#B45309]",
+  amber: "border-slate-200 bg-slate-100 text-slate-700",
 };
 
 function formatApiError(err: unknown, fallback: string): string {
@@ -35,6 +36,7 @@ function formatApiError(err: unknown, fallback: string): string {
 }
 
 export function ConfigTarifasTab() {
+  const { actualizarResumen } = useSedeActiva();
   const tarifasSwr = useSwrResource(DUENO_CACHE_KEYS.tarifas, getAllDuenoTarifas);
   const canchasSwr = useSwrResource(DUENO_CACHE_KEYS.canchas, getDuenoCanchas);
 
@@ -102,6 +104,7 @@ export function ConfigTarifasTab() {
     const nextActiva = !tarifa.activa;
     try {
       await updateDuenoTarifa(tarifa.id, { activa: nextActiva });
+      void actualizarResumen();
       showTransientBanner(nextActiva ? "Tarifa activada." : "Tarifa marcada como inactiva.");
     } catch (err: unknown) {
       if (!isAbortError(err)) setActionError(formatApiError(err, "No se pudo actualizar el estado de la tarifa."));
@@ -116,6 +119,7 @@ export function ConfigTarifasTab() {
     markBusy(tarifa.id, true);
     try {
       await deleteDuenoTarifa(tarifa.id);
+      void actualizarResumen();
       setConfirmDeleteId(null);
       showTransientBanner("Tarifa eliminada correctamente.");
     } catch (err: unknown) {
@@ -261,7 +265,7 @@ export function ConfigTarifasTab() {
                         {badge.label}
                       </span>
                       {showPromoChip && (
-                        <span className="inline-flex items-center rounded-full border border-[#F59E0B]/35 bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-bold text-[#B45309]">
+                        <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
                           Hora muerta
                         </span>
                       )}
@@ -325,7 +329,10 @@ export function ConfigTarifasTab() {
           existingTarifas={tarifas}
           defaultCanchaId={defaultCreateCanchaId}
           onClose={() => setDrawerOpen(false)}
-          onSaved={showTransientBanner}
+          onSaved={(message) => {
+            void actualizarResumen();
+            showTransientBanner(message);
+          }}
         />
       )}
     </div>

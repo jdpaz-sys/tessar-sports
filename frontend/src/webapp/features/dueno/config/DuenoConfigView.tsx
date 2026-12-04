@@ -31,7 +31,7 @@ export function DuenoConfigSkeleton() {
           <div className="h-7 w-64 animate-pulse rounded-lg bg-[#E5E7EB]" />
           <div className="h-4 w-44 animate-pulse rounded bg-[#E5E7EB]/70" />
         </div>
-        <div className="h-8 w-36 animate-pulse rounded-full bg-[#FEF3C7]" />
+        <div className="h-8 w-36 animate-pulse rounded-full bg-slate-100" />
       </div>
       <div className="h-12 w-full animate-pulse rounded-2xl border border-[#E5E7EB] bg-white" />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
@@ -110,12 +110,12 @@ export function DuenoConfigView() {
               <span>Publicado</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F59E0B] bg-[#FEF3C7] px-3 py-1.5 text-xs font-bold text-[#92400E]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700">
               <span
                 aria-hidden="true"
-                className="h-2 w-2 rounded-full bg-[#F59E0B]"
+                className="h-2 w-2 rounded-full bg-slate-500"
               />
-              <span>En proceso · No visible</span>
+              <span>En configuración</span>
             </span>
           )}
         </div>
@@ -167,7 +167,7 @@ export function DuenoConfigView() {
         {activeTab === "tarifas" && <ConfigTarifasTab />}
         {activeTab === "cobros" && <ConfigCobrosTab />}
         {activeTab === "cupones" && <ConfigCuponesTab />}
-        {activeTab === "recepcionistas" && <ConfigRecepcionistasTab />}
+        {activeTab === "recepcionistas" && <ConfigRecepcionistasTab contactoId={complejo.contacto_recepcionista_id} />}
       </div>
     </div>
   );
