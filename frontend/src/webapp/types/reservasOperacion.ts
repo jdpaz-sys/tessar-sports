@@ -30,3 +30,17 @@ export type ReservaOperativaDetalle = Omit<
 
 export const METODOS_PAGO_SALDO = ["EFECTIVO", "YAPE", "PLIN", "TRANSFERENCIA", "TARJETA", "OTRO"] as const;
 export type MetodoPagoSaldo = (typeof METODOS_PAGO_SALDO)[number];
+
+export type CanchaAgenda = { id: string; nombre: string; activa: boolean };
+
+export type RangoAgenda = { cancha_id: string; inicio: string; fin: string };
+
+export type CrearReservaExterna = RangoAgenda & {
+  cliente_externo_nombre: string;
+  cliente_externo_telefono?: string;
+  monto_total?: number;
+  monto_adelanto?: number;
+  notas?: string;
+};
+
+export type CrearBloqueo = RangoAgenda & { motivo_bloqueo: string };

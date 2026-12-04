@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect } from "react";
-import { BottomNav, resolveNavItems } from "@/webapp/components/BottomNav";
+import { AGENDA_ROUTE, BottomNav, resolveNavItems } from "@/webapp/components/BottomNav";
 import { Sidebar } from "@/webapp/components/Sidebar";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
 import { isRecepcionistaRoute, VALIDAR_ROUTE } from "@/webapp/features/auth/loginRedirect";
@@ -23,7 +23,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const { user, status, isAuthenticated } = useAuth();
   const router = useRouter();
   const recepcionista = user?.rol === "RECEPCIONISTA";
-  const accesoRestringido = recepcionista && pathname !== "/login" && !isRecepcionistaRoute(pathname);
+  const accesoRestringido = recepcionista && pathname !== "/login" &&
+    pathname !== AGENDA_ROUTE && !isRecepcionistaRoute(pathname);
 
   useEffect(() => {
     if (accesoRestringido) router.replace(VALIDAR_ROUTE);

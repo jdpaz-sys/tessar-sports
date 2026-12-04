@@ -2,7 +2,6 @@
 
 import {
   BarChart3,
-  CalendarDays,
   UserCog,
 } from "lucide-react";
 import Image from "next/image";
@@ -16,7 +15,7 @@ import {
   getDuenoSolicitudesPorValidar,
 } from "@/webapp/api/dueno";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
-import { BottomNav, resolveNavItems } from "@/webapp/components/BottomNav";
+import { AGENDA_ROUTE, BottomNav, resolveNavItems } from "@/webapp/components/BottomNav";
 import { getInitials, Sidebar } from "@/webapp/components/Sidebar";
 import { getSessionScope } from "@/webapp/api/storage";
 import { SedeActivaProvider, useSedeActiva } from "../sedes/SedeActivaContext";
@@ -71,9 +70,7 @@ function PanelShell({ children, complejo, subtitle, pendientes = 0 }: DuenoShell
   );
 
   const desktopNavItems = owner ? [
-    ...mobileNavItems.slice(0, 1),
-    { label: "Agenda", href: "/dueno/agenda", icon: CalendarDays },
-    ...mobileNavItems.slice(1),
+    ...mobileNavItems,
     { label: "Reportes", href: "/dueno/reportes", icon: BarChart3 },
     { label: "Cuenta", href: "/cuenta", icon: UserCog },
   ] : mobileNavItems;
@@ -153,7 +150,7 @@ export function DuenoShell({ children }: DuenoShellProps) {
   const { user } = useAuth();
   const scope = getSessionScope();
   if (user?.rol === "RECEPCIONISTA") {
-    if (!isRecepcionistaRoute(pathname)) return null;
+    if (pathname !== AGENDA_ROUTE && !isRecepcionistaRoute(pathname)) return null;
     return (
       <PanelShell subtitle={user.complejo_nombre || "Recepción"}>
         <div key={`${user.id}:${scope}:${user.complejo_id ?? ""}`}>{children}</div>

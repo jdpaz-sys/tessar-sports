@@ -90,11 +90,12 @@ export function ContactoReserva({ reserva }: {
   );
 }
 
-export function DialogoOperativo({ titulo, cerrar, children, amplio = false, ocupado = false }: {
+export function DialogoOperativo({ titulo, cerrar, children, amplio = false, lateral = false, ocupado = false }: {
   titulo: string;
   cerrar: () => void;
   children: ReactNode;
   amplio?: boolean;
+  lateral?: boolean;
   ocupado?: boolean;
 }) {
   const id = useId();
@@ -105,9 +106,13 @@ export function DialogoOperativo({ titulo, cerrar, children, amplio = false, ocu
     return () => dialog?.close();
   }, []);
 
+  const posicion = lateral
+    ? "inset-x-0 bottom-0 mt-auto max-h-[94dvh] w-full max-w-none rounded-t-2xl sm:inset-y-0 sm:right-0 sm:left-auto sm:m-0 sm:h-dvh sm:max-h-dvh sm:max-w-lg sm:rounded-none"
+    : `inset-0 m-auto max-h-[100dvh] ${amplio ? "h-dvh max-w-none w-screen" : "w-[calc(100%-2rem)] max-w-lg rounded-2xl"}`;
+
   return (
     <dialog ref={ref} aria-labelledby={id} onCancel={(event) => { event.preventDefault(); if (!ocupado) cerrar(); }}
-      className={`fixed inset-0 m-auto max-h-[100dvh] overflow-auto border border-slate-200 bg-white p-0 text-[#0B2239] shadow-2xl backdrop:bg-[#0B2239]/80 ${amplio ? "h-dvh max-w-none w-screen" : "w-[calc(100%-2rem)] max-w-lg rounded-2xl"}`}>
+      className={`fixed overflow-auto border border-slate-200 bg-white p-0 text-[#0B2239] shadow-2xl backdrop:bg-[#0B2239]/80 ${posicion}`}>
       <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white p-4">
         <h2 id={id} className="text-lg font-extrabold">{titulo}</h2>
         <button type="button" className={secundario} onClick={cerrar} disabled={ocupado}>Cerrar</button>

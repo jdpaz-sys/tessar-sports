@@ -3,6 +3,7 @@
 import {
   Building2,
   CalendarCheck2,
+  CalendarDays,
   CheckCircle2,
   Compass,
   House,
@@ -18,6 +19,8 @@ import {
 import Link from "next/link";
 import { ESCANEAR_ROUTE, VALIDAR_ROUTE } from "@/webapp/features/auth/loginRedirect";
 import type { UserRole } from "@/webapp/types/auth";
+
+export const AGENDA_ROUTE = "/dueno/agenda";
 
 export interface NavItemConfig {
   label: string;
@@ -42,6 +45,7 @@ export function resolveNavItems(
   }
 
   const operacion = [
+    { label: "Agenda", href: AGENDA_ROUTE, icon: CalendarDays },
     { label: "Validar", href: VALIDAR_ROUTE, icon: CheckCircle2 },
     { label: "Escáner QR", href: ESCANEAR_ROUTE, icon: ScanLine },
   ];
