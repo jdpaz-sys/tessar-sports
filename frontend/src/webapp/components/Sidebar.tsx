@@ -104,9 +104,10 @@ export function Sidebar({
           <Image
             src={SITE_CONFIG.media.logo}
             alt={SITE_CONFIG.shortName}
-            width={28}
-            height={28}
-            className="h-7 w-7 object-contain"
+            width={512}
+            height={336}
+            unoptimized
+            className="h-auto w-8 object-contain"
           />
         </div>
         <div className="min-w-0 flex-1">

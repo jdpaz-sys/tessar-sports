@@ -115,10 +115,11 @@ export function AdminAccesoView() {
             <Image
               src={SITE_CONFIG.media.logo}
               alt={SITE_CONFIG.shortName}
-              width={32}
-              height={32}
+              width={512}
+              height={336}
+              unoptimized
               priority
-              className="h-8 w-8 object-contain"
+              className="h-auto w-9 object-contain"
             />
           </div>
           <h1 className="text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">

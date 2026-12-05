@@ -29,9 +29,10 @@ export default function RegistroPage() {
             <Image
               src={SITE_CONFIG.media.logo}
               alt={SITE_CONFIG.shortName}
-              width={32}
-              height={32}
-              className="h-8 w-8 object-contain"
+              width={512}
+              height={336}
+              unoptimized
+              className="h-auto w-9 object-contain"
             />
           </div>
           <h1 className="text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">

@@ -43,10 +43,11 @@ export function LoginBrandPanel() {
             <Image
               src={SITE_CONFIG.media.logo}
               alt={SITE_CONFIG.shortName}
-              width={28}
-              height={28}
+              width={512}
+              height={336}
+              unoptimized
               priority
-              className="h-7 w-7 object-contain"
+              className="h-auto w-8 object-contain"
             />
           </span>
           <div>

@@ -21,7 +21,7 @@ export const SITE_CONFIG = {
     ownersAnchor: "#duenos",
   },
   media: {
-    logo: "/media/logo-digibyte-futbol.png",
+    logo: "/media/logo-ds.webp",
     heroDesktopMp4: "/media/hero-cancha-desktop-final.mp4",
     heroDesktopPoster: "/media/hero-poster-desktop-final.webp",
     heroMobileMp4: "/media/hero-cancha-mobile-final.mp4",

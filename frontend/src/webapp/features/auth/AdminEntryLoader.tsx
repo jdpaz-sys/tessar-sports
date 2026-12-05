@@ -30,10 +30,11 @@ export function AdminEntryLoader({
           <Image
             src={SITE_CONFIG.media.logo}
             alt={SITE_CONFIG.shortName}
-            width={36}
-            height={36}
+            width={512}
+            height={336}
+            unoptimized
             priority
-            className="h-9 w-9 object-contain"
+            className="h-auto w-10 object-contain"
           />
         </div>
         <p className="text-sm font-medium text-[#475569]">{label}</p>

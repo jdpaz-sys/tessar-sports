@@ -122,9 +122,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 <Image
                   src={SITE_CONFIG.media.logo}
                   alt={SITE_CONFIG.shortName}
-                  width={20}
-                  height={20}
-                  className="h-5 w-5 object-contain"
+                  width={512}
+                  height={336}
+                  unoptimized
+                  className="h-auto w-6 object-contain"
                 />
               </span>
               <span className="min-w-0">
