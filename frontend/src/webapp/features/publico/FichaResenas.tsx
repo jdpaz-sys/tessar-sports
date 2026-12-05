@@ -5,15 +5,20 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { listarResenasPublicas } from "@/webapp/api/publico";
 import { formatDateLima } from "@/webapp/lib/peruFormat";
 import type { ResenasPublicas } from "@/webapp/types/publico";
+import { MICRO_CLICK } from "./CelebracionDeportiva";
 
 const limite = 6;
-const pageButton = "inline-flex min-h-11 items-center justify-center gap-1 rounded-full border border-slate-300 px-3 text-sm font-semibold hover:bg-slate-100 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[#124696]";
+const pageButton = `inline-flex min-h-11 items-center justify-center gap-1 rounded-full border border-slate-300 px-3 text-sm font-semibold hover:bg-slate-100 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[#124696] ${MICRO_CLICK}`;
 
 export function irAResenas(event: MouseEvent<HTMLAnchorElement>) {
   const seccion = document.getElementById("resenas");
   if (!seccion || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  window.history.replaceState(null, "", "#resenas");
+  window.history.replaceState(
+    window.history.state,
+    "",
+    `${window.location.pathname}${window.location.search}#resenas`
+  );
   seccion.focus({ preventScroll: true });
   seccion.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
 }

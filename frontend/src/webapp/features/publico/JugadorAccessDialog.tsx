@@ -18,6 +18,7 @@ import { isValidPeruMobile, PERU_PHONE_ERROR_MESSAGE } from "@/webapp/lib/peruPh
 import { ApiClientError } from "@/webapp/types/api";
 import type { UserRole } from "@/webapp/types/auth";
 import { SocialAuthSection } from "./SocialAuthSection";
+import { MICRO_CLICK } from "./CelebracionDeportiva";
 
 const reasons = {
   acceso: "Ingresa o crea tu cuenta de jugador",
@@ -40,7 +41,7 @@ const tabs = { login: "Iniciar sesión", register: "Crear cuenta" };
 type Mode = keyof typeof tabs;
 type Field = "nombre_completo" | "email" | "password" | "telefono" | "aceptar_terminos_globales";
 
-const primary = "inline-flex min-h-11 items-center justify-center rounded-full bg-[#0B2239] px-4 py-2 text-center text-sm font-semibold text-white hover:bg-[#124696] disabled:opacity-60";
+const primary = `inline-flex min-h-11 items-center justify-center rounded-full bg-[#0B2239] px-4 py-2 text-center text-sm font-semibold text-white hover:bg-[#124696] disabled:opacity-60 ${MICRO_CLICK}`;
 const focus = "focus-visible:border-[#124696] focus-visible:ring-2 focus-visible:ring-[#124696]/25 focus-visible:outline-none";
 const input = `min-h-11 w-full rounded-xl border border-slate-300 px-3 py-2 text-base aria-invalid:border-red-600 ${focus}`;
 const label = "grid gap-1 text-sm font-medium";
@@ -155,7 +156,7 @@ export function JugadorAccessDialog({
 
   function fieldError(field: Field) {
     return errors[field] ? (
-      <span id={`${id}-${field}-error`} className="text-xs font-medium text-red-700">{errors[field]}</span>
+      <span id={`${id}-${field}-error`} className="text-xs font-medium text-red-600">{errors[field]}</span>
     ) : null;
   }
 
@@ -275,7 +276,12 @@ export function JugadorAccessDialog({
             <X aria-hidden="true" className="size-5" />
           </button>
         </div>
-        <p id={`${id}-reason`} className="mb-4 text-sm text-slate-700">{reasons[reason]}</p>
+        <p id={`${id}-reason`} className="mb-3 text-sm text-slate-700">{reasons[reason]}</p>
+        {reason === "reservar" && (
+          <p className="mb-4 rounded-xl border border-[#16A34A]/25 bg-[#F8FAFC] px-3 py-2 text-xs font-semibold text-[#0B2239]">
+            Tu cancha, fecha y horario seleccionados se mantienen guardados mientras ingresas.
+          </p>
+        )}
 
         {status === "loading" && <p role="status" className="text-sm">Verificando sesión…</p>}
         {staff && (
@@ -305,7 +311,7 @@ export function JugadorAccessDialog({
                 <button key={tab} id={`${id}-tab-${tab}`} role="tab" type="button"
                   aria-selected={mode === tab} aria-controls={`${id}-panel`} tabIndex={mode === tab ? 0 : -1}
                   disabled={busy} onClick={() => { if (mode !== tab) switchMode(tab); }} onKeyDown={handleTabKey}
-                  className={`min-h-11 rounded-lg px-2 text-sm font-semibold ${focus} ${mode === tab ? "bg-white shadow-sm" : "text-slate-600 hover:bg-white/60"}`}>
+                  className={`min-h-11 rounded-lg px-2 text-sm font-semibold ${focus} ${MICRO_CLICK} ${mode === tab ? "bg-white shadow-sm" : "text-slate-600 hover:bg-white/60"}`}>
                   {tabs[tab]}
                 </button>
               ))}
@@ -399,7 +405,7 @@ export function JugadorAccessDialog({
             <SocialAuthSection disabled={busy} onCredential={continueWithGoogle} />
           </>
         )}
-        {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
       </div>
     </dialog>
   );
