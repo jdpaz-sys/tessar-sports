@@ -16,11 +16,17 @@ import {
 } from "@/webapp/api/dueno";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
 import { AGENDA_ROUTE, BottomNav, resolveNavItems } from "@/webapp/components/BottomNav";
+import {
+  CommandSystemOverlays,
+  MobileCommandTrigger,
+  useCommandSystem,
+} from "@/webapp/components/CommandPalette";
 import { getInitials, Sidebar } from "@/webapp/components/Sidebar";
 import { getSessionScope } from "@/webapp/api/storage";
 import { SedeActivaProvider, useSedeActiva } from "../sedes/SedeActivaContext";
 import { SedeSelector } from "../sedes/SedeSelector";
 import type { DuenoComplejoPerfil } from "@/webapp/types/dueno";
+import type { SedeDueno } from "@/webapp/types/duenoPlan";
 import { isRecepcionistaRoute, VALIDAR_ROUTE } from "@/webapp/features/auth/loginRedirect";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
 
@@ -29,7 +35,7 @@ interface DuenoShellProps {
 }
 
 function DuenoShellInner({ children }: DuenoShellProps) {
-  const { sedeActiva, cargando, error } = useSedeActiva();
+  const { sedeActiva, resumen, cargando, error, seleccionarSede } = useSedeActiva();
   const { data: complejo } = useSwrResource(
     DUENO_CACHE_KEYS.complejo,
     getDuenoComplejo,
@@ -42,8 +48,16 @@ function DuenoShellInner({ children }: DuenoShellProps) {
   );
 
   return (
-    <PanelShell complejo={complejo} subtitle={complejo?.nombre?.trim() || sedeActiva?.nombre || "Panel Dueño"}
-      pendientes={porValidarData?.total ?? 0}>
+    <PanelShell
+      complejo={complejo}
+      subtitle={complejo?.nombre?.trim() || sedeActiva?.nombre || "Panel Dueño"}
+      pendientes={porValidarData?.total ?? 0}
+      sedes={resumen?.complejos}
+      sedeActivaId={sedeActiva?.id}
+      onSelectSede={(id) => {
+        void seleccionarSede(id);
+      }}
+    >
       {sedeActiva
         ? <div key={sedeActiva.id}>{children}</div>
         : cargando
@@ -53,14 +67,34 @@ function DuenoShellInner({ children }: DuenoShellProps) {
   );
 }
 
-function PanelShell({ children, complejo, subtitle, pendientes = 0 }: DuenoShellProps & {
+function PanelShell({
+  children,
+  complejo,
+  subtitle,
+  pendientes = 0,
+  sedes,
+  sedeActivaId,
+  onSelectSede,
+}: DuenoShellProps & {
   complejo?: DuenoComplejoPerfil;
   subtitle: string;
   pendientes?: number;
+  sedes?: readonly SedeDueno[];
+  sedeActivaId?: string;
+  onSelectSede?: (id: string) => void;
 }) {
   const pathname = usePathname();
   const { user, isAuthenticated } = useAuth();
   const owner = user?.rol === "DUENO";
+
+  const cmd = useCommandSystem({
+    enabled: Boolean(user?.rol === "DUENO" || user?.rol === "RECEPCIONISTA"),
+    rol: user?.rol ?? null,
+    pendientesValidar: pendientes,
+    sedes: owner ? sedes : undefined,
+    sedeActivaId: owner ? sedeActivaId : undefined,
+    onSelectSede: owner ? onSelectSede : undefined,
+  });
 
   const mobileNavItems = useMemo(
     () => resolveNavItems(user?.rol ?? null, isAuthenticated).map((item) =>
@@ -81,13 +115,13 @@ function PanelShell({ children, complejo, subtitle, pendientes = 0 }: DuenoShell
   return (
     <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#111827]">
       {/* Header compacto superior exclusivo en móvil (< 1024px) */}
-      <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-white/95 backdrop-blur-sm lg:hidden">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md lg:hidden">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-4">
           <Link
             href={owner ? "/dueno" : VALIDAR_ROUTE}
             className="flex min-h-11 min-w-0 items-center gap-2.5"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-[#0B2239]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-[#0B2239]">
               <Image
                 src={SITE_CONFIG.media.logo}
                 alt={SITE_CONFIG.shortName}
@@ -96,38 +130,44 @@ function PanelShell({ children, complejo, subtitle, pendientes = 0 }: DuenoShell
                 className="h-5 w-5 object-contain"
               />
             </span>
-            <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
+            <span className="truncate text-sm font-bold tracking-tight text-[#0B2239]">
               {subtitle}
             </span>
           </Link>
 
-          {owner && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <MobileCommandTrigger onClick={cmd.openPalette} />
+
+            {owner && (
+              <Link
+                href="/dueno/reportes"
+                aria-label="Reportes"
+                aria-current={isReportesActive ? "page" : undefined}
+                className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold text-[#124696] transition-colors hover:bg-blue-50 ${
+                  isReportesActive ? "border-[#124696] bg-blue-50" : "border-slate-200/90"
+                }`}
+              >
+                <BarChart3 size={16} aria-hidden="true" />
+                <span className="hidden min-[380px]:inline">Reportes</span>
+              </Link>
+            )}
+
             <Link
-              href="/dueno/reportes"
-              aria-current={isReportesActive ? "page" : undefined}
-              className={`ml-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold text-[#124696] hover:bg-blue-50 ${
-                isReportesActive ? "border-[#124696] bg-blue-50" : "border-slate-200"
+              href="/cuenta"
+              aria-label="Ir a mi cuenta"
+              aria-current={isCuentaActive ? "page" : undefined}
+              className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                isCuentaActive
+                  ? "border-[#124696] bg-[#EFF6FF] text-[#124696]"
+                  : "border-slate-200/90 bg-[#F8FAFC] text-[#0B2239] hover:bg-slate-100"
               }`}
             >
-              <BarChart3 size={16} aria-hidden="true" />
-              Reportes
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#DCFCE7] text-[11px] font-bold text-[#16A34A]">
+                {getInitials(user?.nombre_completo)}
+              </span>
+              <span className="hidden sm:inline">Cuenta</span>
             </Link>
-          )}
-          <Link
-            href="/cuenta"
-            aria-label="Ir a mi cuenta"
-            aria-current={isCuentaActive ? "page" : undefined}
-            className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-              isCuentaActive
-                ? "border-[#124696] bg-[#EFF6FF] text-[#124696]"
-                : "border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] hover:bg-slate-100"
-            }`}
-          >
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#DCFCE7] text-[11px] font-bold text-[#16A34A]">
-              {getInitials(user?.nombre_completo)}
-            </span>
-            <span>Cuenta</span>
-          </Link>
+          </div>
         </div>
       </header>
 
@@ -138,13 +178,15 @@ function PanelShell({ children, complejo, subtitle, pendientes = 0 }: DuenoShell
         pathname={pathname}
         subtitle={subtitle}
         showLandingLink={false}
+        onOpenCommandPalette={cmd.openPalette}
+        onOpenShortcuts={cmd.openShortcuts}
       />
 
       {/* Contenedor principal con safe area inferior para no tapar el último partido */}
       <div className="min-h-screen min-h-[100dvh] pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-60">
         <main className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
           {owner && (
-            <div className="mb-5 rounded-2xl border border-slate-200 bg-white p-3 sm:mb-7 sm:px-5">
+            <div className="mb-5 rounded-2xl border border-slate-200/85 bg-white p-3 shadow-[0_1px_2px_rgba(11,34,57,0.04)] sm:mb-7 sm:px-5">
               <SedeSelector perfil={complejo} />
             </div>
           )}
@@ -154,6 +196,16 @@ function PanelShell({ children, complejo, subtitle, pendientes = 0 }: DuenoShell
 
       {/* Barra inferior fija en móvil (< 1024px) */}
       <BottomNav items={mobileNavItems} pathname={pathname} />
+
+      <CommandSystemOverlays
+        commands={cmd.commands}
+        paletteOpen={cmd.paletteOpen}
+        setPaletteOpen={cmd.setPaletteOpen}
+        shortcutsOpen={cmd.shortcutsOpen}
+        setShortcutsOpen={cmd.setShortcutsOpen}
+        chordPending={cmd.chordPending}
+        executeItem={cmd.executeItem}
+      />
     </div>
   );
 }

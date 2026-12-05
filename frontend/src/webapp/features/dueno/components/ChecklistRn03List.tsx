@@ -13,12 +13,12 @@ export function ChecklistRn03List({
 }: ChecklistRn03ListProps) {
   return (
     <div>
-      <ul className="divide-y divide-[#E5E7EB] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white">
+      <ul className="divide-y divide-slate-200/80 overflow-hidden rounded-2xl border border-slate-200/85 bg-white">
         {steps.map((step) => (
           <li key={step.id}>
             <Link
               href={step.href}
-              className="group flex min-h-14 items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[#F8FAFC]"
+              className="group flex min-h-14 items-center justify-between gap-3 px-4 py-3 transition-colors duration-150 hover:bg-[#F8FAFC] focus-visible:ring-2 focus-visible:ring-[#124696]/30 focus-visible:outline-none motion-reduce:transition-none"
             >
               <div className="flex min-w-0 items-center gap-3">
                 <span

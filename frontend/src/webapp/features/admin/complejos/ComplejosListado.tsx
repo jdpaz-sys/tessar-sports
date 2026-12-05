@@ -2,6 +2,7 @@ import { AlarmClock, Building2, ChevronLeft, ChevronRight, Plus } from "lucide-r
 import type { ComplejoItem } from "@/webapp/types/admin";
 import type { Dispatch, SetStateAction } from "react";
 import { formatSoles, formatDateLima } from "@/webapp/lib/peruFormat";
+import { formatPeruPhoneWithPrefix } from "@/webapp/lib/peruPhone";
 import { isExpiringWithin7Days, getExpirationPrefix } from "./complejoHelpers";
 import { EstadoSuscripcionBadge, ComplejoEstadoCircleIcon, PeriodicidadTag } from "./ComplejoIndicadores";
 import { ComplejosListSkeleton } from "./ComplejoSkeletons";
@@ -206,8 +207,8 @@ export function ComplejosListado({
                             {complejo.dueno.email}
                           </p>
                           {complejo.dueno.telefono && (
-                            <p className="tabular-mono mt-0.5 text-xs text-[#475569]">
-                              {complejo.dueno.telefono}
+                            <p className="tabular-nums mt-0.5 text-xs text-[#475569]">
+                              {formatPeruPhoneWithPrefix(complejo.dueno.telefono)}
                             </p>
                           )}
                         </td>

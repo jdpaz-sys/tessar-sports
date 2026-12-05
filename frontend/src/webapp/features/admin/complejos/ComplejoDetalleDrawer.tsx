@@ -3,6 +3,7 @@ import type { ComplejoDetalleResponse } from "@/webapp/types/admin";
 import { ApiClientError } from "@/webapp/types/api";
 import type { ReactNode } from "react";
 import { formatSoles, formatDateLima } from "@/webapp/lib/peruFormat";
+import { formatPeruPhoneWithPrefix } from "@/webapp/lib/peruPhone";
 import { getExpirationPrefix } from "./complejoHelpers";
 import { EstadoSuscripcionBadge, PeriodicidadTag } from "./ComplejoIndicadores";
 import { ComplejoDetailSkeleton } from "./ComplejoSkeletons";
@@ -229,16 +230,16 @@ export function ComplejoDetalleDrawer({
                       {complejoDetail.dueno.telefono && (
                         <span className="inline-flex items-center gap-1.5">
                           <Phone className="h-3.5 w-3.5 shrink-0 text-[#64748B]" />
-                          <span className="tabular-mono font-medium text-[#0F172A]">
-                            {complejoDetail.dueno.telefono}
+                          <span className="tabular-nums font-medium text-[#0F172A]">
+                            {formatPeruPhoneWithPrefix(complejoDetail.dueno.telefono)}
                           </span>
                         </span>
                       )}
                       {complejoDetail.telefono_contacto &&
                         complejoDetail.telefono_contacto !==
                           complejoDetail.dueno.telefono && (
-                          <span className="tabular-mono text-[#64748B]">
-                            · Sede: {complejoDetail.telefono_contacto}
+                          <span className="tabular-nums text-[#64748B]">
+                            · Sede: {formatPeruPhoneWithPrefix(complejoDetail.telefono_contacto)}
                           </span>
                         )}
                     </div>

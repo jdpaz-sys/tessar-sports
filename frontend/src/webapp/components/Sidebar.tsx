@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, LogIn, LogOut } from "lucide-react";
+import { ArrowUpRight, Keyboard, LogIn, LogOut, Search } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -18,6 +18,8 @@ interface SidebarProps {
   variant?: "light" | "dark";
   subtitle?: string;
   showLandingLink?: boolean;
+  onOpenCommandPalette?: () => void;
+  onOpenShortcuts?: () => void;
 }
 
 function getRoleBadgeLabel(rol: string | undefined): string {
@@ -56,6 +58,8 @@ export function Sidebar({
   variant = "light",
   subtitle,
   showLandingLink = true,
+  onOpenCommandPalette,
+  onOpenShortcuts,
 }: SidebarProps) {
   const { user, isAuthenticated, signOut } = useAuth();
   const router = useRouter();
@@ -134,6 +138,59 @@ export function Sidebar({
           )}
         </div>
       </div>
+
+      {onOpenCommandPalette && (
+        <div
+          className={`flex items-center gap-1.5 px-3 pt-3 ${
+            isDark ? "" : "px-3.5"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            className={`flex min-h-10 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-[#124696]/40 focus-visible:outline-none motion-reduce:transform-none motion-reduce:transition-none ${
+              isDark
+                ? "border-white/12 bg-white/[0.06] text-slate-300 hover:border-white/25 hover:bg-white/[0.11] hover:text-white"
+                : "border-slate-200/90 bg-[#F8FAFC] text-slate-600 hover:border-[#124696]/35 hover:bg-white hover:text-[#0B2239]"
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <Search
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  isDark ? "text-slate-400" : "text-[#124696]"
+                }`}
+                aria-hidden="true"
+              />
+              <span className="truncate">Ir a o buscar…</span>
+            </span>
+            <kbd
+              className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                isDark
+                  ? "bg-white/12 text-slate-200"
+                  : "border border-slate-200 bg-white text-slate-600"
+              }`}
+            >
+              ⌘K
+            </kbd>
+          </button>
+
+          {onOpenShortcuts && (
+            <button
+              type="button"
+              onClick={onOpenShortcuts}
+              aria-label="Ver atajos de teclado"
+              title="Atajos de teclado (?)"
+              className={`flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl border transition-colors focus-visible:ring-2 focus-visible:ring-[#124696]/40 focus-visible:outline-none ${
+                isDark
+                  ? "border-white/12 bg-white/[0.05] text-slate-300 hover:border-white/25 hover:bg-white/[0.11] hover:text-white"
+                  : "border-slate-200/90 bg-[#F8FAFC] text-slate-600 hover:border-[#124696]/35 hover:bg-white hover:text-[#0B2239]"
+              }`}
+            >
+              <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {items.map((item) => {

@@ -2,7 +2,7 @@
 
 import { CalendarDays, ChevronLeft, ChevronRight, CircleCheck, Clock3, Lock, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { listarAgendaDiaria, listarCanchasAgenda } from "@/webapp/api/reservasOperacion";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
@@ -67,6 +67,8 @@ function TurnoAgenda({ turno, dueno, abrir }: {
 export function AgendaView() {
   const { user } = useAuth();
   const dueno = user?.rol === "DUENO";
+  const router = useRouter();
+  const pathname = usePathname();
   const search = useSearchParams();
   const [fecha, setFecha] = useState(getTodayIsoDateLima);
   const [cancha, setCancha] = useState("");
@@ -79,10 +81,14 @@ export function AgendaView() {
   const externa = search.get("nueva") === "externa";
 
   function cambiarExterna(abrir: boolean) {
-    const url = new URL(window.location.href);
-    if (abrir) url.searchParams.set("nueva", "externa");
-    else if (url.searchParams.get("nueva") === "externa") url.searchParams.delete("nueva");
-    window.history.replaceState(null, "", url);
+    const params = new URLSearchParams(search.toString());
+    if (abrir) {
+      params.set("nueva", "externa");
+    } else {
+      params.delete("nueva");
+    }
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }
 
   useEffect(() => {

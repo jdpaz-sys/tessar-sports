@@ -22,6 +22,7 @@ import { useSwrResource } from "@/webapp/api/useSwrResource";
 import { MetodoPagoFormDrawer } from "@/webapp/features/dueno/config/MetodoPagoFormDrawer";
 import { getMetodoPagoBrandBadge } from "@/webapp/features/dueno/config/operacionConfigHelpers";
 import { useTransientBanner } from "@/webapp/hooks/useTransientBanner";
+import { formatPeruPhoneWithPrefix } from "@/webapp/lib/peruPhone";
 import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import type { DuenoMetodoPagoItem } from "@/webapp/types/dueno";
 
@@ -186,7 +187,13 @@ export function ConfigCobrosTab() {
                   <div className="mt-3 flex items-start justify-between gap-4">
                     <div className="min-w-0 space-y-1">
                       {metodo.titular && <p className="truncate text-sm font-bold text-[#111827] sm:text-base">{metodo.titular}</p>}
-                      {metodo.numero_destino && <p className="tabular-nums text-sm font-semibold text-[#111827]">{metodo.numero_destino}</p>}
+                      {metodo.numero_destino && (
+                        <p className="tabular-nums text-sm font-semibold text-[#111827]">
+                          {metodo.tipo === "YAPE" || metodo.tipo === "PLIN"
+                            ? formatPeruPhoneWithPrefix(metodo.numero_destino)
+                            : metodo.numero_destino}
+                        </p>
+                      )}
                       {metodo.cci && <p className="tabular-nums text-xs font-medium text-[#6B7280]">CCI: {metodo.cci}</p>}
                       {metodo.instrucciones && <p className="line-clamp-2 pt-0.5 text-xs text-[#6B7280]">{metodo.instrucciones}</p>}
                     </div>

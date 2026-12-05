@@ -2,8 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import { crearBloqueoAgenda, crearReservaExterna } from "@/webapp/api/reservasOperacion";
+import { PeruPhoneInput } from "@/webapp/components/PeruPhoneInput";
 import { ApiClientError } from "@/webapp/types/api";
 import { getTodayIsoDateLima, toCentimos } from "@/webapp/lib/peruFormat";
+import { normalizePeruPhone, validatePeruPhoneField } from "@/webapp/lib/peruPhone";
 import type { CanchaAgenda } from "@/webapp/types/reservasOperacion";
 import { moverFechaAgenda, useMutacionAgenda } from "./agendaUI";
 import { campo, DialogoOperativo, primario, secundario } from "./reservasUI";
@@ -48,6 +50,12 @@ export function AltaAgenda({ tipo, canchas, cancha, fecha, cerrar, completar, ac
       return setError("Ingresa montos válidos de hasta dos decimales. El monto recibido debe ser menor o igual al total.");
     }
 
+    const cleanTelefono = normalizePeruPhone(leer("telefono"));
+    const telefonoErr = externa ? validatePeruPhoneField(cleanTelefono) : null;
+    if (telefonoErr) {
+      return setError(telefonoErr);
+    }
+
     const rango = {
       cancha_id: canchaId,
       inicio: `${dia}T${inicio}:00-05:00`,
@@ -58,7 +66,7 @@ export function AltaAgenda({ tipo, canchas, cancha, fecha, cerrar, completar, ac
         ? crearReservaExterna({
           ...rango,
           cliente_externo_nombre: nombre,
-          cliente_externo_telefono: leer("telefono") || undefined,
+          cliente_externo_telefono: cleanTelefono || undefined,
           monto_total: total,
           monto_adelanto: adelanto,
           notas: leer("notas") || undefined,
@@ -109,10 +117,16 @@ export function AltaAgenda({ tipo, canchas, cancha, fecha, cerrar, completar, ac
                   <span>Nombre del cliente</span>
                   <input name="nombre" required maxLength={150} className={campo} />
                 </label>
-                <label className="block space-y-1 text-sm font-bold">
-                  <span>Teléfono (opcional)</span>
-                  <input name="telefono" type="tel" maxLength={20} className={campo} />
-                </label>
+                <div className="space-y-1">
+                  <label htmlFor="alta-agenda-telefono" className="block text-sm font-bold">
+                    Teléfono celular (opcional)
+                  </label>
+                  <PeruPhoneInput
+                    id="alta-agenda-telefono"
+                    name="telefono"
+                    disabled={ocupado}
+                  />
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block min-w-0 space-y-1 text-sm font-bold">
                     <span>Total (S/)</span>

@@ -1,5 +1,6 @@
 import { Building2 } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
+import { PeruPhoneInput } from "@/webapp/components/PeruPhoneInput";
 import { deriveSlugPreview } from "./complejoHelpers";
 
 interface ComplejoAltaFieldsProps {
@@ -79,23 +80,13 @@ export function ComplejoAltaFields({
             Teléfono de contacto{" "}
             <span className="font-normal text-[#64748B]">(opc.)</span>
           </label>
-          <input
+          <PeruPhoneInput
             id="create-complejo-tel"
-            type="tel"
-            inputMode="tel"
-            maxLength={20}
+            size="lg"
             value={createTelefonoContacto}
-            onChange={(e) =>
-              setCreateTelefonoContacto(e.target.value)
-            }
-            placeholder="Ej. 987 654 321"
-            className="min-h-[48px] w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-base text-[#0F172A] focus:border-[#1E40AF] focus:outline-none"
+            onChange={setCreateTelefonoContacto}
+            error={createFieldErrors.telefono_contacto}
           />
-          {createFieldErrors.telefono_contacto && (
-            <p className="mt-1 text-xs font-medium text-[#DC2626]">
-              {createFieldErrors.telefono_contacto}
-            </p>
-          )}
         </div>
 
         <div>

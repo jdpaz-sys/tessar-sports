@@ -10,6 +10,7 @@ import {
   uploadDuenoMetodoPagoQR,
 } from "@/webapp/api/duenoOperacionConfig";
 import { compressImageForUpload } from "@/webapp/features/dueno/config/imageCompression";
+import { PeruPhoneInput } from "@/webapp/components/PeruPhoneInput";
 import {
   ENTIDADES_BANCARIAS_PRESET,
   type EntidadBancariaPreset,
@@ -18,6 +19,11 @@ import {
   resolveBankPresetSelection,
 } from "@/webapp/features/dueno/config/operacionConfigHelpers";
 import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
+import {
+  normalizePeruPhone,
+  resolvePhoneForPayload,
+  validatePeruPhoneField,
+} from "@/webapp/lib/peruPhone";
 import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import type { DuenoMetodoPagoItem, TipoMetodoPagoDueno } from "@/webapp/types/dueno";
 
@@ -123,7 +129,9 @@ export function MetodoPagoFormDrawer({ open, metodo, onClose, onSaved }: MetodoP
     setFieldErrors({});
 
     const cleanTitular = titular.trim();
-    const cleanDestino = numeroDestino.trim();
+    const cleanDestino = isWallet
+      ? resolvePhoneForPayload(numeroDestino, metodo?.numero_destino)
+      : numeroDestino.trim();
     const cleanCci = cci.trim();
     const cleanEtiqueta = etiqueta.trim();
     const cleanInstr = instrucciones.trim();
@@ -132,8 +140,16 @@ export function MetodoPagoFormDrawer({ open, metodo, onClose, onSaved }: MetodoP
     const nextErrors: Record<string, string> = {};
     if (!cleanTitular || cleanTitular.length > 150) nextErrors.titular = "Ingresa el nombre del titular (máx. 150 caracteres).";
     const hasPersistedQr = Boolean(savedMetodo?.qr_url && !removeExistingQr);
-    if (!cleanDestino && !hasPersistedQr) {
-      nextErrors.numero_destino = isWallet ? "Ingresa el número celular afiliado." : "Ingresa el número de cuenta bancaria.";
+    if (isWallet) {
+      const walletPhoneErr = validatePeruPhoneField(numeroDestino, {
+        required: !hasPersistedQr,
+        legacyOriginal: metodo?.numero_destino,
+      });
+      if (walletPhoneErr) {
+        nextErrors.numero_destino = walletPhoneErr;
+      }
+    } else if (!cleanDestino && !hasPersistedQr) {
+      nextErrors.numero_destino = "Ingresa el número de cuenta bancaria.";
     } else if (cleanDestino.length > 50) {
       nextErrors.numero_destino = "El número no puede exceder los 50 caracteres.";
     }
@@ -234,7 +250,21 @@ export function MetodoPagoFormDrawer({ open, metodo, onClose, onSaved }: MetodoP
             ) : (
               <div className="grid grid-cols-3 gap-2">
                 {TIPOS_METODO.map((opt) => (
-                  <button key={opt} type="button" disabled={submitting} aria-pressed={tipo === opt} onClick={() => { setTipo(opt); setFieldErrors({}); setErrorMsg(null); }} className={`min-h-11 rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors ${tipo === opt ? "border-[#124696] bg-[#124696] text-white shadow-2xs" : "border-[#E5E7EB] bg-white text-[#111827] hover:bg-[#F8FAFC]"}`}>
+                  <button
+                    key={opt}
+                    type="button"
+                    disabled={submitting}
+                    aria-pressed={tipo === opt}
+                    onClick={() => {
+                      setTipo(opt);
+                      if (opt === "YAPE" || opt === "PLIN") {
+                        setNumeroDestino((prev) => normalizePeruPhone(prev));
+                      }
+                      setFieldErrors({});
+                      setErrorMsg(null);
+                    }}
+                    className={`min-h-11 rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors ${tipo === opt ? "border-[#124696] bg-[#124696] text-white shadow-2xs" : "border-[#E5E7EB] bg-white text-[#111827] hover:bg-[#F8FAFC]"}`}
+                  >
                     {opt === "TRANSFERENCIA" ? "Transferencia" : getMetodoPagoTipoTitle(opt)}
                   </button>
                 ))}
@@ -265,9 +295,31 @@ export function MetodoPagoFormDrawer({ open, metodo, onClose, onSaved }: MetodoP
 
           <div className={tipo === "TRANSFERENCIA" ? "grid grid-cols-1 gap-3 sm:grid-cols-2" : ""}>
             <div>
-              <label htmlFor="mp-destino" className="mb-1.5 block text-xs font-semibold text-[#111827]">{isWallet ? "Número celular" : "Número de cuenta"}</label>
-              <input id="mp-destino" type="text" inputMode="tel" maxLength={50} disabled={submitting} value={numeroDestino} onChange={(e) => setNumeroDestino(e.target.value)} placeholder={isWallet ? "987 654 321" : "191-00000000-0-12"} className={`tabular-nums font-semibold placeholder:font-normal ${inputCls}`} />
-              {fieldErrors.numero_destino && <p className="mt-1 text-xs font-medium text-[#DC2626]">{fieldErrors.numero_destino}</p>}
+              <label htmlFor="mp-destino" className="mb-1.5 block text-xs font-semibold text-[#111827]">{isWallet ? "Número celular afiliado" : "Número de cuenta"}</label>
+              {isWallet ? (
+                <PeruPhoneInput
+                  id="mp-destino"
+                  disabled={submitting}
+                  value={numeroDestino}
+                  legacyOriginal={metodo?.numero_destino}
+                  onChange={(cleanDigits) => {
+                    setNumeroDestino(cleanDigits);
+                    if (fieldErrors.numero_destino) {
+                      setFieldErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.numero_destino;
+                        return next;
+                      });
+                    }
+                  }}
+                  error={fieldErrors.numero_destino}
+                />
+              ) : (
+                <>
+                  <input id="mp-destino" type="text" inputMode="numeric" maxLength={50} disabled={submitting} value={numeroDestino} onChange={(e) => setNumeroDestino(e.target.value)} placeholder="191-00000000-0-12" className={`tabular-nums font-semibold placeholder:font-normal ${inputCls}`} />
+                  {fieldErrors.numero_destino && <p className="mt-1 text-xs font-medium text-[#DC2626]">{fieldErrors.numero_destino}</p>}
+                </>
+              )}
             </div>
             {tipo === "TRANSFERENCIA" && (
               <div>

@@ -1,5 +1,6 @@
+import { normalizePeruPhone, validatePeruPhoneField } from "@/webapp/lib/peruPhone";
 import type { CreateDuenoInput } from "@/webapp/types/admin";
-import { EMAIL_SIMPLE_REGEX, validatePhoneClient } from "./complejoHelpers";
+import { EMAIL_SIMPLE_REGEX } from "./complejoHelpers";
 
 export function validarDuenoNuevo(
   { nombre_completo, email, telefono, password }: CreateDuenoInput,
@@ -18,10 +19,10 @@ export function validarDuenoNuevo(
       "Ingresa un correo electrónico válido para el dueño.";
   }
 
-  const cleanDuenoTel = telefono.trim();
-  if (!validatePhoneClient(cleanDuenoTel)) {
-    fieldErrs["dueno.telefono"] =
-      "Ingresa un celular válido para el dueño (7 a 20 caracteres).";
+  const cleanDuenoTel = normalizePeruPhone(telefono);
+  const telError = validatePeruPhoneField(cleanDuenoTel, { required: true });
+  if (telError) {
+    fieldErrs["dueno.telefono"] = telError;
   }
 
   if (password.length < 8 || password.trim() === "") {

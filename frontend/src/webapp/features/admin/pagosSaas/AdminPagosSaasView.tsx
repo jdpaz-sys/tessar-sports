@@ -1,7 +1,8 @@
 "use client";
 
 import { AlertTriangle, ChevronLeft, ChevronRight, Receipt } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { getConfigPagoSaas, listSolicitudesPagoSaas } from "@/webapp/api/adminPagosSaas";
 import { formatSoles } from "@/webapp/lib/peruFormat";
 import type { BandejaPagosSaas, ConfigPagoSaas, EstadoSolicitudSaas, SolicitudPagoAdmin } from "@/webapp/types/pagosSaas";
@@ -114,6 +115,19 @@ function SolicitudesListado({
   );
 }
 
+function PagosTabQuerySync({ onSelectTab }: { onSelectTab: (tab: TabId) => void }) {
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+
+  useEffect(() => {
+    if (tabParam === "cobros" || tabParam === "solicitudes") {
+      onSelectTab(tabParam);
+    }
+  }, [tabParam, onSelectTab]);
+
+  return null;
+}
+
 export function AdminPagosSaasView() {
   const [tab, setTab] = useState<TabId>("solicitudes");
   const [estado, setEstado] = useState<EstadoSolicitudSaas | "">("POR_VALIDAR");
@@ -192,6 +206,9 @@ export function AdminPagosSaasView() {
 
   return (
     <div className="space-y-5 text-[#0B2239] lg:space-y-6">
+      <Suspense fallback={null}>
+        <PagosTabQuerySync onSelectTab={setTab} />
+      </Suspense>
       <header className="flex items-center gap-3">
         <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#124696]/10 text-[#124696]"><Receipt aria-hidden="true" className="size-6" /></span>
         <div>

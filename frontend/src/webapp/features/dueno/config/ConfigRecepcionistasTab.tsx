@@ -19,6 +19,7 @@ import { useSwrResource } from "@/webapp/api/useSwrResource";
 import { getInitials } from "@/webapp/components/Sidebar";
 import { RecepcionistaFormDrawer } from "@/webapp/features/dueno/config/RecepcionistaFormDrawer";
 import { useTransientBanner } from "@/webapp/hooks/useTransientBanner";
+import { formatPeruPhoneWithPrefix } from "@/webapp/lib/peruPhone";
 import type { DuenoRecepcionistaItem } from "@/webapp/types/dueno";
 
 export function ConfigRecepcionistasTab({ contactoId }: { contactoId: string | null }) {
@@ -131,7 +132,11 @@ export function ConfigRecepcionistasTab({ contactoId }: { contactoId: string | n
                       </p>
                       <p className="tabular-nums flex items-center gap-1.5 text-xs font-medium text-[#111827] sm:text-sm">
                         <Phone className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" />
-                        <span>{rec.telefono || "Sin teléfono registrado"}</span>
+                        <span>
+                          {rec.telefono
+                            ? formatPeruPhoneWithPrefix(rec.telefono)
+                            : "Sin teléfono registrado"}
+                        </span>
                       </p>
                     </div>
                   </div>

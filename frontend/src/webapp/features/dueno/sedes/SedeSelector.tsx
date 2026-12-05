@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createDuenoSede, getMisComplejos } from "@/webapp/api/dueno";
+import { PeruPhoneInput } from "@/webapp/components/PeruPhoneInput";
+import { normalizePeruPhone, validatePeruPhoneField } from "@/webapp/lib/peruPhone";
 import { isAbortError } from "@/webapp/types/api";
 import type { NuevaSede, SedeDueno } from "@/webapp/types/duenoPlan";
 import { describeError, DuenoDialog, Field, inputClass, IssueMessage, primaryButton, secondaryButton, type FormIssue } from "../components/DuenoForms";
@@ -37,15 +39,27 @@ function NewSedeDialog({ blocked, onClose, onCreated }: {
 
     const form = new FormData(event.currentTarget);
     const read = (key: keyof NuevaSede) => String(form.get(key) ?? "").trim();
+    const rawTel = read("telefono_contacto");
+    const cleanTel = normalizePeruPhone(rawTel);
+    const telError = validatePeruPhoneField(cleanTel);
+    if (telError) {
+      setIssue({
+        code: "VALIDATION_ERROR",
+        message: "Revisa los datos de la sede antes de continuar.",
+        details: { telefono_contacto: telError },
+      });
+      return;
+    }
+
     const body: NuevaSede = {
       nombre: read("nombre"),
       departamento: read("departamento"),
       provincia: read("provincia"),
       distrito: read("distrito"),
     };
-    for (const key of ["slug", "telefono_contacto", "descripcion"] as const) {
-      if (read(key)) body[key] = read(key);
-    }
+    if (read("slug")) body.slug = read("slug");
+    if (cleanTel) body.telefono_contacto = cleanTel;
+    if (read("descripcion")) body.descripcion = read("descripcion");
     const controller = new AbortController();
     const { signal } = controller;
     pending.current = controller;
@@ -90,12 +104,27 @@ function NewSedeDialog({ blocked, onClose, onCreated }: {
           <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
             {fields.map(({ name, label, max, ...options }) => (
               <div key={name} className={name === "nombre" || name === "descripcion" ? "sm:col-span-2" : undefined}>
-                <Field name={name} label={label} hint={"hint" in options ? options.hint : undefined} issue={issue}>
-                  {name === "descripcion"
-                    ? <textarea name={name} maxLength={max} rows={2} className={inputClass} aria-invalid={Boolean(issue?.details[name])} />
-                    : <input name={name} required={"required" in options} minLength={name === "nombre" ? 2 : undefined}
-                        maxLength={max} type={"type" in options ? options.type : "text"} className={inputClass} aria-invalid={Boolean(issue?.details[name])} />}
-                </Field>
+                {name === "telefono_contacto" ? (
+                  <div className="space-y-1">
+                    <label htmlFor="sede-telefono-contacto" className="block text-sm font-semibold text-[#0B2239]">
+                      {label}
+                    </label>
+                    <PeruPhoneInput
+                      id="sede-telefono-contacto"
+                      name={name}
+                      disabled={busy}
+                      error={issue?.details[name]}
+                      hint={"hint" in options ? options.hint : undefined}
+                    />
+                  </div>
+                ) : (
+                  <Field name={name} label={label} hint={"hint" in options ? options.hint : undefined} issue={issue}>
+                    {name === "descripcion"
+                      ? <textarea name={name} maxLength={max} rows={2} className={inputClass} aria-invalid={Boolean(issue?.details[name])} />
+                      : <input name={name} required={"required" in options} minLength={name === "nombre" ? 2 : undefined}
+                          maxLength={max} type={"type" in options ? options.type : "text"} className={inputClass} aria-invalid={Boolean(issue?.details[name])} />}
+                  </Field>
+                )}
               </div>
             ))}
           </fieldset>

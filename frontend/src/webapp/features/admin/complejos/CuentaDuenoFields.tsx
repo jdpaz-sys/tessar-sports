@@ -1,5 +1,6 @@
 import { Eye, EyeOff, KeyRound, User } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
+import { PeruPhoneInput } from "@/webapp/components/PeruPhoneInput";
 
 interface CuentaDuenoFieldsProps {
   handleGeneratePassword: () => void;
@@ -113,22 +114,14 @@ export function CuentaDuenoFields({
           >
             Teléfono WhatsApp *
           </label>
-          <input
+          <PeruPhoneInput
             id="create-dueno-telefono"
-            type="tel"
-            inputMode="tel"
             required
-            maxLength={20}
+            size="lg"
             value={duenoTelefono}
-            onChange={(e) => setDuenoTelefono(e.target.value)}
-            placeholder="Ej. 998 112 233"
-            className="min-h-[48px] w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-base text-[#0F172A] focus:border-[#1E40AF] focus:outline-none"
+            onChange={setDuenoTelefono}
+            error={createFieldErrors["dueno.telefono"]}
           />
-          {createFieldErrors["dueno.telefono"] && (
-            <p className="mt-1 text-xs font-medium text-[#DC2626]">
-              {createFieldErrors["dueno.telefono"]}
-            </p>
-          )}
         </div>
       </div>
 

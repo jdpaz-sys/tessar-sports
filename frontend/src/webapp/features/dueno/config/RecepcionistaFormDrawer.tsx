@@ -14,15 +14,19 @@ import { type ReactNode, type FormEvent, useEffect, useRef, useState } from "rea
 import { DUENO_CACHE_KEYS, invalidateDuenoResources } from "@/webapp/api/dueno";
 import type { DuenoRecepcionistaItem } from "@/webapp/types/dueno";
 import { createDuenoRecepcionista, updateDuenoRecepcionista } from "@/webapp/api/duenoOperacionConfig";
+import { PeruPhoneInput } from "@/webapp/components/PeruPhoneInput";
 import {
   generateSecureTempPassword,
   validateEmailGoCompatible,
   validatePasswordGoCompatible,
-  validatePhoneGoCompatible,
 } from "@/webapp/features/dueno/config/operacionConfigHelpers";
 import { useSedeActiva } from "@/webapp/features/dueno/sedes/SedeActivaContext";
 import { planQuotaError } from "./PlanQuotaBanner";
 import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
+import {
+  resolvePhoneForPayload,
+  validatePeruPhoneField,
+} from "@/webapp/lib/peruPhone";
 import { ApiClientError, isAbortError } from "@/webapp/types/api";
 
 interface RecepcionistaFormDrawerProps {
@@ -108,7 +112,7 @@ export function RecepcionistaFormDrawer({
     setFieldErrors({});
 
     const cleanName = nombreCompleto.trim();
-    const cleanPhone = telefono.trim();
+    const cleanPhone = resolvePhoneForPayload(telefono, recepcionista?.telefono);
     const cleanEmail = email.trim().toLowerCase();
     const nextErrors: Record<string, string> = {};
 
@@ -118,10 +122,14 @@ export function RecepcionistaFormDrawer({
         "El nombre completo debe tener entre 2 y 150 caracteres.";
     }
     const phoneChanged = !recepcionista || cleanPhone !== recepcionista.telefono.trim();
-    if (phoneChanged && !validatePhoneGoCompatible(cleanPhone)) {
-      nextErrors.telefono = cleanPhone
-        ? "Ingresa de 7 a 15 dígitos. Puedes incluir un + inicial, espacios o guiones."
-        : "Ingresa un teléfono válido. La cuenta requiere un número para cambiar este campo.";
+    if (phoneChanged) {
+      const phoneError = validatePeruPhoneField(telefono, {
+        required: true,
+        legacyOriginal: recepcionista?.telefono,
+      });
+      if (phoneError) {
+        nextErrors.telefono = phoneError;
+      }
     }
     if (!recepcionista) {
       if (!validateEmailGoCompatible(cleanEmail)) {
@@ -214,8 +222,24 @@ export function RecepcionistaFormDrawer({
 
           <div>
             <label htmlFor="rec-telefono" className="mb-1.5 block text-xs font-semibold text-[#111827]">Teléfono celular</label>
-            <input id="rec-telefono" type="tel" inputMode="tel" maxLength={20} required disabled={submitting} value={telefono} onChange={(e) => setTelefono(e.target.value)} placeholder="987 654 321" className="tabular-nums min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm font-semibold text-[#111827] placeholder:font-normal placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
-            {fieldErrors.telefono && <p className="mt-1 text-xs font-medium text-[#DC2626]">{fieldErrors.telefono}</p>}
+            <PeruPhoneInput
+              id="rec-telefono"
+              required
+              disabled={submitting}
+              value={telefono}
+              legacyOriginal={recepcionista?.telefono}
+              onChange={(cleanDigits) => {
+                setTelefono(cleanDigits);
+                if (fieldErrors.telefono) {
+                  setFieldErrors((prev) => {
+                    const next = { ...prev };
+                    delete next.telefono;
+                    return next;
+                  });
+                }
+              }}
+              error={fieldErrors.telefono}
+            />
           </div>
 
           {recepcionista ? (

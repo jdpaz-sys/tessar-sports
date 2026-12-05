@@ -1,8 +1,16 @@
 "use client";
 
+import Image from "next/image";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect } from "react";
+import { SITE_CONFIG } from "@/shared/site-config";
 import { AGENDA_ROUTE, BottomNav, resolveNavItems } from "@/webapp/components/BottomNav";
+import {
+  CommandSystemOverlays,
+  MobileCommandTrigger,
+  useCommandSystem,
+} from "@/webapp/components/CommandPalette";
 import { Sidebar } from "@/webapp/components/Sidebar";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
 import { isRecepcionistaRoute, VALIDAR_ROUTE } from "@/webapp/features/auth/loginRedirect";
@@ -23,6 +31,17 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const { user, status, isAuthenticated } = useAuth();
   const router = useRouter();
   const recepcionista = user?.rol === "RECEPCIONISTA";
+  const isSuperAdmin =
+    status === "authenticated" &&
+    user?.rol === "SUPER_ADMIN" &&
+    !isChromelessRoute(pathname) &&
+    !isDuenoRoute(pathname);
+
+  const cmd = useCommandSystem({
+    enabled: isSuperAdmin,
+    rol: isSuperAdmin ? "SUPER_ADMIN" : null,
+  });
+
   const accesoRestringido = recepcionista && pathname !== "/login" &&
     pathname !== AGENDA_ROUTE && !isRecepcionistaRoute(pathname);
 
@@ -68,7 +87,38 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#0F172A]">
-      <Sidebar items={navItems} pathname={pathname} />
+      {isSuperAdmin && (
+        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md lg:hidden">
+          <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
+            <Link
+              href="/admin"
+              className="flex min-h-11 min-w-0 items-center gap-2.5"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-[#0B2239]">
+                <Image
+                  src={SITE_CONFIG.media.logo}
+                  alt={SITE_CONFIG.shortName}
+                  width={20}
+                  height={20}
+                  className="h-5 w-5 object-contain"
+                />
+              </span>
+              <span className="truncate text-sm font-bold tracking-tight text-[#0B2239]">
+                Super Admin
+              </span>
+            </Link>
+
+            <MobileCommandTrigger onClick={cmd.openPalette} />
+          </div>
+        </header>
+      )}
+
+      <Sidebar
+        items={navItems}
+        pathname={pathname}
+        onOpenCommandPalette={isSuperAdmin ? cmd.openPalette : undefined}
+        onOpenShortcuts={isSuperAdmin ? cmd.openShortcuts : undefined}
+      />
       <div
         className="min-h-screen min-h-[100dvh] lg:pl-64"
         style={{
@@ -80,6 +130,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       <BottomNav items={navItems} pathname={pathname} />
+
+      {isSuperAdmin && (
+        <CommandSystemOverlays
+          commands={cmd.commands}
+          paletteOpen={cmd.paletteOpen}
+          setPaletteOpen={cmd.setPaletteOpen}
+          shortcutsOpen={cmd.shortcutsOpen}
+          setShortcutsOpen={cmd.setShortcutsOpen}
+          chordPending={cmd.chordPending}
+          executeItem={cmd.executeItem}
+        />
+      )}
     </div>
   );
 }

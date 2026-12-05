@@ -309,7 +309,7 @@ function HorariosEditorCard({ serverItems }: { serverItems: DuenoHorarioAtencion
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#124696] px-6 py-2.5 text-sm font-bold text-white shadow-2xs transition-colors hover:bg-[#0E3A7D] disabled:opacity-65 sm:w-auto"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#124696] px-6 py-2.5 text-sm font-bold text-white shadow-2xs transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#0E3A7D] active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-[#124696]/30 focus-visible:outline-none disabled:opacity-65 motion-reduce:transform-none motion-reduce:transition-none sm:w-auto"
         >
           {saving && <Loader2 className="h-4 w-4 animate-spin" />}
           <span>{saving ? "Guardando horarios..." : "Guardar horarios"}</span>

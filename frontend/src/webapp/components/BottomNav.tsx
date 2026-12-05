@@ -93,7 +93,7 @@ export function BottomNav({ items, pathname }: BottomNavProps) {
   return (
     <nav
       aria-label="Navegación principal móvil"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E7EB] bg-white/98 backdrop-blur-sm lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/96 backdrop-blur-md lg:hidden"
       style={{
         paddingBottom: "env(safe-area-inset-bottom, 0px)",
       }}
@@ -115,10 +115,10 @@ export function BottomNav({ items, pathname }: BottomNavProps) {
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex min-h-11 w-full flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-semibold transition-colors ${
+                className={`relative flex min-h-11 w-full flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-semibold transition-[color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-[#124696]/30 focus-visible:outline-none motion-reduce:transform-none motion-reduce:transition-none ${
                   active
                     ? "text-[#124696]"
-                    : "text-[#6B7280] hover:text-[#111827]"
+                    : "text-slate-600 hover:text-[#0B2239]"
                 }`}
               >
                 {active && (

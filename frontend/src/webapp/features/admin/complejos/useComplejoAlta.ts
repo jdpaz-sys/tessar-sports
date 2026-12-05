@@ -1,4 +1,5 @@
 import { toCentimos } from "@/webapp/lib/peruFormat";
+import { normalizePeruPhone, validatePeruPhoneField } from "@/webapp/lib/peruPhone";
 import {
   type FormEvent,
   useCallback,
@@ -20,7 +21,6 @@ import {
   validateSubscriptionAmount,
   subscriptionFieldErrors,
   deriveSlugPreview,
-  validatePhoneClient,
   generateSecurePassword,
 } from "./complejoHelpers";
 
@@ -151,10 +151,10 @@ export function useComplejoAlta({
         "El slug debe tener entre 2 y 120 caracteres alfanuméricos separados por guiones.";
     }
 
-    const cleanTelContacto = createTelefonoContacto.trim();
-    if (cleanTelContacto && !validatePhoneClient(cleanTelContacto)) {
-      fieldErrs.telefono_contacto =
-        "Ingresa un teléfono de contacto válido (7 a 20 caracteres).";
+    const cleanTelContacto = normalizePeruPhone(createTelefonoContacto);
+    const telContactoErr = validatePeruPhoneField(cleanTelContacto);
+    if (telContactoErr) {
+      fieldErrs.telefono_contacto = telContactoErr;
     }
 
     const cleanDep = createDepartamento.trim() || "Lima";

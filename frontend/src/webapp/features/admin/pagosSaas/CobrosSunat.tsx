@@ -2,7 +2,9 @@ import { Check, ChevronDown, ImageUp, QrCode } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { saveConfigPagoSaas, uploadQrPagoSaas } from "@/webapp/api/adminPagosSaas";
 import { resolvePublicMediaUrl } from "@/webapp/api/duenoConfig";
+import { PeruPhoneInput } from "@/webapp/components/PeruPhoneInput";
 import { ContextualHelp, type ContextualHelpItem } from "@/webapp/components/planes/ContextualHelp";
+import { normalizePeruPhone, validatePeruPhoneField } from "@/webapp/lib/peruPhone";
 import { ApiClientError } from "@/webapp/types/api";
 import type { ConfigPagoSaas, ConfigPagoSaasInput, RegimenTributario } from "@/webapp/types/pagosSaas";
 import { archivoError, card, ErrorSaas, field, imageTypes, primary, secondary } from "./pagosSaasUi";
@@ -42,8 +44,8 @@ function configInput(config: ConfigPagoSaas): ConfigPagoSaasInput {
     regimen_tributario: config.regimen_tributario,
     aplica_igv: config.aplica_igv,
     titular: config.titular,
-    yape_numero: config.yape_numero,
-    plin_numero: config.plin_numero,
+    yape_numero: config.yape_numero ? normalizePeruPhone(config.yape_numero) : null,
+    plin_numero: config.plin_numero ? normalizePeruPhone(config.plin_numero) : null,
     banco_nombre: config.banco_nombre,
     cuenta_numero: config.cuenta_numero,
     cci: config.cci,
@@ -141,6 +143,26 @@ export function CobrosSunat({
   const qrUrl = resolvePublicMediaUrl(config.qr_url);
 
   function renderTextInput({ key, label, max, numeric, placeholder }: FieldSpec) {
+    if (key === "yape_numero" || key === "plin_numero") {
+      return (
+        <div key={key} className="grid gap-1.5 text-sm font-medium text-slate-700">
+          <label htmlFor={`saas-${key}`}>{label}</label>
+          <PeruPhoneInput
+            id={`saas-${key}`}
+            value={formValues[key] ?? ""}
+            disabled={Boolean(pending)}
+            onChange={(cleanDigits) => {
+              setConfigNotice("");
+              setFormValues((prev) => ({
+                ...prev,
+                [key]: cleanDigits || null,
+              }));
+            }}
+          />
+        </div>
+      );
+    }
+
     return (
       <label key={key} className="grid gap-1.5 text-sm font-medium text-slate-700">
         <span>{label}</span>
@@ -165,16 +187,18 @@ export function CobrosSunat({
     setConfigError(null);
     setConfigNotice("");
 
-    const yape = formValues.yape_numero?.trim() ?? "";
-    if (yape && !/^9[0-9]{8}$/.test(yape)) {
-      setConfigError("El número Yape debe ser un celular peruano de 9 dígitos que empiece con 9.");
+    const yape = normalizePeruPhone(formValues.yape_numero);
+    const yapeErr = validatePeruPhoneField(yape);
+    if (yapeErr) {
+      setConfigError(`Número Yape: ${yapeErr}`);
       return;
     }
 
-    const plin = formValues.plin_numero?.trim() ?? "";
-    if (plin && !/^9[0-9]{8}$/.test(plin)) {
+    const plin = normalizePeruPhone(formValues.plin_numero);
+    const plinErr = validatePeruPhoneField(plin);
+    if (plinErr) {
       setOpenOtros(true);
-      setConfigError("El número Plin debe ser un celular peruano de 9 dígitos que empiece con 9.");
+      setConfigError(`Número Plin: ${plinErr}`);
       return;
     }
 
