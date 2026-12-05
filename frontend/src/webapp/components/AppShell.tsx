@@ -47,10 +47,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, status, isAuthenticated } = useAuth();
   const router = useRouter();
+  const isExplore = pathname === "/explorar";
   const recepcionista = user?.rol === "RECEPCIONISTA";
   const isSuperAdmin =
     status === "authenticated" &&
     user?.rol === "SUPER_ADMIN" &&
+    !isExplore &&
     !isChromelessRoute(pathname) &&
     !isDuenoRoute(pathname);
 
@@ -61,6 +63,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   const accesoRestringido =
     recepcionista &&
+    !isExplore &&
     pathname !== "/login" &&
     pathname !== AGENDA_ROUTE &&
     !isRecepcionistaRoute(pathname);
@@ -76,6 +79,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       </p>
     );
   }
+
+  if (isExplore) return children;
 
   if (isChromelessRoute(pathname) || isDuenoRoute(pathname)) {
     return (

@@ -184,19 +184,24 @@ export function isNavItemActive(
 interface BottomNavProps {
   items: readonly NavItemConfig[];
   pathname: string;
+  publicExplore?: boolean;
 }
 
 const interactiveBase =
   "relative flex min-h-11 w-full touch-manipulation flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-semibold transition-transform duration-150 ease-out select-none active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-[#124696]/30 focus-visible:outline-none motion-reduce:transform-none";
 
-export function BottomNav({ items, pathname }: BottomNavProps) {
+export function BottomNav({ items, pathname, publicExplore = false }: BottomNavProps) {
   return (
     <nav
       aria-label="Navegación principal móvil"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/95 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
+      className={`fixed inset-x-0 bottom-0 z-40 border-slate-200/80 bg-white/95 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md ${
+        publicExplore
+          ? "rounded-t-[26px] border shadow-[0_-4px_24px_#0b223910] md:hidden"
+          : "border-t lg:hidden"
+      }`}
     >
       <ul
-        className="mx-auto grid h-16 max-w-lg items-stretch px-1.5"
+        className={`mx-auto grid max-w-lg items-stretch px-1.5 ${publicExplore ? "h-[58px]" : "h-16"}`}
         style={{
           gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`,
         }}
@@ -213,6 +218,7 @@ export function BottomNav({ items, pathname }: BottomNavProps) {
               <li key={key} className="flex items-center justify-center">
                 <Link
                   href={item.href}
+                  prefetch={publicExplore ? false : undefined}
                   aria-current={active ? "page" : undefined}
                   className={`${interactiveBase} pt-0.5 ${
                     active ? "text-[#124696]" : "text-[#0B2239]"
@@ -238,7 +244,11 @@ export function BottomNav({ items, pathname }: BottomNavProps) {
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-0 h-0.5 w-7 rounded-b-full bg-[#124696]"
+                  className={`absolute h-0.5 ${
+                    publicExplore
+                      ? "bottom-0 w-12 rounded-full bg-[#0B2239]"
+                      : "top-0 w-7 rounded-b-full bg-[#124696]"
+                  }`}
                 />
               )}
               <span className="relative inline-flex items-center justify-center">
@@ -262,7 +272,7 @@ export function BottomNav({ items, pathname }: BottomNavProps) {
           );
 
           const toneClass = active
-            ? "text-[#124696]"
+            ? publicExplore ? "text-[#0B2239]" : "text-[#124696]"
             : "text-slate-600 hover:text-[#0B2239]";
 
           return (
@@ -270,6 +280,7 @@ export function BottomNav({ items, pathname }: BottomNavProps) {
               {item.href ? (
                 <Link
                   href={item.href}
+                  prefetch={publicExplore ? false : undefined}
                   aria-current={active ? "page" : undefined}
                   className={`${interactiveBase} ${toneClass}`}
                 >

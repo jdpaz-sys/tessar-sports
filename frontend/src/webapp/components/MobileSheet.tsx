@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 interface MobileSheetProps {
@@ -43,6 +43,19 @@ export function MobileSheet({
   zIndexClass = "z-50",
 }: MobileSheetProps) {
   const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const trigger = document.activeElement;
+    panelRef.current?.focus({ preventScroll: true });
+
+    return () => {
+      if (trigger instanceof HTMLElement && trigger.isConnected) {
+        trigger.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -91,7 +104,9 @@ export function MobileSheet({
       />
 
       <div
-        className={`relative z-10 flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-slate-200/80 bg-white text-[#0B2239] shadow-[0_-12px_40px_rgba(11,34,57,0.2)] ${
+        ref={panelRef}
+        tabIndex={-1}
+        className={`relative z-10 flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-slate-200/80 bg-white text-[#0B2239] shadow-[0_-12px_40px_rgba(11,34,57,0.2)] outline-none ${
           isDrawerDesktop
             ? `md:h-dvh md:max-h-dvh ${desktopMaxWidthClass} md:rounded-none md:rounded-l-2xl md:border-t-0 md:border-l md:shadow-2xl`
             : `md:max-h-[85dvh] ${desktopMaxWidthClass} md:rounded-2xl md:border md:shadow-2xl`
