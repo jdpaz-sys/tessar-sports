@@ -3,9 +3,9 @@ import { Suspense } from "react";
 import { Explorar, ExplorarSkeleton } from "@/webapp/features/publico/Explorar";
 
 export const metadata: Metadata = {
-  title: "Explorar canchas deportivas",
+  title: { absolute: "Explorar complejos deportivos | Digibyte Sports Perú" },
   description:
-    "Encuentra complejos deportivos publicados en Perú y explora sus canchas, tarifas y reseñas.",
+    "Encuentra complejos de fútbol, vóley, vóley playa, pádel, tenis, básquet y más en Digibyte Sports Perú. Consulta horarios, tarifas y reseñas.",
 };
 
 export default function ExplorarPage() {

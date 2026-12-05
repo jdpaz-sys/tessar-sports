@@ -12,7 +12,7 @@ import { etiquetaOrden } from "./FiltrosExplorar";
 
 const POR_PAGINA = 8;
 const primeraFila =
-  "grid items-start gap-5 lg:grid-cols-[clamp(17.5rem,23vw,21.25rem)_minmax(0,1fr)] lg:gap-8 xl:gap-10";
+  "grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)] xl:grid-cols-[minmax(320px,380px)_minmax(0,1fr)] xl:gap-12";
 const destacadasGrid = "grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2 lg:gap-8 xl:gap-10";
 const restGrid =
   "mt-5 grid grid-cols-1 gap-5 md:grid-cols-2 lg:mt-8 lg:grid-cols-3 lg:gap-8 xl:mt-10 xl:gap-10";
@@ -26,11 +26,11 @@ function EntradaEditorial({ children }: { children?: React.ReactNode }) {
       <p className="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
         <span aria-hidden="true" className={accentDot} /> Reserva deportiva
       </p>
-      <h1 className="mt-3 wrap-anywhere text-[clamp(2.25rem,3.2vw,3.35rem)] leading-[1.05]! font-extrabold tracking-[-0.03em]! text-[#0B2239]">
+      <h1 className="mt-3 wrap-anywhere text-[clamp(2.25rem,3.2vw,3.35rem)] leading-[1.05]! font-extrabold tracking-[-0.03em]! text-balance text-[#0B2239]">
         Encuentra tu cancha ideal en minutos<span className="text-[#16A34A]">.</span>
       </h1>
-      <p className="mt-4 max-w-[30ch] text-base leading-relaxed font-medium text-slate-700">
-        Juega fútbol, vóley, pádel, básquet y más. Revisa horarios y reserva con el complejo.
+      <p className="mt-5 max-w-[34ch] text-base leading-relaxed font-medium text-slate-700">
+        Juega fútbol, vóley, vóley playa, pádel, tenis, básquet y más. Revisa horarios y reserva con el complejo.
       </p>
       {children}
     </div>

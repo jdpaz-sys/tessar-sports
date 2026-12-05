@@ -12,8 +12,10 @@ import type { ComplejoPublico } from "@/webapp/types/publico";
 import { CanchaSvg } from "./CanchaSvg";
 
 const cardClass =
-  "@container min-w-0 overflow-hidden rounded-[24px] bg-white ring-1 ring-slate-200/70 shadow-[0_14px_34px_-14px_rgba(11,34,57,0.12)]";
+  "flex min-w-0 flex-col overflow-hidden rounded-[24px] bg-white ring-1 ring-slate-200/70 shadow-[0_14px_34px_-14px_rgba(11,34,57,0.12)]";
 const bodyClass = "px-4 pt-3.5 pb-3.5 md:px-5 md:py-4";
+const actionsClass =
+  "mt-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-slate-100 pt-3.5";
 
 const photoClass = "relative isolate aspect-[16/10] overflow-hidden bg-[#F7FAFC]";
 
@@ -24,15 +26,12 @@ export function ComplejoSkeleton() {
         <div className="absolute inset-0 bg-slate-200/80" />
         <div className="absolute top-3 left-3 h-8 w-20 rounded-full bg-white/80 md:top-4 md:left-4" />
       </div>
-      <div className={`${bodyClass} @min-[420px]:flex @min-[420px]:min-h-[96px] @min-[420px]:items-center @min-[420px]:gap-4`}>
-        <div className="min-w-0 flex-1">
+      <div className={bodyClass}>
+        <div>
           <div className="h-6 w-3/4 rounded bg-slate-200/80" />
-          <div className="mt-2.5 h-3.5 w-1/2 rounded bg-slate-200/80" />
+          <div className="mt-1.5 h-4 w-1/2 rounded bg-slate-200/80" />
         </div>
-        <div className="hidden h-6 w-16 rounded bg-slate-200/80 @min-[420px]:block" />
-        <div className="hidden h-11 w-28 shrink-0 rounded-full bg-slate-200/80 @min-[420px]:block" />
-        <div className="mt-3 h-3 w-2/3 rounded bg-slate-200/80 @min-[420px]:hidden" />
-        <div className="mt-3 flex items-center justify-between border-t border-slate-200/80 pt-2.5 @min-[420px]:hidden">
+        <div className={actionsClass}>
           <div className="h-5 w-24 rounded bg-slate-200/80" />
           <div className="h-11 w-32 rounded-full bg-slate-200/80" />
         </div>
@@ -98,9 +97,9 @@ export function ComplejoCard({
         )}
       </div>
 
-      <div className={`${bodyClass} flex min-w-0 flex-col gap-3 @min-[420px]:min-h-[96px] @min-[420px]:flex-row @min-[420px]:items-center`}>
-        <div className="min-w-0 wrap-anywhere @min-[420px]:flex-1">
-          <h2 className={`text-xl font-extrabold text-[#0B2239]`}>
+      <div className={`${bodyClass} flex flex-1 flex-col justify-between`}>
+        <div className="min-w-0 wrap-anywhere">
+          <h2 className="line-clamp-1 text-lg leading-snug! font-bold text-[#0B2239]">
             {complejo.nombre}
           </h2>
           {ubicacion && (
@@ -117,7 +116,7 @@ export function ComplejoCard({
           )}
         </div>
 
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-slate-200/80 pt-2.5 @min-[420px]:shrink-0 @min-[420px]:border-none @min-[420px]:pt-0">
+        <div className={actionsClass}>
           <p className="text-xs leading-tight text-slate-700 tabular-nums">
             {complejo.tarifa_desde === null ? (
               "Tarifa por consultar"

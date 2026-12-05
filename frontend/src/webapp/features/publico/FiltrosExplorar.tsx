@@ -82,7 +82,7 @@ export function Deportes({
     <div
       role="group"
       aria-label="Filtrar por deporte"
-      className="min-w-0 snap-x scroll-px-4 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:-ml-1 md:overflow-visible md:px-1"
+      className="min-w-0 snap-x scroll-px-5 overflow-x-auto px-5 py-1 [scrollbar-width:none] sm:scroll-px-8 sm:px-8 md:-ml-1 md:overflow-visible md:px-1"
     >
       <div className="flex w-max gap-2 md:w-auto md:flex-wrap">
         {[undefined, ...modalidades].map((modalidad) => {

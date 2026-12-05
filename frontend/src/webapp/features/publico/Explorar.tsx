@@ -16,7 +16,7 @@ import { CatalogoComplejos, CatalogoSkeleton } from "./CatalogoComplejos";
 import { FondoExplorar } from "./FondoExplorar";
 import { contarFiltros, Deportes, FiltrosExplorar, leerFiltros, OpcionesDeporte, ORDEN_INICIAL, OrdenExplorar } from "./FiltrosExplorar";
 
-const container = "mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10";
+const container = "mx-auto w-full max-w-[1720px] px-5 sm:px-8 lg:px-12 xl:px-16";
 const canvas =
   "relative isolate min-h-dvh bg-[#F7FAFC] text-[#0B2239] lg:bg-[radial-gradient(ellipse_at_30%_2%,#E8F1FA,transparent_52%),radial-gradient(ellipse_at_95%_68%,#EAF7EF,transparent_58%)]";
 const searchClass =
@@ -38,7 +38,7 @@ function Marca() {
         className="h-auto w-10 shrink-0 object-contain md:w-14"
       />
       <span className="border-l border-slate-200/80 pl-2 text-sm leading-[1.02] font-extrabold tracking-tight md:pl-3 md:text-lg">
-        Fútbol<br />Digibyte <span className="hidden text-[#16A34A] md:inline">Perú</span>
+        Digibyte<br />Sports <span className="text-[#16A34A]">Perú</span>
       </span>
     </Link>
   );
@@ -51,7 +51,7 @@ export function ExplorarSkeleton() {
       <header className="w-full border-b border-slate-200/70 bg-white/60">
         <div className={`${container} flex min-h-16 items-center md:h-24`}><Marca /></div>
       </header>
-      <main className={`${container} pt-5`}>
+      <main className={`${container} pt-5 md:pt-8 xl:pt-10`}>
         <div aria-hidden="true" className="mb-6 h-11 max-w-2xl rounded-full bg-slate-200/80" />
         <CatalogoSkeleton />
       </main>
@@ -231,7 +231,7 @@ export function Explorar() {
         </div>
       </div>
 
-      <main className={`${container} pt-2 pb-8 md:pt-6`}>
+      <main className={`${container} pt-2 pb-8 md:pt-8 xl:pt-10`}>
         <CatalogoComplejos key={urlFiltros(filtros)} filtros={filtros} hayFiltros={hayFiltros} onReset={limpiar} />
       </main>
 
