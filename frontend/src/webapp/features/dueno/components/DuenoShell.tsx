@@ -76,6 +76,7 @@ function PanelShell({ children, complejo, subtitle, pendientes = 0 }: DuenoShell
   ] : mobileNavItems;
 
   const isCuentaActive = pathname === "/cuenta";
+  const isReportesActive = pathname === "/dueno/reportes";
 
   return (
     <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#111827]">
@@ -100,6 +101,18 @@ function PanelShell({ children, complejo, subtitle, pendientes = 0 }: DuenoShell
             </span>
           </Link>
 
+          {owner && (
+            <Link
+              href="/dueno/reportes"
+              aria-current={isReportesActive ? "page" : undefined}
+              className={`ml-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold text-[#124696] hover:bg-blue-50 ${
+                isReportesActive ? "border-[#124696] bg-blue-50" : "border-slate-200"
+              }`}
+            >
+              <BarChart3 size={16} aria-hidden="true" />
+              Reportes
+            </Link>
+          )}
           <Link
             href="/cuenta"
             aria-label="Ir a mi cuenta"
