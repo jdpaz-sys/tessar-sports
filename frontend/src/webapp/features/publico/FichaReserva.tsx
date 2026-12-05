@@ -22,7 +22,8 @@ import type {
   DisponibilidadPublica,
   TurnoPublico,
 } from "@/webapp/types/publico";
-import { CelebracionDeportiva, MICRO_CLICK, pulsoDeportivoBreve } from "./CelebracionDeportiva";
+import { MICRO_CLICK, pulsoDeportivoBreve } from "./CelebracionDeportiva";
+import { CheckoutReservaDialog } from "./CheckoutReservaDialog";
 import { FotoCancha } from "./FichaGaleria";
 import { irAResenas } from "./FichaResenas";
 import {
@@ -38,6 +39,7 @@ import {
 import { usePublicAuthGate } from "./PublicShell";
 import {
   cotizarTurnoFicha,
+  leerHandoffReservaF4B,
   resolverIndicesRango,
   resolverSeleccionInicial,
   sincronizarSeleccionTurno,
@@ -138,7 +140,6 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
   const [cotizacion, setCotizacion] = useState<CotizacionEstado>();
   const [handoff, setHandoff] = useState<HandoffReservaF4B | null>(null);
 
-  const dialog = useRef<HTMLDialogElement>(null);
   const resumenRef = useRef<HTMLDivElement>(null);
   const { user } = useAuth();
   const { requireJugador } = usePublicAuthGate();
@@ -236,13 +237,6 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
     return () => controller.abort();
   }, [canchaId, ficha.slug, inicioIso, finIso, esJugador, claveCotizacion]);
 
-  useEffect(() => {
-    if (!panelAbierto) return;
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, [panelAbierto]);
-
   function cambiarConsulta(siguienteCancha: string | undefined, siguienteFecha: string) {
     if (canchaId === siguienteCancha && fecha === siguienteFecha) return;
     setConsulta({
@@ -284,7 +278,10 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
       inicio: payload.inicio,
       fin: payload.fin,
     });
-    requireJugador("reservar", () => setHandoff(payload));
+    requireJugador("reservar", () => {
+      const recuperado = leerHandoffReservaF4B(ficha.slug, getTodayIsoDateLima());
+      setHandoff(recuperado ?? payload);
+    });
   }
 
   const adelanto = precio && precio.monto_adelanto > 0;
@@ -295,7 +292,6 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
       : `Pagas ${formatSoles(precio.saldo_pendiente)} al llegar al complejo.`);
   const errorCotizacion = hora && cotizacionActual && !cotizacionActual.data;
   const ocupado = precio && !precio.disponible;
-  const holdMinutos = precio?.hold_duracion_min ?? ficha.reglas_reserva?.hold_duracion_min;
 
   return (
     <div
@@ -609,53 +605,27 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
       )}
 
       {panelAbierto && handoff && cancha && (
-        <dialog
-          ref={dialog}
-          aria-labelledby="turno-seleccionado"
-          onCancel={() => setHandoff(null)}
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setHandoff(null);
+        <CheckoutReservaDialog
+          key={`${handoff.cancha_id}:${handoff.inicio}:${handoff.fin}`}
+          ficha={ficha}
+          cancha={cancha}
+          handoff={handoff}
+          cotizacionInicial={precio}
+          onClose={() => setHandoff(null)}
+          onConflictoTurno={() => {
+            setHandoff(null);
+            refrescarTurnos();
           }}
-          className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-[24px] bg-white p-5 text-[#0B2239] shadow-xl backdrop:bg-[#0B2239]/65 sm:p-6"
-        >
-          <CelebracionDeportiva etiqueta="Selección lista y guardada" />
-          <h2 id="turno-seleccionado" className="mt-3 text-2xl font-extrabold tracking-tight">
-            Turno seleccionado
-          </h2>
-          <div className="mt-3 rounded-2xl border border-slate-200/80 bg-[#F8FAFC] p-3.5">
-            <p className="text-xs font-semibold text-slate-600">{ficha.nombre}</p>
-            <p className="mt-0.5 font-bold">{tituloCancha(cancha)}</p>
-            <p className="mt-1 text-sm text-slate-700 capitalize tabular-nums">
-              {etiquetaFecha(handoff.fecha, true)} · {hora}
-            </p>
-            {precio?.disponible && (
-              <p className="mt-2 border-t border-slate-200/80 pt-2 text-sm font-bold text-[#0B2239] tabular-nums">
-                Total: {formatSoles(precio.monto_total)}
-                {precio.monto_adelanto > 0 && (
-                  <span className="ml-2 text-xs font-semibold text-slate-600">
-                    · Adelanto {formatSoles(precio.monto_adelanto)}
-                  </span>
-                )}
-              </p>
-            )}
-          </div>
-          <p className="mt-3 text-sm leading-relaxed text-slate-700">
-            Tu cancha y horario siguen guardados en tu sesión.
-            {holdMinutos
-              ? ` Al generar tu reserva contarás con ${holdMinutos} min de bloqueo temporal para adjuntar el pago.`
-              : " El turno quedará reservado al confirmar la operación y validarse con el complejo."}
-          </p>
-          <div className="mt-5 flex justify-end">
-            <button
-              type="button"
-              autoFocus
-              onClick={() => setHandoff(null)}
-              className={`min-h-11 rounded-full bg-[#0B2239] px-5 text-sm font-bold text-white hover:bg-[#124696] ${focus} ${MICRO_CLICK}`}
-            >
-              Volver a la ficha
-            </button>
-          </div>
-        </dialog>
+          onReservaCreada={() => {
+            setConsulta((actual) => ({
+              ...actual,
+              seleccionManual: null,
+              rangoPendiente: null,
+            }));
+            setCotizacion(undefined);
+            setIntento((n) => n + 1);
+          }}
+        />
       )}
     </div>
   );

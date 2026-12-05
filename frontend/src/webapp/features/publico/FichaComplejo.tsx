@@ -76,7 +76,13 @@ function ContactoComplejo({ ficha, className = "" }: { ficha: ComplejoFichaPubli
   );
 }
 
-function ContenidoFicha({ ficha }: { ficha: ComplejoFichaPublica }) {
+function ContenidoFicha({
+  ficha,
+  onRefrescarFicha,
+}: {
+  ficha: ComplejoFichaPublica;
+  onRefrescarFicha: () => void;
+}) {
   const fotos = [...ficha.fotos]
     .sort((a, b) => Number(b.es_portada) - Number(a.es_portada) || a.orden - b.orden)
     .flatMap((foto) => {
@@ -149,7 +155,11 @@ function ContenidoFicha({ ficha }: { ficha: ComplejoFichaPublica }) {
               <ContactoComplejo ficha={ficha} />
             </div>
             <div id="resenas" tabIndex={-1} className="scroll-mt-24">
-              <FichaResenas slug={ficha.slug} />
+              <FichaResenas
+                slug={ficha.slug}
+                complejoNombre={ficha.nombre}
+                onResenaPublicada={onRefrescarFicha}
+              />
             </div>
           </>
         ) : (
@@ -191,7 +201,10 @@ export function FichaComplejo({ slug }: { slug: string }) {
       {!resultado ? (
         <FichaSkeleton />
       ) : resultado.data ? (
-        <ContenidoFicha ficha={resultado.data} />
+        <ContenidoFicha
+          ficha={resultado.data}
+          onRefrescarFicha={() => setIntento((actual) => actual + 1)}
+        />
       ) : (
         <main className="mx-auto max-w-[1640px] px-6 py-5 lg:px-10">
           <VolverExplorar />

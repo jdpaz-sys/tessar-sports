@@ -51,6 +51,10 @@ export interface CotizacionTurnoFicha extends CotizacionPublica {
   modalidad_pago?: "SIN_ADELANTO" | "CON_ADELANTO";
   hold_duracion_min?: number;
   duracion_min?: number;
+  precio_base?: number;
+  monto_descuento?: number;
+  horas_min_cancelacion?: number;
+  terminos_reserva?: string;
 }
 
 export interface SeleccionInicialFicha {
@@ -279,6 +283,33 @@ export function leerHandoffReservaF4B(slug?: string, hoyLima?: string): HandoffR
     inicio: rango.inicio,
     fin: rango.fin,
   };
+}
+
+export function limpiarRangoSeleccionTurno(slug: string): void {
+  if (typeof window === "undefined") return;
+  const almacen = leerAlmacen();
+  if (!Object.hasOwn(almacen.por_slug, slug)) return;
+  const actual = almacen.por_slug[slug];
+  almacen.por_slug[slug] = {
+    slug: actual.slug,
+    complejo_id: actual.complejo_id,
+    cancha_id: actual.cancha_id,
+    fecha: actual.fecha,
+    updated_at: Date.now(),
+  };
+  guardarAlmacen(almacen);
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.has("inicio") || params.has("fin")) {
+    params.delete("inicio");
+    params.delete("fin");
+    const qs = params.toString();
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`
+    );
+  }
 }
 
 /**

@@ -77,7 +77,8 @@ export function PublicShell({ children, search, ficha = false }: { children: Rea
     {
       label: "Mis reservas",
       icon: CalendarDays,
-      activeOverride: pathname === "/mis-reservas",
+      activeOverride:
+        pathname === "/mis-reservas" || pathname.startsWith("/mis-reservas/"),
       onSelect: () => requireJugador("mis_reservas", () => router.push("/mis-reservas")),
     },
     {
