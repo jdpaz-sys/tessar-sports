@@ -3,22 +3,24 @@
 import { CalendarDays, House, Search, SlidersHorizontal, UserRound } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { SITE_CONFIG } from "@/shared/site-config";
 import {
   BottomNav,
-  resolveMobileNavItems,
   type NavItemConfig,
 } from "@/webapp/components/BottomNav";
 import { getHomeRouteForRole, useAuth } from "@/webapp/features/auth/AuthContext";
 import type { FiltrosComplejosPublicos } from "@/webapp/types/publico";
 import { CatalogoComplejos, CatalogoSkeleton } from "./CatalogoComplejos";
+import { FondoExplorar } from "./FondoExplorar";
 import { contarFiltros, Deportes, FiltrosExplorar, leerFiltros, OpcionesDeporte, ORDEN_INICIAL, OrdenExplorar } from "./FiltrosExplorar";
 
-const container = "mx-auto w-full max-w-[1536px] md:px-8 xl:px-12";
+const container = "mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10";
+const canvas =
+  "relative isolate min-h-dvh bg-[#F7FAFC] text-[#0B2239] lg:bg-[radial-gradient(ellipse_at_30%_2%,#E8F1FA,transparent_52%),radial-gradient(ellipse_at_95%_68%,#EAF7EF,transparent_58%)]";
 const searchClass =
-  "flex min-h-[50px] min-w-0 items-center gap-2.5 rounded-full border border-slate-200/80 bg-white px-3.5 shadow-[0_5px_15px_#0b22390b] focus-within:border-[#124696] md:min-h-11 md:gap-3 md:p-1 md:pl-4";
+  "flex min-h-[48px] min-w-0 items-center gap-2.5 rounded-full border border-slate-200/80 bg-white/90 px-3 shadow-[0_10px_30px_-12px_rgba(11,34,57,0.22)] focus-within:border-[#124696] md:min-h-[54px] md:gap-3 md:p-1 md:pl-4";
 
 function Marca() {
   return (
@@ -33,9 +35,9 @@ function Marca() {
         width={512}
         height={336}
         unoptimized
-        className="h-auto w-10 shrink-0 object-contain md:w-12"
+        className="h-auto w-10 shrink-0 object-contain md:w-14"
       />
-      <span className="border-l border-slate-200/80 pl-2 text-sm leading-[1.02] font-extrabold tracking-tight md:pl-3 md:text-base">
+      <span className="border-l border-slate-200/80 pl-2 text-sm leading-[1.02] font-extrabold tracking-tight md:pl-3 md:text-lg">
         Fútbol<br />Digibyte <span className="hidden text-[#16A34A] md:inline">Perú</span>
       </span>
     </Link>
@@ -44,11 +46,12 @@ function Marca() {
 
 export function ExplorarSkeleton() {
   return (
-    <div className="min-h-dvh bg-[#F8FAFC] text-[#0B2239]">
-      <header className="border-b border-slate-200/80 bg-white">
-        <div className={`${container} flex min-h-14 items-center px-4 md:h-[76px]`}><Marca /></div>
+    <div className={canvas}>
+      <FondoExplorar />
+      <header className="w-full border-b border-slate-200/70 bg-white/60">
+        <div className={`${container} flex min-h-16 items-center md:h-24`}><Marca /></div>
       </header>
-      <main className={`${container} px-4 pt-4`}>
+      <main className={`${container} pt-5`}>
         <div aria-hidden="true" className="mb-6 h-11 max-w-2xl rounded-full bg-slate-200/80" />
         <CatalogoSkeleton />
       </main>
@@ -67,6 +70,7 @@ function urlFiltros(filtros: FiltrosComplejosPublicos) {
 }
 
 export function Explorar() {
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const filtros = leerFiltros(searchParams);
   const texto = filtros.q ?? "";
@@ -76,18 +80,14 @@ export function Explorar() {
   const timer = useRef<number>(undefined);
   const cantidadFiltros = contarFiltros(filtros);
   const hayFiltros = cantidadFiltros > 0 || Boolean(filtros.q);
-  const staff = user && user.rol !== "JUGADOR";
+  const staff = user?.rol === "DUENO" || user?.rol === "RECEPCIONISTA" || user?.rol === "SUPER_ADMIN";
   const cuenta = user ? "/cuenta" : "/login";
   const destinoPerfil = staff ? getHomeRouteForRole(user.rol) : cuenta;
-  const items: NavItemConfig[] = staff
-    ? resolveMobileNavItems({ rol: user.rol, isAuthenticated: true }).map((item) =>
-        item.id === "dueno-mas" ? { label: "Cuenta", href: cuenta, icon: UserRound } : item
-      )
-    : [
-        { label: "Explorar", href: "/explorar", icon: House },
-        { label: "Mis reservas", href: "/mis-reservas", icon: CalendarDays },
-        { label: "Cuenta", href: cuenta, icon: UserRound },
-      ];
+  const items: NavItemConfig[] = [
+    { label: "Explorar", href: "/explorar", icon: House },
+    { label: "Mis reservas", href: "/mis-reservas", icon: CalendarDays },
+    { label: "Cuenta", href: cuenta, icon: UserRound },
+  ];
 
   useEffect(() => {
     if (input.current) input.current.value = texto;
@@ -145,13 +145,14 @@ export function Explorar() {
   );
 
   return (
-    <div className="min-h-dvh bg-[#F8FAFC] pb-[calc(5rem+env(safe-area-inset-bottom))] text-[#0B2239] md:pb-8">
-      <header className="border-b border-slate-200/80 bg-white/95 backdrop-blur-md md:sticky md:top-0 md:z-30">
-        <div className={`${container} grid grid-cols-[1fr_auto] items-center gap-x-2 px-4 pb-3 md:h-[76px] md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-x-5 md:pb-0 lg:grid-cols-[1fr_minmax(0,2fr)_1fr]`}>
-          <div className="flex h-14 items-center md:h-auto"><Marca /></div>
+    <div className={`${canvas} pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8`}>
+      <FondoExplorar />
+      <header className="w-full border-b border-slate-200/70 bg-white/65 backdrop-blur-md md:sticky md:top-0 md:z-30">
+        <div className={`${container} grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 pb-3 md:h-24 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-x-5 md:pb-0 xl:grid-cols-[minmax(0,1fr)_minmax(0,2.3fr)_minmax(0,1fr)]`}>
+          <div className="flex h-16 items-center md:h-auto"><Marca /></div>
           <form
             role="search"
-            className={`${searchClass} col-span-2 row-start-2 w-full max-w-[650px] justify-self-center md:col-span-1 md:col-start-2 md:row-start-1`}
+            className={`${searchClass} col-span-2 row-start-2 w-full max-w-[660px] justify-self-center md:col-span-1 md:col-start-2 md:row-start-1`}
             onSubmit={(event) => {
               event.preventDefault();
               buscar(input.current?.value ?? "");
@@ -163,8 +164,8 @@ export function Explorar() {
             <input
               ref={input}
               type="search"
-              aria-label="Buscar complejo o dirección"
-              placeholder="Buscar complejo…"
+              aria-label="Buscar distrito o complejo"
+              placeholder="Buscar distrito o complejo…"
               defaultValue={texto}
               maxLength={100}
               onChange={(event) => {
@@ -172,7 +173,7 @@ export function Explorar() {
                 const value = event.target.value;
                 timer.current = window.setTimeout(() => buscar(value), 350);
               }}
-              className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-slate-600 md:min-h-9 md:text-sm"
+              className="min-h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-600 md:min-h-9"
             />
             <button
               type="button"
@@ -194,7 +195,7 @@ export function Explorar() {
             </select>
             <button
               type="submit"
-              className="hidden min-h-10 shrink-0 items-center gap-2 rounded-full bg-[#16A34A] px-4 text-sm font-bold text-[#0B2239] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2239] md:inline-flex"
+              className="hidden min-h-11 shrink-0 items-center gap-2 rounded-full bg-[#16A34A] px-5 text-sm font-bold text-[#0B2239] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2239] md:inline-flex"
             >
               <Search aria-hidden="true" className="size-4" /> Buscar
             </button>
@@ -207,32 +208,34 @@ export function Explorar() {
               </Link>
             )}
             <Link href={destinoPerfil} prefetch={false} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#0B2239] px-4 text-sm font-bold whitespace-nowrap text-white hover:bg-[#124696] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#124696]">
-              <UserRound aria-hidden="true" className="size-4" /> {staff ? "Mi panel" : user ? "Cuenta" : "Ingresar"}
+              <UserRound aria-hidden="true" className="size-4" /> {staff ? "Volver a mi panel" : user ? "Cuenta" : "Ingresar"}
             </Link>
           </div>
         </div>
       </header>
 
-      <div className={`${container} flex min-w-0 items-center justify-between gap-3 pt-2 md:h-14 md:pt-0`}>
-        <Deportes value={filtros.modalidad} onChange={(modalidad) => actualizar({ modalidad })} />
-        <div className="hidden shrink-0 items-center gap-2 md:flex">
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={abrirFiltros}
-            className="inline-flex h-10 items-center gap-2 rounded-full border border-slate-200/80 bg-white px-4 text-xs font-semibold hover:bg-[#F8FAFC] focus-visible:outline-2 focus-visible:outline-[#124696]"
-          >
-            {botonFiltros}
-          </button>
-          <OrdenExplorar filtros={filtros} onChange={(orden) => actualizar({ orden })} />
+      <div className="w-full md:border-b md:border-slate-200/70">
+        <div className={`${container} flex min-w-0 items-center gap-4 pt-2 max-md:px-0 md:justify-between md:py-3`}>
+          <Deportes value={filtros.modalidad} onChange={(modalidad) => actualizar({ modalidad })} />
+          <div className="hidden shrink-0 items-center gap-2 md:flex">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={abrirFiltros}
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-slate-200/80 bg-white px-4 text-xs font-semibold hover:bg-[#F7FAFC] focus-visible:outline-2 focus-visible:outline-[#124696]"
+            >
+              {botonFiltros}
+            </button>
+            <OrdenExplorar filtros={filtros} onChange={(orden) => actualizar({ orden })} />
+          </div>
         </div>
       </div>
 
-      <main className={`${container} relative isolate px-4 pt-2 pb-8 md:pt-5`}>
+      <main className={`${container} pt-2 pb-8 md:pt-6`}>
         <CatalogoComplejos key={urlFiltros(filtros)} filtros={filtros} hayFiltros={hayFiltros} onReset={limpiar} />
       </main>
 
-      <BottomNav items={items} pathname="/explorar" publicExplore />
+      <BottomNav items={items} pathname={pathname} publicExplore />
       {filtrosAbiertos && (
         <FiltrosExplorar
           filtros={filtros}

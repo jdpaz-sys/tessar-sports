@@ -14,9 +14,11 @@ import type {
 } from "@/webapp/types/publico";
 
 const modalidades: readonly ModalidadCancha[] = [
-  "7v7", "5v5", "VOLEY_PLAYA", "PADEL", "FUTSAL", "VOLEY", "TENIS",
+  "7v7", "5v5", "VOLEY_PLAYA", "PADEL", "FUTSAL", "TENIS", "VOLEY",
   "BASQUET", "MULTIDEPORTIVA", "6v6", "8v8", "9v9", "11v11",
 ];
+
+const deportesDestacados = modalidades.slice(0, 6);
 
 const zonas = [
   { name: "departamento", label: "Departamento", maxLength: 60 },
@@ -80,20 +82,21 @@ export function Deportes({
     <div
       role="group"
       aria-label="Filtrar por deporte"
-      className="min-w-0 snap-x scroll-px-4 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:scroll-px-1 md:px-1"
+      className="min-w-0 snap-x scroll-px-4 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:-ml-1 md:overflow-visible md:px-1"
     >
-      <div className="flex w-max gap-2">
+      <div className="flex w-max gap-2 md:w-auto md:flex-wrap">
         {[undefined, ...modalidades].map((modalidad) => {
           const elegido = modalidad === value;
+          const secundario = modalidad && !deportesDestacados.includes(modalidad) && !elegido;
           const Icono = !modalidad ? Grid2X2
             : modalidad.startsWith("VOLEY") ? Volleyball
             : modalidad.includes("v") || modalidad === "FUTSAL" ? Goal
             : CircleDot;
           return (
             <button
-              className={`${pillClass} ${elegido
+              className={`${pillClass} ${secundario ? "md:hidden" : ""} ${elegido
                 ? "border-[#0B2239] bg-[#0B2239] text-white shadow-sm"
-                : "border-slate-200/80 bg-white text-[#0B2239] hover:bg-[#F8FAFC]"}`}
+                : "border-slate-200/80 bg-white/80 text-[#0B2239] hover:bg-[#F7FAFC]"}`}
               key={modalidad ?? "todos"}
               aria-pressed={elegido}
               type="button"
@@ -143,12 +146,12 @@ export function OrdenExplorar({
 }) {
   return (
     <label className="relative hidden shrink-0 md:block">
-      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-semibold">Orden</span>
+      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-semibold">Orden:</span>
       <select
         aria-label="Orden"
         value={filtros.orden}
         onChange={(event) => onChange(event.target.value === "default" ? "default" : ORDEN_INICIAL)}
-        className="h-10 appearance-none rounded-full border border-slate-200/80 bg-white pr-8 pl-13 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#124696]"
+        className="h-10 appearance-none rounded-full border border-slate-200/80 bg-white pr-8 pl-14 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#124696]"
       >
         <OpcionesOrden gps={filtros.lat !== undefined} />
       </select>

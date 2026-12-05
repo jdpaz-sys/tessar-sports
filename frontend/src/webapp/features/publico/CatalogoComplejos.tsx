@@ -7,39 +7,32 @@ import type {
   FiltrosComplejosPublicos,
   ListaComplejosPublicos,
 } from "@/webapp/types/publico";
-import { CanchaSvg } from "./CanchaSvg";
 import { ComplejoCard, ComplejoSkeleton } from "./ComplejoCard";
 import { etiquetaOrden } from "./FiltrosExplorar";
 
 const POR_PAGINA = 8;
-const primeraFila = "grid items-start gap-5 md:gap-6 lg:grid-cols-12";
-const columnaEditorial = "hidden lg:col-span-4 lg:block xl:col-span-3";
-const restGrid = "grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6 lg:grid-cols-3";
+const primeraFila =
+  "grid items-start gap-5 lg:grid-cols-[clamp(17.5rem,23vw,21.25rem)_minmax(0,1fr)] lg:gap-8 xl:gap-10";
+const destacadasGrid = "grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2 lg:gap-8 xl:gap-10";
+const restGrid =
+  "mt-5 grid grid-cols-1 gap-5 md:grid-cols-2 lg:mt-8 lg:grid-cols-3 lg:gap-8 xl:mt-10 xl:gap-10";
 const accentDot = "size-2 shrink-0 rounded-full bg-[#16A34A]";
 const actionClass =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-slate-200/80 bg-white px-5 text-sm font-bold text-[#0B2239] hover:bg-[#F8FAFC] focus-visible:outline-2 focus-visible:outline-[#124696] disabled:opacity-60";
 
 function EntradaEditorial({ children }: { children?: React.ReactNode }) {
   return (
-    <div className={`${columnaEditorial} pt-7 pr-2 xl:pr-4`}>
+    <div className="hidden min-w-0 pt-7 lg:block">
       <p className="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
         <span aria-hidden="true" className={accentDot} /> Reserva deportiva
       </p>
-      <h1 className="mt-3 text-[clamp(2.5rem,3.35vw,3.5rem)] font-bold tracking-[-0.048em]! leading-[1.05]! text-[#0B2239]">
+      <h1 className="mt-3 wrap-anywhere text-[clamp(2.25rem,3.2vw,3.35rem)] leading-[1.05]! font-extrabold tracking-[-0.03em]! text-[#0B2239]">
         Encuentra tu cancha ideal en minutos<span className="text-[#16A34A]">.</span>
       </h1>
       <p className="mt-4 max-w-[30ch] text-base leading-relaxed font-medium text-slate-700">
-        Fútbol, vóley, pádel, básquet y más. Revisa horarios reales y reserva directo con el complejo.
+        Juega fútbol, vóley, pádel, básquet y más. Revisa horarios y reserva con el complejo.
       </p>
       {children}
-    </div>
-  );
-}
-
-function Arquitectura() {
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 hidden overflow-hidden lg:block">
-      <CanchaSvg className="absolute top-[235px] -left-24 w-[420px] opacity-[0.06] xl:top-[265px]" />
     </div>
   );
 }
@@ -47,17 +40,16 @@ function Arquitectura() {
 export function CatalogoSkeleton() {
   return (
     <div aria-busy="true" aria-label="Cargando complejos" role="status">
-      <Arquitectura />
       <div aria-hidden="true" className="mb-3 h-10 w-56 rounded-full bg-slate-200/80 lg:hidden" />
       <div className={primeraFila}>
         <EntradaEditorial><div aria-hidden="true" className="mt-6 h-[58px] max-w-64 rounded-2xl bg-slate-200/80" /></EntradaEditorial>
-        <div className="grid gap-5 md:grid-cols-2 md:gap-6 lg:col-span-8 xl:col-span-9">
-          <ComplejoSkeleton destacado />
-          <ComplejoSkeleton destacado />
+        <div className={destacadasGrid}>
+          <ComplejoSkeleton />
+          <ComplejoSkeleton />
         </div>
       </div>
-      <div className={`${restGrid} mt-5 md:mt-6`}>
-        {Array.from({ length: 3 }, (_, index) => <ComplejoSkeleton key={index} destacado={false} />)}
+      <div className={restGrid}>
+        {Array.from({ length: 3 }, (_, index) => <ComplejoSkeleton key={index} />)}
       </div>
     </div>
   );
@@ -133,7 +125,6 @@ export function CatalogoComplejos({
 
   return (
     <>
-      <Arquitectura />
       <h1 className="sr-only lg:hidden">Explorar complejos deportivos</h1>
       {total !== undefined && (
         <div className="mb-2 flex min-h-11 items-center justify-between gap-1 lg:hidden">
@@ -148,7 +139,7 @@ export function CatalogoComplejos({
       <div className={primeraFila}>
         <EntradaEditorial>
           {total !== undefined && (
-            <div className="mt-5 w-fit rounded-2xl border border-slate-200/80 bg-white/90 px-4 py-2.5 shadow-sm" role="status">
+            <div className="mt-6 w-fit rounded-2xl border border-white/90 bg-white/75 px-4 py-2.5 shadow-[0_10px_28px_-14px_rgba(11,34,57,0.2)]" role="status">
               <p className="text-sm font-bold tabular-nums">{resumen}</p>
               <p className="mt-0.5 text-xs text-slate-700">
                 {filtros.orden === "mejor_calificados" ? "Ordenados por reseñas verificadas" : orden}
@@ -159,13 +150,13 @@ export function CatalogoComplejos({
         </EntradaEditorial>
 
         {complejos.length > 0 ? (
-          <div className={`grid gap-5 md:gap-6 lg:col-span-8 xl:col-span-9 ${complejos.length > 1 ? "md:grid-cols-2" : "md:max-w-[590px]"}`}>
+          <div className={destacadasGrid}>
             {complejos.slice(0, 2).map((complejo, index) => (
               <ComplejoCard key={complejo.id} complejo={complejo} destacado primero={index === 0} />
             ))}
           </div>
         ) : (
-          <div className="grid min-h-[270px] place-items-center rounded-[24px] border border-slate-200/80 bg-white p-6 text-center lg:col-span-8 xl:col-span-9">
+          <div className="grid min-h-[270px] min-w-0 place-items-center rounded-[24px] border border-slate-200/80 bg-white p-6 text-center">
             <div>
               <Search aria-hidden="true" className="mx-auto mb-4 size-7 text-[#124696]" />
               <h2 role={estado.error ? "alert" : undefined} className={`text-xl font-bold ${estado.error ? "text-red-600" : ""}`}>
@@ -185,7 +176,7 @@ export function CatalogoComplejos({
       </div>
 
       {complejos.length > 2 && (
-        <div className={`${restGrid} mt-5 md:mt-6`}>
+        <div className={restGrid}>
           {complejos.slice(2).map((complejo) => <ComplejoCard key={complejo.id} complejo={complejo} destacado={false} />)}
         </div>
       )}

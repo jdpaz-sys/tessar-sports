@@ -47,7 +47,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, status, isAuthenticated } = useAuth();
   const router = useRouter();
-  const isExplore = pathname === "/explorar";
+  const isExplore = pathname === "/explorar" || pathname.startsWith("/explorar/");
   const recepcionista = user?.rol === "RECEPCIONISTA";
   const isSuperAdmin =
     status === "authenticated" &&
