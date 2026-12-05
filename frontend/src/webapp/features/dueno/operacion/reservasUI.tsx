@@ -12,7 +12,7 @@ export const secundario = `${boton} border border-slate-300 bg-white text-[#0B22
 export const primario = `${boton} bg-[#124696] text-white hover:bg-[#0B2239]`;
 export const verde = `${boton} bg-[#16A34A] text-slate-950 hover:bg-green-600`;
 export const peligro = `${boton} border border-red-300 bg-white text-red-800 hover:bg-red-50`;
-export const campo = "min-h-11 w-full rounded-xl border border-slate-400 bg-white px-3 py-2 text-base text-[#0B2239] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#124696]";
+export const campo = "min-h-11 w-full min-w-0 rounded-xl border border-slate-400 bg-white px-3 py-2 text-base text-[#0B2239] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#124696]";
 export const aviso = "rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-[#0B2239]";
 
 export const labelsEstadoReserva: Record<EstadoReservaDueno, string> = {

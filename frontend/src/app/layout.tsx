@@ -68,9 +68,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#070B14",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#0B2239",
 };
 
 const fontVariables = `${bricolageDisplay.variable} ${manropeSans.variable} ${jetbrainsMono.variable}`;

@@ -4,7 +4,19 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Coins,
+  FileCheck2,
+  Image as ImageIcon,
+  LayoutGrid,
+  MapPin,
   Rocket,
+  ShieldCheck,
+  TicketPercent,
+  Wallet,
+  type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -22,29 +34,29 @@ import { ConfigRecepcionistasTab } from "@/webapp/features/dueno/config/ConfigRe
 import { ConfigTarifasTab } from "@/webapp/features/dueno/config/ConfigTarifasTab";
 import {
   DUENO_CONFIG_TABS,
-  parseDuenoConfigTab,
+  parseExplicitDuenoConfigTab,
 } from "@/webapp/features/dueno/config/configTabs";
 import { ConfigUbicacionTab } from "@/webapp/features/dueno/config/ConfigUbicacionTab";
 import {
   buildRn03Checklist,
   formatComplejoHeading,
+  formatModalidadCobroPill,
 } from "@/webapp/features/dueno/lib/duenoInicioHelpers";
+import { useSedeActiva } from "@/webapp/features/dueno/sedes/SedeActivaContext";
 import type { DuenoComplejoPerfil, DuenoConfigTabId } from "@/webapp/types/dueno";
+import type { MisComplejos } from "@/webapp/types/duenoPlan";
 
 export function DuenoConfigSkeleton() {
   return (
-    <div className="space-y-5" aria-busy="true">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-2">
-          <div className="h-7 w-64 animate-pulse rounded-lg bg-slate-200/80" />
-          <div className="h-4 w-44 animate-pulse rounded bg-slate-200/60" />
-        </div>
-        <div className="h-8 w-36 animate-pulse rounded-full bg-slate-100" />
+    <div className="space-y-4" aria-busy="true">
+      <div className="space-y-2">
+        <div className="h-7 w-56 animate-pulse rounded-lg bg-slate-200/80" />
+        <div className="h-4 w-40 animate-pulse rounded bg-slate-200/60" />
       </div>
-      <div className="h-12 w-full animate-pulse rounded-2xl border border-slate-200/80 bg-white" />
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="h-80 animate-pulse rounded-2xl border border-slate-200/80 bg-white" />
-        <div className="h-80 animate-pulse rounded-2xl border border-slate-200/80 bg-white" />
+      <div className="h-48 w-full animate-pulse rounded-2xl border border-slate-200/80 bg-white md:h-12" />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="h-44 animate-pulse rounded-2xl border border-slate-200/80 bg-white md:h-80" />
+        <div className="hidden h-80 animate-pulse rounded-2xl border border-slate-200/80 bg-white lg:block" />
       </div>
     </div>
   );
@@ -92,10 +104,179 @@ function getTabStatusMap(
   };
 }
 
+interface HubRowItem {
+  id: DuenoConfigTabId;
+  title: string;
+  icon: LucideIcon;
+  meta: string;
+  status?: "ready" | "pending";
+}
+
+interface HubGroup {
+  title: string;
+  items: HubRowItem[];
+}
+
+function formatQuotaLabel(
+  used: number | undefined,
+  max: number | null | undefined,
+  singular: string,
+  plural: string
+): string {
+  if (used === undefined) return "";
+  if (max != null) return `${used}/${max}`;
+  return `${used} ${used === 1 ? singular : plural}`;
+}
+
+function buildMobileConfigGroups(
+  complejo: DuenoComplejoPerfil,
+  resumen: MisComplejos | undefined,
+  tabStatus: Partial<Record<DuenoConfigTabId, "ready" | "pending">>
+): HubGroup[] {
+  const cl = complejo.checklist_publicacion;
+  const uso = resumen?.uso_actual;
+  const plan = resumen?.plan_actual;
+
+  return [
+    {
+      title: "Tu complejo",
+      items: [
+        {
+          id: "perfil",
+          title: "Perfil y reglas",
+          icon: FileCheck2,
+          meta: formatModalidadCobroPill(complejo),
+          status: tabStatus.perfil,
+        },
+        {
+          id: "ubicacion",
+          title: "Ubicación GPS",
+          icon: MapPin,
+          meta: complejo.distrito?.trim() || "Definir mapa",
+          status: tabStatus.ubicacion,
+        },
+        {
+          id: "fotos",
+          title: "Fotos",
+          icon: ImageIcon,
+          meta:
+            formatQuotaLabel(
+              uso?.fotos_total,
+              plan?.max_fotos,
+              "foto",
+              "fotos"
+            ) || "Galería",
+        },
+      ],
+    },
+    {
+      title: "Canchas y precios",
+      items: [
+        {
+          id: "canchas",
+          title: "Canchas",
+          icon: LayoutGrid,
+          meta:
+            plan?.max_canchas != null
+              ? `${cl.canchas_activas}/${plan.max_canchas} act.`
+              : `${cl.canchas_activas} act.`,
+          status: tabStatus.canchas,
+        },
+        {
+          id: "horarios",
+          title: "Horarios",
+          icon: Clock,
+          meta: `${cl.horarios_abiertos} días`,
+          status: tabStatus.horarios,
+        },
+        {
+          id: "tarifas",
+          title: "Tarifas",
+          icon: Coins,
+          meta: `${cl.tarifas_activas} activas`,
+          status: tabStatus.tarifas,
+        },
+      ],
+    },
+    {
+      title: "Cobros y equipo",
+      items: [
+        {
+          id: "cobros",
+          title: "Métodos de cobro",
+          icon: Wallet,
+          meta:
+            cl.metodos_pago_activos > 0
+              ? `${cl.metodos_pago_activos} act.`
+              : "Yape, Plin, banco",
+          status: tabStatus.cobros,
+        },
+        {
+          id: "cupones",
+          title: "Cupones",
+          icon: TicketPercent,
+          meta:
+            formatQuotaLabel(
+              uso?.cupones_activos,
+              plan?.max_cupones,
+              "activo",
+              "activos"
+            ) || "Promociones",
+        },
+        {
+          id: "recepcionistas",
+          title: "Recepcionistas",
+          icon: ShieldCheck,
+          meta:
+            formatQuotaLabel(
+              uso?.recepcionistas_activos,
+              plan?.max_recepcionistas,
+              "activo",
+              "activos"
+            ) || "Accesos puerta",
+        },
+      ],
+    },
+  ];
+}
+
+function renderConfigTabContent(
+  tabId: DuenoConfigTabId,
+  complejo: DuenoComplejoPerfil
+) {
+  switch (tabId) {
+    case "perfil":
+      return <ConfigPerfilReglasTab key={complejo.id} complejo={complejo} />;
+    case "ubicacion":
+      return <ConfigUbicacionTab key={complejo.id} complejo={complejo} />;
+    case "fotos":
+      return <ConfigFotosTab />;
+    case "canchas":
+      return <ConfigCanchasTab />;
+    case "horarios":
+      return <ConfigHorariosTab />;
+    case "tarifas":
+      return <ConfigTarifasTab />;
+    case "cobros":
+      return <ConfigCobrosTab />;
+    case "cupones":
+      return <ConfigCuponesTab />;
+    case "recepcionistas":
+      return (
+        <ConfigRecepcionistasTab
+          contactoId={complejo.contacto_recepcionista_id}
+        />
+      );
+  }
+}
+
 export function DuenoConfigView() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const activeTab = parseDuenoConfigTab(searchParams.get("tab"));
+  const explicitTab = parseExplicitDuenoConfigTab(searchParams.get("tab"));
+  const activeTab: DuenoConfigTabId = explicitTab ?? "perfil";
+
+  const { resumen } = useSedeActiva();
   const tabButtonRefs = useRef<
     Partial<Record<DuenoConfigTabId, HTMLButtonElement | null>>
   >({});
@@ -107,10 +288,14 @@ export function DuenoConfigView() {
 
   const handleSelectTab = useCallback(
     (nextTab: DuenoConfigTabId) => {
-      router.replace(`/dueno/config?tab=${nextTab}`, { scroll: false });
+      router.replace(`/dueno/config?tab=${nextTab}`, { scroll: true });
     },
     [router]
   );
+
+  const handleBackToHub = useCallback(() => {
+    router.replace("/dueno/config", { scroll: true });
+  }, [router]);
 
   useEffect(() => {
     const activeBtn = tabButtonRefs.current[activeTab];
@@ -129,6 +314,11 @@ export function DuenoConfigView() {
   const tabStatus = useMemo(
     () => (complejo ? getTabStatusMap(complejo) : {}),
     [complejo]
+  );
+  const hubGroups = useMemo(
+    () =>
+      complejo ? buildMobileConfigGroups(complejo, resumen, tabStatus) : [],
+    [complejo, resumen, tabStatus]
   );
 
   if (complejoSwr.isLoading) {
@@ -152,6 +342,7 @@ export function DuenoConfigView() {
 
   const heading = formatComplejoHeading(complejo);
   const activeIndex = DUENO_CONFIG_TABS.findIndex((t) => t.id === activeTab);
+  const activeTabMeta = DUENO_CONFIG_TABS[activeIndex] ?? DUENO_CONFIG_TABS[0];
   const prevTab = activeIndex > 0 ? DUENO_CONFIG_TABS[activeIndex - 1] : null;
   const nextTab =
     activeIndex >= 0 && activeIndex < DUENO_CONFIG_TABS.length - 1
@@ -159,10 +350,14 @@ export function DuenoConfigView() {
       : null;
 
   const nextPendingStep = checklist.steps.find((s) => !s.ready) ?? null;
+  const currentTabStatus = tabStatus[activeTab];
 
   return (
     <div className="space-y-5">
-      <header className="space-y-3.5">
+      {/* =====================================================================
+          CABECERA Y TABS DE ESCRITORIO INTACTOS (md: / 1440px)
+          ===================================================================== */}
+      <header className="hidden space-y-3.5 md:block">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <Link
@@ -199,7 +394,6 @@ export function DuenoConfigView() {
           )}
         </div>
 
-        {/* Franja guía de publicación cuando la sede aún está En configuración */}
         {!complejo.publicado && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/85 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(11,34,57,0.03)]">
             <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -250,7 +444,7 @@ export function DuenoConfigView() {
 
         <nav
           aria-label="Secciones de configuración del complejo"
-          className="-mx-4 overflow-x-auto border-y border-slate-200/85 bg-white px-4 sm:mx-0 sm:rounded-2xl sm:border sm:px-2.5 sm:shadow-[0_1px_2px_rgba(11,34,57,0.03)]"
+          className="overflow-x-auto rounded-2xl border border-slate-200/85 bg-white px-2.5 shadow-[0_1px_2px_rgba(11,34,57,0.03)]"
         >
           <div role="tablist" className="flex min-w-max items-center gap-1 py-1">
             {DUENO_CONFIG_TABS.map((tabItem) => {
@@ -266,7 +460,7 @@ export function DuenoConfigView() {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => handleSelectTab(tabItem.id)}
-                  className={`relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors focus-visible:ring-2 focus-visible:ring-[#124696]/30 focus-visible:outline-none sm:text-sm ${
+                  className={`relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-bold transition-colors focus-visible:ring-2 focus-visible:ring-[#124696]/30 focus-visible:outline-none ${
                     selected
                       ? "bg-[#EFF6FF] text-[#124696]"
                       : "text-slate-600 hover:bg-slate-50 hover:text-[#0B2239]"
@@ -278,7 +472,10 @@ export function DuenoConfigView() {
                       aria-label="Completado"
                       className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#DCFCE7] text-[#16A34A]"
                     >
-                      <Check className="h-2.5 w-2.5 stroke-[3]" aria-hidden="true" />
+                      <Check
+                        className="h-2.5 w-2.5 stroke-[3]"
+                        aria-hidden="true"
+                      />
                     </span>
                   ) : status === "pending" && !complejo.publicado ? (
                     <span
@@ -293,60 +490,200 @@ export function DuenoConfigView() {
         </nav>
       </header>
 
-      <div>
-        {activeTab === "perfil" && (
-          <ConfigPerfilReglasTab key={complejo.id} complejo={complejo} />
-        )}
-        {activeTab === "ubicacion" && (
-          <ConfigUbicacionTab key={complejo.id} complejo={complejo} />
-        )}
-        {activeTab === "fotos" && <ConfigFotosTab />}
-        {activeTab === "canchas" && <ConfigCanchasTab />}
-        {activeTab === "horarios" && <ConfigHorariosTab />}
-        {activeTab === "tarifas" && <ConfigTarifasTab />}
-        {activeTab === "cobros" && <ConfigCobrosTab />}
-        {activeTab === "cupones" && <ConfigCuponesTab />}
-        {activeTab === "recepcionistas" && (
-          <ConfigRecepcionistasTab
-            contactoId={complejo.contacto_recepcionista_id}
-          />
-        )}
-      </div>
+      {/* =====================================================================
+          HUB MÓVIL ESTILO AJUSTES DE iOS (< md, cuando no hay ?tab= explícito)
+          ===================================================================== */}
+      {explicitTab === null ? (
+        <>
+          <div className="space-y-4 md:hidden">
+            <div>
+              <h1 className="text-2xl font-extrabold tracking-tight text-[#0B2239]">
+                Configuración
+              </h1>
+              <p className="mt-0.5 truncate text-xs font-medium text-slate-500">
+                Ajustes operativos y reglas de tu sede
+              </p>
+            </div>
 
-      {/* Continuidad fluida entre pestañas en móvil y escritorio */}
+            {!complejo.publicado && (
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="tabular-nums font-bold text-[#0B2239]">
+                    Publicación: {checklist.completedCount}/{checklist.totalCount}{" "}
+                    listos
+                  </span>
+                  {checklist.canPublish ? (
+                    <Link
+                      href="/dueno"
+                      className="inline-flex min-h-9 touch-manipulation items-center gap-1 rounded-lg bg-[#16A34A] px-3 text-xs font-bold text-white select-none active:scale-[0.97]"
+                    >
+                      <Rocket className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Publicar</span>
+                    </Link>
+                  ) : nextPendingStep ? (
+                    <Link
+                      href={nextPendingStep.href}
+                      className="inline-flex min-h-9 touch-manipulation items-center gap-0.5 text-xs font-bold text-[#124696] select-none active:scale-[0.97]"
+                    >
+                      <span>Siguiente paso</span>
+                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  ) : null}
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+                >
+                  <div
+                    className="h-full rounded-full bg-[#16A34A]"
+                    style={{ width: `${checklist.progressPercent}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {hubGroups.map((group) => (
+              <section key={group.title} aria-label={group.title}>
+                <h2 className="mb-1.5 px-1 text-xs font-bold tracking-wide text-slate-500 uppercase">
+                  {group.title}
+                </h2>
+                <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
+                  {group.items.map((row) => {
+                    const Icon = row.icon;
+                    return (
+                      <li key={row.id}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTab(row.id)}
+                          className="flex min-h-[56px] w-full touch-manipulation items-center justify-between gap-3 px-4 py-2.5 text-left transition-[background-color,transform] duration-150 ease-out select-none hover:bg-slate-50 active:scale-[0.99] active:bg-slate-100/70 motion-reduce:transform-none"
+                        >
+                          <span className="flex min-w-0 items-center gap-3">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-[#F8FAFC] text-[#0B2239]">
+                              <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block truncate text-sm font-bold text-[#0B2239]">
+                                {row.title}
+                              </span>
+                              <span className="tabular-nums block truncate text-xs text-slate-500">
+                                {row.meta}
+                              </span>
+                            </span>
+                          </span>
+
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            {row.status === "ready" ? (
+                              <span className="rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[11px] font-bold text-[#16A34A]">
+                                Listo
+                              </span>
+                            ) : row.status === "pending" &&
+                              !complejo.publicado ? (
+                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                                Falta
+                              </span>
+                            ) : null}
+                            <ChevronRight
+                              className="h-4 w-4 text-slate-400"
+                              aria-hidden="true"
+                            />
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
+
+          {/* En escritorio sin ?tab= explícito se muestra Perfil y Reglas como siempre */}
+          <div className="hidden md:block">
+            {renderConfigTabContent("perfil", complejo)}
+          </div>
+        </>
+      ) : (
+        <>
+          {/* Barra superior nativa de retorno `‹ Configuración` en móvil (< md) */}
+          <div className="space-y-2 border-b border-slate-200/80 pb-3 md:hidden">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={handleBackToHub}
+                className="-ml-2 inline-flex min-h-11 touch-manipulation items-center gap-1 rounded-xl px-2 text-sm font-bold text-[#124696] transition-transform duration-150 ease-out select-none active:scale-[0.97] motion-reduce:transform-none"
+              >
+                <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                <span>Configuración</span>
+              </button>
+
+              {currentTabStatus === "ready" ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-bold text-[#16A34A]">
+                  <Check className="h-3 w-3 stroke-[2.8]" aria-hidden="true" />
+                  <span>Listo</span>
+                </span>
+              ) : currentTabStatus === "pending" && !complejo.publicado ? (
+                <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                  Falta para publicar
+                </span>
+              ) : null}
+            </div>
+
+            <h1 className="text-xl font-extrabold tracking-tight text-[#0B2239]">
+              {activeTabMeta.label}
+            </h1>
+          </div>
+
+          <div>{renderConfigTabContent(explicitTab, complejo)}</div>
+        </>
+      )}
+
+      {/* Pie de continuidad: en móvil solo dentro de una sección; en escritorio siempre */}
       <nav
         aria-label="Navegación rápida entre secciones"
-        className="flex items-center justify-between gap-3 border-t border-slate-200/80 pt-4"
+        className={`${
+          explicitTab === null ? "hidden md:flex" : "flex"
+        } items-center justify-between gap-3 border-t border-slate-200/80 pt-4`}
       >
+        <button
+          type="button"
+          onClick={handleBackToHub}
+          className="inline-flex min-h-11 touch-manipulation items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-semibold text-[#0B2239] select-none active:scale-[0.97] md:hidden"
+        >
+          <ChevronLeft className="h-4 w-4 text-slate-500" aria-hidden="true" />
+          <span>Configuración</span>
+        </button>
+
         {prevTab ? (
           <button
             type="button"
             onClick={() => handleSelectTab(prevTab.id)}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-semibold text-[#0B2239] transition-colors hover:bg-slate-50 sm:text-sm"
+            className="hidden min-h-11 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-sm font-semibold text-[#0B2239] transition-colors hover:bg-slate-50 md:inline-flex"
           >
-            <ArrowLeft className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+            <ArrowLeft
+              className="h-3.5 w-3.5 text-slate-500"
+              aria-hidden="true"
+            />
             <span>{prevTab.label}</span>
           </button>
         ) : (
-          <span />
+          <span className="hidden md:inline" />
         )}
 
         {nextTab ? (
           <button
             type="button"
             onClick={() => handleSelectTab(nextTab.id)}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-bold text-[#124696] transition-colors hover:border-[#124696]/35 hover:bg-[#EFF6FF]/60 sm:text-sm"
+            className="inline-flex min-h-11 touch-manipulation items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-bold text-[#124696] transition-[background-color,border-color,transform] duration-150 ease-out select-none hover:border-[#124696]/35 hover:bg-[#EFF6FF]/60 active:scale-[0.97] motion-reduce:transform-none sm:text-sm"
           >
-            <span>Siguiente: {nextTab.label}</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="truncate">Siguiente: {nextTab.label}</span>
+            <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           </button>
         ) : (
           <Link
             href="/dueno"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-bold text-[#124696] transition-colors hover:bg-[#EFF6FF]/60 sm:text-sm"
+            className="inline-flex min-h-11 touch-manipulation items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-bold text-[#124696] transition-colors select-none hover:bg-[#EFF6FF]/60 active:scale-[0.97] sm:text-sm"
           >
             <span>Volver al resumen</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           </Link>
         )}
       </nav>

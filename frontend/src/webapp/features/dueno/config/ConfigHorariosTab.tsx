@@ -270,7 +270,7 @@ function HorariosEditorCard({ serverItems }: { serverItems: DuenoHorarioAtencion
                   disabled={!abierto || saving}
                   value={row.minuto_apertura}
                   onChange={(e) => updateDay(meta.diaSemana, { minuto_apertura: Number(e.target.value) })}
-                  className={`tabular-nums min-h-11 w-full rounded-xl border px-3 text-sm font-semibold focus:outline-none sm:w-28 ${selectStyle}`}
+                  className={`tabular-nums min-h-11 w-full rounded-xl border px-3 text-base font-semibold focus:outline-none sm:w-28 md:text-sm ${selectStyle}`}
                 >
                   {startOptions.map((opt) => (
                     <option key={opt.minutes} value={opt.minutes}>
@@ -286,7 +286,7 @@ function HorariosEditorCard({ serverItems }: { serverItems: DuenoHorarioAtencion
                   disabled={!abierto || saving}
                   value={row.minuto_cierre}
                   onChange={(e) => updateDay(meta.diaSemana, { minuto_cierre: Number(e.target.value) })}
-                  className={`tabular-nums min-h-11 w-full rounded-xl border px-3 text-sm font-semibold focus:outline-none sm:w-28 ${selectStyle}`}
+                  className={`tabular-nums min-h-11 w-full rounded-xl border px-3 text-base font-semibold focus:outline-none sm:w-28 md:text-sm ${selectStyle}`}
                 >
                   {endOptions.map((opt) => (
                     <option key={opt.minutes} value={opt.minutes}>

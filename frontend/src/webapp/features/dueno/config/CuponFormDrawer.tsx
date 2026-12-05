@@ -246,13 +246,13 @@ export function CuponFormDrawer({
 
           <div>
             <label htmlFor="cupon-codigo" className="mb-1.5 block text-xs font-semibold text-[#111827]">Código promocional</label>
-            <input id="cupon-codigo" type="text" maxLength={40} required disabled={submitting} value={codigo} onChange={(e) => setCodigo(normalizeCuponCodigoInput(e.target.value))} placeholder="Ej. GOLAZO10" className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 font-mono text-sm font-bold tracking-wider text-[#111827] uppercase placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
+            <input id="cupon-codigo" type="text" maxLength={40} required disabled={submitting} value={codigo} onChange={(e) => setCodigo(normalizeCuponCodigoInput(e.target.value))} placeholder="Ej. GOLAZO10" className="min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 font-mono text-base md:text-sm font-bold tracking-wider text-[#111827] uppercase placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
             {fieldErrors.codigo && <p className="mt-1 text-xs font-medium text-[#DC2626]">{fieldErrors.codigo}</p>}
           </div>
 
           <div>
             <label htmlFor="cupon-desc" className="mb-1.5 block text-xs font-semibold text-[#111827]">Descripción opcional</label>
-            <input id="cupon-desc" type="text" maxLength={150} disabled={submitting} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Ej. Solo turno noche" className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
+            <input id="cupon-desc" type="text" maxLength={150} disabled={submitting} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Ej. Solo turno noche" className="min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-base md:text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
             {fieldErrors.descripcion && <p className="mt-1 text-xs font-medium text-[#DC2626]">{fieldErrors.descripcion}</p>}
           </div>
 
@@ -277,7 +277,7 @@ export function CuponFormDrawer({
               </label>
               <div className="relative flex items-center">
                 {tipoDescuento === "MONTO_FIJO" && <span className="pointer-events-none absolute left-3.5 text-sm font-bold text-[#6B7280]">S/</span>}
-                <input id="cupon-valor" type="text" inputMode="decimal" required disabled={submitting} value={valorStr} onChange={(e) => setValorStr(e.target.value)} placeholder={tipoDescuento === "PORCENTAJE" ? "10" : "15.00"} className={`tabular-nums min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] text-base font-bold text-[#111827] placeholder:font-normal placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none ${tipoDescuento === "MONTO_FIJO" ? "pr-3.5 pl-10" : "px-3.5"}`} />
+                <input id="cupon-valor" type="text" inputMode="decimal" required disabled={submitting} value={valorStr} onChange={(e) => setValorStr(e.target.value)} placeholder={tipoDescuento === "PORCENTAJE" ? "10" : "15.00"} className={`tabular-nums min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] text-base font-bold text-[#111827] placeholder:font-normal placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none ${tipoDescuento === "MONTO_FIJO" ? "pr-3.5 pl-10" : "px-3.5"}`} />
               </div>
               {fieldErrors.valor_descuento && <p className="mt-1 text-xs font-medium text-[#DC2626]">{fieldErrors.valor_descuento}</p>}
             </div>
@@ -286,7 +286,7 @@ export function CuponFormDrawer({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="cupon-desde" className="mb-1.5 block text-xs font-semibold text-[#111827]">Válido desde</label>
-              <input id="cupon-desde" type="date" required disabled={submitting} value={validoDesdeDate} onChange={(e) => setValidoDesdeDate(e.target.value)} className="tabular-nums min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 text-sm font-medium text-[#111827] focus:border-[#124696] focus:bg-white focus:outline-none" />
+              <input id="cupon-desde" type="date" required disabled={submitting} value={validoDesdeDate} onChange={(e) => setValidoDesdeDate(e.target.value)} className="tabular-nums min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 text-base md:text-sm font-medium text-[#111827] focus:border-[#124696] focus:bg-white focus:outline-none" />
               {fieldErrors.valido_desde && <p className="mt-1 text-xs font-medium text-[#DC2626]">{fieldErrors.valido_desde}</p>}
             </div>
 
@@ -294,7 +294,7 @@ export function CuponFormDrawer({
               <label htmlFor="cupon-hasta" className="mb-1.5 block text-xs font-semibold text-[#111827]">
                 {hadExistingHasta ? "Válido hasta" : "Válido hasta (opcional)"}
               </label>
-              <input id="cupon-hasta" type="date" required={hadExistingHasta} min={validoDesdeDate || undefined} disabled={submitting} value={validoHastaDate} onChange={(e) => setValidoHastaDate(e.target.value)} className="tabular-nums min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 text-sm font-medium text-[#111827] focus:border-[#124696] focus:bg-white focus:outline-none" />
+              <input id="cupon-hasta" type="date" required={hadExistingHasta} min={validoDesdeDate || undefined} disabled={submitting} value={validoHastaDate} onChange={(e) => setValidoHastaDate(e.target.value)} className="tabular-nums min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 text-base md:text-sm font-medium text-[#111827] focus:border-[#124696] focus:bg-white focus:outline-none" />
               {fieldErrors.valido_hasta && <p className="mt-1 text-xs font-medium text-[#DC2626]">{fieldErrors.valido_hasta}</p>}
             </div>
           </div>
@@ -303,7 +303,7 @@ export function CuponFormDrawer({
             <label htmlFor="cupon-max" className="mb-1.5 block text-xs font-semibold text-[#111827]">
               {hadExistingMaxUsos ? "Límite total de usos" : "Límite total de usos (opcional)"}
             </label>
-            <input id="cupon-max" type="text" inputMode="numeric" disabled={submitting} value={maxUsosStr} onChange={(e) => setMaxUsosStr(e.target.value.replace(/[^\d]/g, ""))} placeholder="Vacío = usos ilimitados (ej. 50)" className="tabular-nums min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm font-semibold text-[#111827] placeholder:font-normal placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
+            <input id="cupon-max" type="text" inputMode="numeric" disabled={submitting} value={maxUsosStr} onChange={(e) => setMaxUsosStr(e.target.value.replace(/[^\d]/g, ""))} placeholder="Vacío = usos ilimitados (ej. 50)" className="tabular-nums min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-base md:text-sm font-semibold text-[#111827] placeholder:font-normal placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
             {fieldErrors.max_usos && <p className="mt-1 text-xs font-medium text-[#DC2626]">{fieldErrors.max_usos}</p>}
           </div>
 

@@ -239,7 +239,7 @@ export function MobileCommandTrigger({
       onClick={onClick}
       aria-label="Abrir acciones rápidas y buscador"
       title="Acciones rápidas"
-      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-[#0B2239] shadow-[0_1px_2px_rgba(11,34,57,0.04)] transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#124696]/40 hover:bg-slate-50 active:scale-[0.97] focus-visible:border-[#124696] focus-visible:ring-2 focus-visible:ring-[#124696]/30 focus-visible:outline-none motion-reduce:transform-none motion-reduce:transition-none"
+      className="inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-slate-200/90 bg-white text-[#0B2239] shadow-[0_1px_2px_rgba(11,34,57,0.04)] transition-[background-color,border-color,transform] duration-150 ease-out select-none hover:border-[#124696]/40 hover:bg-slate-50 active:scale-[0.97] focus-visible:border-[#124696] focus-visible:ring-2 focus-visible:ring-[#124696]/30 focus-visible:outline-none motion-reduce:transform-none motion-reduce:transition-none"
     >
       <Zap className="h-4 w-4 text-[#124696]" strokeWidth={2.2} aria-hidden="true" />
     </button>
@@ -382,7 +382,7 @@ function CommandPaletteModal({
         className="fixed inset-0 bg-[#0B2239]/50 backdrop-blur-[2px]"
       />
 
-      <div className="relative z-10 flex max-h-[84dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200/90 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_24px_60px_rgba(11,34,57,0.24)] sm:mx-4 sm:max-h-[72dvh] sm:max-w-xl sm:rounded-2xl sm:pb-0">
+      <div className="relative z-10 flex max-h-[86dvh] w-full flex-col overflow-hidden rounded-t-[24px] border border-slate-200/90 bg-white pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_24px_60px_rgba(11,34,57,0.24)] sm:mx-4 sm:max-h-[72dvh] sm:max-w-xl sm:rounded-2xl sm:pb-0">
         <div
           aria-hidden="true"
           className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-slate-300 sm:hidden"
@@ -419,9 +419,9 @@ function CommandPaletteModal({
                 onExecute(filtered[safeIndex]);
               }
             }}
-            placeholder="Ir a sección o buscar acción (ej. validar, qr, yape, externa…)"
+            placeholder="Ir a sección o buscar acción…"
             aria-label="Buscar comando o sección"
-            className="min-h-10 min-w-0 flex-1 bg-transparent text-base font-medium text-[#0B2239] placeholder:text-slate-400 focus:outline-none sm:text-sm"
+            className="min-h-10 min-w-0 flex-1 bg-transparent text-base font-medium text-[#0B2239] placeholder:text-slate-400 focus:outline-none md:text-sm"
           />
           {query ? (
             <button

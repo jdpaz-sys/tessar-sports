@@ -194,6 +194,8 @@ export function Sidebar({
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {items.map((item) => {
+          if (!item.href) return null;
+
           const active = isNavItemActive(pathname, item);
           const Icon = item.icon;
           const badgeCount =

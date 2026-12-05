@@ -152,7 +152,7 @@ export function ConfigRecepcionistasTab({ contactoId }: { contactoId: string | n
                   </span>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#E5E7EB] pt-3">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] pt-3">
                   <div>
                     {isPublicContact && (
                       <span className="inline-flex rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-800">

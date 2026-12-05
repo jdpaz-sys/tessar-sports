@@ -256,7 +256,7 @@ export function ConfigTarifasTab() {
             return (
               <article
                 key={tarifa.id}
-                className={`flex flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_3px_rgba(11,34,57,0.04)] transition-opacity sm:p-5 ${tarifa.activa ? "" : "opacity-80"}`}
+                className={`flex min-w-0 flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_3px_rgba(11,34,57,0.04)] transition-opacity sm:p-5 ${tarifa.activa ? "" : "opacity-80"}`}
               >
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">

@@ -236,7 +236,7 @@ export function ConfigCanchasTab() {
                     </div>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#E5E7EB] pt-3.5">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] pt-3.5">
                     <button
                       type="button"
                       role="switch"

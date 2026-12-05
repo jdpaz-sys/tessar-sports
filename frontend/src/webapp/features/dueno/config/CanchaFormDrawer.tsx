@@ -298,7 +298,7 @@ export function CanchaFormDrawer({
               onChange={(e) => setNombre(e.target.value)}
               disabled={submitting}
               placeholder="Ej. Cancha 1 — Principal"
-              className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-base md:text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none"
             />
             {fieldErrors.nombre && (
               <p className="mt-1 text-xs font-medium text-[#DC2626]">
@@ -316,7 +316,7 @@ export function CanchaFormDrawer({
               value={modalidad}
               onChange={(event) => setModalidad(event.target.value as ModalidadCancha)}
               disabled={submitting}
-              className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-[#0B2239]"
+              className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-base md:text-sm text-[#0B2239]"
             >
               {MODALIDAD_GROUPS.map((group) => (
                 <optgroup key={group.label} label={group.label}>

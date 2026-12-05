@@ -217,7 +217,7 @@ export function ConfigCobrosTab() {
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#E5E7EB] pt-3">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] pt-3">
                     <button type="button" onClick={() => handleOpenEdit(metodo)} disabled={isBusy} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white px-4 py-2 text-xs font-bold text-[#111827] transition-colors hover:border-[#124696] hover:text-[#124696] disabled:opacity-60">
                       Editar
                     </button>

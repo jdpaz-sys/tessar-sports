@@ -24,15 +24,25 @@ export const DUENO_CONFIG_TABS: readonly DuenoConfigTabMeta[] = [
 
 const VALID_TAB_IDS = new Set<string>(DUENO_CONFIG_TABS.map((t) => t.id));
 
-export function parseDuenoConfigTab(raw: string | null): DuenoConfigTabId {
+/**
+ * Valida estrictamente contra la lista blanca `VALID_TAB_IDS` (inmune a prototype pollution).
+ * Devuelve `null` cuando no hay parámetro explícito `?tab=` válido, habilitando el Hub móvil en `< md`.
+ */
+export function parseExplicitDuenoConfigTab(
+  raw: string | null
+): DuenoConfigTabId | null {
   if (!raw) {
-    return "perfil";
+    return null;
   }
   const normalized = raw.trim().toLowerCase();
   if (VALID_TAB_IDS.has(normalized)) {
     return normalized as DuenoConfigTabId;
   }
-  return "perfil";
+  return null;
+}
+
+export function parseDuenoConfigTab(raw: string | null): DuenoConfigTabId {
+  return parseExplicitDuenoConfigTab(raw) ?? "perfil";
 }
 
 export interface ProximamenteTabDetail {

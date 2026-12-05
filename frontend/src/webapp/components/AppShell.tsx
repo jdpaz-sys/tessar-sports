@@ -5,7 +5,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect } from "react";
 import { SITE_CONFIG } from "@/shared/site-config";
-import { AGENDA_ROUTE, BottomNav, resolveNavItems } from "@/webapp/components/BottomNav";
+import {
+  AGENDA_ROUTE,
+  BottomNav,
+  resolveMobileNavItems,
+  resolveNavItems,
+} from "@/webapp/components/BottomNav";
 import {
   CommandSystemOverlays,
   MobileCommandTrigger,
@@ -13,7 +18,10 @@ import {
 } from "@/webapp/components/CommandPalette";
 import { Sidebar } from "@/webapp/components/Sidebar";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
-import { isRecepcionistaRoute, VALIDAR_ROUTE } from "@/webapp/features/auth/loginRedirect";
+import {
+  isRecepcionistaRoute,
+  VALIDAR_ROUTE,
+} from "@/webapp/features/auth/loginRedirect";
 import { DuenoShell } from "@/webapp/features/dueno/components/DuenoShell";
 
 const CHROMELESS_PATHS = new Set(["/admin/acceso", "/login", "/registro"]);
@@ -24,6 +32,15 @@ function isChromelessRoute(pathname: string): boolean {
 
 function isDuenoRoute(pathname: string): boolean {
   return pathname === "/dueno" || pathname.startsWith("/dueno/");
+}
+
+function resolveSuperAdminTitle(pathname: string): string {
+  if (pathname === "/admin") return "Resumen";
+  if (pathname.startsWith("/admin/complejos")) return "Complejos";
+  if (pathname.startsWith("/admin/pagos-saas")) return "Pagos SaaS";
+  if (pathname.startsWith("/admin/planes")) return "Planes";
+  if (pathname === "/cuenta") return "Mi cuenta";
+  return "Super Admin";
 }
 
 function AppShellInner({ children }: { children: React.ReactNode }) {
@@ -42,22 +59,27 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     rol: isSuperAdmin ? "SUPER_ADMIN" : null,
   });
 
-  const accesoRestringido = recepcionista && pathname !== "/login" &&
-    pathname !== AGENDA_ROUTE && !isRecepcionistaRoute(pathname);
+  const accesoRestringido =
+    recepcionista &&
+    pathname !== "/login" &&
+    pathname !== AGENDA_ROUTE &&
+    !isRecepcionistaRoute(pathname);
 
   useEffect(() => {
     if (accesoRestringido) router.replace(VALIDAR_ROUTE);
   }, [accesoRestringido, router]);
 
   if (accesoRestringido) {
-    return <p role="status" className="p-5 text-sm text-slate-700">Abriendo la bandeja de validación…</p>;
+    return (
+      <p role="status" className="p-5 text-sm text-slate-700">
+        Abriendo la bandeja de validación…
+      </p>
+    );
   }
 
   if (isChromelessRoute(pathname) || isDuenoRoute(pathname)) {
     return (
-      <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#0F172A]">
-        {children}
-      </div>
+      <div className="min-h-dvh bg-[#F8FAFC] text-[#0F172A]">{children}</div>
     );
   }
 
@@ -77,22 +99,24 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   if (isAdminPathWithoutAdminSession) {
     return (
-      <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#0F172A]">
-        {children}
-      </div>
+      <div className="min-h-dvh bg-[#F8FAFC] text-[#0F172A]">{children}</div>
     );
   }
 
-  const navItems = resolveNavItems(user?.rol ?? null, isAuthenticated);
+  const desktopNavItems = resolveNavItems(user?.rol ?? null, isAuthenticated);
+  const mobileNavItems = resolveMobileNavItems({
+    rol: user?.rol ?? null,
+    isAuthenticated,
+  });
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#0F172A]">
+    <div className="min-h-dvh bg-[#F8FAFC] text-[#0F172A]">
       {isSuperAdmin && (
-        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md lg:hidden">
+        <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/92 backdrop-blur-md lg:hidden">
           <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
             <Link
               href="/admin"
-              className="flex min-h-11 min-w-0 items-center gap-2.5"
+              className="flex min-h-11 min-w-0 touch-manipulation items-center gap-2.5 select-none active:scale-[0.97] transition-transform duration-150 ease-out motion-reduce:transform-none"
             >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-[#0B2239]">
                 <Image
@@ -103,8 +127,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   className="h-5 w-5 object-contain"
                 />
               </span>
-              <span className="truncate text-sm font-bold tracking-tight text-[#0B2239]">
-                Super Admin
+              <span className="min-w-0">
+                <span className="block truncate text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                  Super Admin
+                </span>
+                <span className="block truncate text-sm leading-tight font-bold tracking-tight text-[#0B2239]">
+                  {resolveSuperAdminTitle(pathname)}
+                </span>
               </span>
             </Link>
 
@@ -114,22 +143,17 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       )}
 
       <Sidebar
-        items={navItems}
+        items={desktopNavItems}
         pathname={pathname}
         onOpenCommandPalette={isSuperAdmin ? cmd.openPalette : undefined}
         onOpenShortcuts={isSuperAdmin ? cmd.openShortcuts : undefined}
       />
-      <div
-        className="min-h-screen min-h-[100dvh] lg:pl-64"
-        style={{
-          paddingBottom: "calc(76px + env(safe-area-inset-bottom, 0px))",
-        }}
-      >
-        <main className="mx-auto w-full max-w-6xl px-4 pt-5 pb-4 sm:px-6 lg:px-8 lg:py-8">
+      <div className="min-h-dvh pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-64">
+        <main className="mx-auto w-full max-w-6xl px-4 pt-4 pb-4 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>
       </div>
-      <BottomNav items={navItems} pathname={pathname} />
+      <BottomNav items={mobileNavItems} pathname={pathname} />
 
       {isSuperAdmin && (
         <CommandSystemOverlays
@@ -150,9 +174,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#0F172A]">
-          {children}
-        </div>
+        <div className="min-h-dvh bg-[#F8FAFC] text-[#0F172A]">{children}</div>
       }
     >
       <AppShellInner>{children}</AppShellInner>

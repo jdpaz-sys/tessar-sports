@@ -186,7 +186,7 @@ export function ConfigCuponesTab() {
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`font-mono text-base font-bold tracking-wider sm:text-lg ${
+                      className={`min-w-0 font-mono text-base font-bold wrap-anywhere tracking-wider sm:text-lg ${
                         agotado || vencido || !cupon.activo
                           ? "text-[#6B7280]"
                           : "text-[#111827]"
@@ -231,7 +231,7 @@ export function ConfigCuponesTab() {
                   )}
                 </div>
 
-                <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#E5E7EB] pt-3 sm:border-t-0 sm:pt-0">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] pt-3 sm:border-t-0 sm:pt-0">
                   <button
                     type="button"
                     role="switch"

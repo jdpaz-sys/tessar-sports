@@ -216,7 +216,7 @@ export function RecepcionistaFormDrawer({
 
           <div>
             <label htmlFor="rec-nombre" className="mb-1.5 block text-xs font-semibold text-[#111827]">Nombre completo</label>
-            <input id="rec-nombre" type="text" maxLength={150} required disabled={submitting} value={nombreCompleto} onChange={(e) => setNombreCompleto(e.target.value)} placeholder="Ej. Lucía Paredes" className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
+            <input id="rec-nombre" type="text" maxLength={150} required disabled={submitting} value={nombreCompleto} onChange={(e) => setNombreCompleto(e.target.value)} placeholder="Ej. Lucía Paredes" className="min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-base md:text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
             {fieldErrors.nombre_completo && <p className="mt-1 text-xs font-medium text-[#DC2626]">{fieldErrors.nombre_completo}</p>}
           </div>
 
@@ -266,7 +266,7 @@ export function RecepcionistaFormDrawer({
             <>
               <div>
                 <label htmlFor="rec-email" className="mb-1.5 block text-xs font-semibold text-[#111827]">Correo de acceso</label>
-                <input id="rec-email" type="email" inputMode="email" autoComplete="off" maxLength={180} required disabled={submitting} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="recepcion@tucomplejo.pe" className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
+                <input id="rec-email" type="email" inputMode="email" autoComplete="off" maxLength={180} required disabled={submitting} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="recepcion@tucomplejo.pe" className="min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-base md:text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
                 {fieldErrors.email && <p className="mt-1 text-xs font-medium text-[#DC2626]">{fieldErrors.email}</p>}
               </div>
 
@@ -277,7 +277,7 @@ export function RecepcionistaFormDrawer({
                 </div>
 
                 <div className="relative flex items-center">
-                  <input id="rec-password" type={showPassword ? "text" : "password"} autoComplete="new-password" maxLength={128} required disabled={submitting} value={password} onChange={(e) => { setPassword(e.target.value); setCopied(false); }} placeholder="Genera o escribe una clave segura" className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] pr-12 pl-3.5 font-mono text-sm text-[#111827] placeholder:font-sans placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
+                  <input id="rec-password" type={showPassword ? "text" : "password"} autoComplete="new-password" maxLength={128} required disabled={submitting} value={password} onChange={(e) => { setPassword(e.target.value); setCopied(false); }} placeholder="Genera o escribe una clave segura" className="min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] pr-12 pl-3.5 font-mono text-base md:text-sm text-[#111827] placeholder:font-sans placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
                   <button type="button" onClick={() => setShowPassword((p) => !p)} disabled={submitting} aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"} className="absolute right-0.5 flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[#6B7280] hover:text-[#111827]">
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>

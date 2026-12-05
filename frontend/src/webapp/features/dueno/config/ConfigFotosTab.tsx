@@ -332,7 +332,7 @@ export function ConfigFotosTab() {
         {fotosSwr.isLoading ? (
           <div
             aria-busy="true"
-            className="mt-4 grid grid-cols-2 gap-3.5 md:grid-cols-3 lg:gap-4"
+            className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:gap-4"
           >
             {[0, 1, 2].map((idx) => (
               <div
@@ -342,7 +342,7 @@ export function ConfigFotosTab() {
             ))}
           </div>
         ) : (
-          <div className="mt-4 grid grid-cols-2 gap-3.5 md:grid-cols-3 lg:gap-4">
+          <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:gap-4">
             {previewUrl && (
               <div className="relative overflow-hidden rounded-2xl border border-[#124696]/40 bg-[#0B2239]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -583,7 +583,7 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
                 }}
                 disabled={saving}
                 placeholder="Ej. Complejo El Golazo"
-                className="min-h-11 w-full rounded-xl border border-slate-200/90 bg-[#F8FAFC] px-3.5 text-base font-medium text-[#0B2239] transition-[border-color,box-shadow,background-color] duration-150 focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/25 focus:outline-none disabled:opacity-60 motion-reduce:transition-none sm:text-sm"
+                className="min-h-11 w-full rounded-xl border border-slate-200/90 bg-[#F8FAFC] px-3.5 text-base font-medium text-[#0B2239] transition-[border-color,box-shadow,background-color] duration-150 focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/25 focus:outline-none disabled:opacity-60 motion-reduce:transition-none md:text-sm"
               />
               {fieldErrors.nombre && (
                 <p className="mt-1 text-xs font-medium text-[#DC2626]">
@@ -634,7 +634,7 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
                 disabled={saving}
                 aria-invalid={Boolean(fieldErrors.contacto_recepcionista_id)}
                 aria-describedby="cfg-contacto-ayuda"
-                className="min-h-11 w-full rounded-xl border border-slate-200/90 bg-white px-3 text-sm font-medium text-[#0B2239] focus:border-[#124696] focus:ring-2 focus:ring-[#124696]/25 focus:outline-none"
+                className="min-h-11 w-full rounded-xl border border-slate-200/90 bg-white px-3 text-base font-medium text-[#0B2239] focus:border-[#124696] focus:ring-2 focus:ring-[#124696]/25 focus:outline-none md:text-sm"
               >
                 <option value="">Usar celular principal del complejo</option>
                 {contactoId && !selectedContact && (
@@ -709,7 +709,7 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
                 onChange={(e) => editField("descripcion", e.target.value)}
                 disabled={saving}
                 placeholder="Ej. Canchas de grass sintético con iluminación LED, estacionamiento vigilado y cafetería."
-                className="w-full rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-3.5 text-sm leading-relaxed text-[#0B2239] transition-[border-color,box-shadow,background-color] duration-150 focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/25 focus:outline-none disabled:opacity-60 motion-reduce:transition-none"
+                className="w-full rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-3.5 text-base leading-relaxed text-[#0B2239] transition-[border-color,box-shadow,background-color] duration-150 focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/25 focus:outline-none disabled:opacity-60 motion-reduce:transition-none md:text-sm"
               />
               {fieldErrors.descripcion && (
                 <p className="mt-1 text-xs font-medium text-[#DC2626]">
@@ -973,7 +973,7 @@ export function ConfigPerfilReglasTab({ complejo }: ConfigPerfilReglasTabProps) 
                         }
                       }}
                       disabled={saving}
-                      className="tabular-nums min-h-11 w-full rounded-xl border border-slate-200/90 bg-white px-3.5 pr-12 text-base font-bold text-[#0B2239] focus:border-[#124696] focus:ring-2 focus:ring-[#124696]/25 focus:outline-none sm:text-sm"
+                      className="tabular-nums min-h-11 w-full rounded-xl border border-slate-200/90 bg-white px-3.5 pr-12 text-base font-bold text-[#0B2239] focus:border-[#124696] focus:ring-2 focus:ring-[#124696]/25 focus:outline-none md:text-sm"
                     />
                     <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-xs font-bold text-slate-500">
                       {tipoAdelanto === "PORCENTAJE" ? "%" : "S/"}

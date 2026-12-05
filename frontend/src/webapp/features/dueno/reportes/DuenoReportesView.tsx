@@ -16,7 +16,7 @@ type Politica = Pick<ResumenReportes, "nivel_reportes" | "max_dias_rango" | "per
 
 const secondaryButton = "inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-[#124696] hover:bg-blue-50";
 const primaryButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#124696] px-4 text-sm font-semibold text-white hover:bg-[#0B2239] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600";
-const dateInput = "mt-1 min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-[#0B2239]";
+const dateInput = "mt-1 min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-base text-[#0B2239] md:text-sm";
 
 export function DuenoReportesView() {
   const { sedeActiva } = useSedeActiva();

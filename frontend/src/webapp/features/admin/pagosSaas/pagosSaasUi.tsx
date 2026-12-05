@@ -3,7 +3,7 @@ import { ApiClientError } from "@/webapp/types/api";
 import type { EstadoEmisionSunat, EstadoSolicitudSaas } from "@/webapp/types/pagosSaas";
 
 export const card = "rounded-2xl border border-slate-200 bg-white";
-export const field = "min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B2239] focus-visible:outline-2 focus-visible:outline-[#124696]";
+export const field = "min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-[#0B2239] md:text-sm focus-visible:outline-2 focus-visible:outline-[#124696]";
 const button = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#124696] disabled:opacity-50";
 export const secondary = button + " border border-slate-300 bg-white text-[#0B2239] hover:bg-slate-50";
 export const primary = button + " bg-[#124696] text-white hover:bg-[#0B2239]";

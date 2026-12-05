@@ -466,7 +466,7 @@ export function ConfigUbicacionTab({ complejo }: ConfigUbicacionTabProps) {
               value={departamento}
               onChange={(e) => setFields((prev) => ({ ...prev, departamento: e.target.value }))}
               disabled={saving}
-              className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none"
+              className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-base text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none md:text-sm"
             />
             {fieldErrors.departamento && (
               <p className="mt-1 text-xs font-medium text-[#DC2626]">
@@ -490,7 +490,7 @@ export function ConfigUbicacionTab({ complejo }: ConfigUbicacionTabProps) {
                 value={provincia}
                 onChange={(e) => setFields((prev) => ({ ...prev, provincia: e.target.value }))}
                 disabled={saving}
-                className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none"
+                className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-base text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none md:text-sm"
               />
               {fieldErrors.provincia && (
                 <p className="mt-1 text-xs font-medium text-[#DC2626]">
@@ -513,7 +513,7 @@ export function ConfigUbicacionTab({ complejo }: ConfigUbicacionTabProps) {
                 value={distrito}
                 onChange={(e) => setFields((prev) => ({ ...prev, distrito: e.target.value }))}
                 disabled={saving}
-                className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none"
+                className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-base text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none md:text-sm"
               />
               {fieldErrors.distrito && (
                 <p className="mt-1 text-xs font-medium text-[#DC2626]">
@@ -538,7 +538,7 @@ export function ConfigUbicacionTab({ complejo }: ConfigUbicacionTabProps) {
               onChange={(e) => setFields((prev) => ({ ...prev, direccion: e.target.value }))}
               disabled={saving}
               placeholder="Ej. Av. Echenique 420, Huacho"
-              className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none"
+              className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-base text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none md:text-sm"
             />
             {fieldErrors.direccion_escrita && (
               <p className="mt-1 text-xs font-medium text-[#DC2626]">
@@ -562,7 +562,7 @@ export function ConfigUbicacionTab({ complejo }: ConfigUbicacionTabProps) {
               onChange={(e) => setFields((prev) => ({ ...prev, referencias: e.target.value }))}
               disabled={saving}
               placeholder="Ej. A media cuadra del óvalo"
-              className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none"
+              className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-base text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none md:text-sm"
             />
             {fieldErrors.referencias && (
               <p className="mt-1 text-xs font-medium text-[#DC2626]">
@@ -624,7 +624,7 @@ export function ConfigUbicacionTab({ complejo }: ConfigUbicacionTabProps) {
               onPaste={pasteCoordinates}
               disabled={saving}
               placeholder="-11.106700, -77.605000"
-              className="tabular-nums min-h-11 w-full rounded-xl border border-[#6B7280]/40 px-3 text-sm text-[#111827] focus:border-[#124696] focus:ring-2 focus:ring-[#124696]/20 focus:outline-none"
+              className="tabular-nums min-h-11 w-full rounded-xl border border-[#6B7280]/40 px-3 text-base text-[#111827] focus:border-[#124696] focus:ring-2 focus:ring-[#124696]/20 focus:outline-none md:text-sm"
             />
             {pastedResult?.status === "valid" && (
               <output className="block rounded-xl bg-[#DCFCE7] px-3 py-2 text-sm text-[#111827]">Ubicación actualizada en el mapa.</output>
@@ -721,7 +721,7 @@ export function ConfigUbicacionTab({ complejo }: ConfigUbicacionTabProps) {
                 onChange={(e) => editCoordinate("lat", e.target.value)}
                 disabled={saving}
                 placeholder="-11.106700"
-                className="tabular-nums min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 text-sm text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none"
+                className="tabular-nums min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 text-base text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none md:text-sm"
               />
               {fieldErrors.lat && (
                 <p className="mt-1 text-xs font-medium text-[#DC2626]">
@@ -745,7 +745,7 @@ export function ConfigUbicacionTab({ complejo }: ConfigUbicacionTabProps) {
                 onChange={(e) => editCoordinate("lng", e.target.value)}
                 disabled={saving}
                 placeholder="-77.605000"
-                className="tabular-nums min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 text-sm text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none"
+                className="tabular-nums min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 text-base text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none md:text-sm"
               />
               {fieldErrors.lng && (
                 <p className="mt-1 text-xs font-medium text-[#DC2626]">

@@ -222,7 +222,7 @@ export function MetodoPagoFormDrawer({ open, metodo, onClose, onSaved }: MetodoP
   };
 
   const lockedBadge = savedMetodo ? getMetodoPagoBrandBadge(savedMetodo) : null;
-  const inputCls = "min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none";
+  const inputCls = "min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-base md:text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none";
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="metodo-drawer-title" className="fixed inset-0 z-50 flex items-end justify-center lg:items-stretch lg:justify-end">
@@ -360,7 +360,7 @@ export function MetodoPagoFormDrawer({ open, metodo, onClose, onSaved }: MetodoP
 
           <div>
             <label htmlFor="mp-instrucciones" className="mb-1.5 block text-xs font-semibold text-[#111827]">Instrucciones opcionales</label>
-            <textarea id="mp-instrucciones" rows={2} maxLength={255} disabled={submitting} value={instrucciones} onChange={(e) => setInstrucciones(e.target.value)} placeholder="Ej. Enviar captura legible con el código de operación." className="w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-3 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
+            <textarea id="mp-instrucciones" rows={2} maxLength={255} disabled={submitting} value={instrucciones} onChange={(e) => setInstrucciones(e.target.value)} placeholder="Ej. Enviar captura legible con el código de operación." className="w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-3 text-base md:text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
             {fieldErrors.instrucciones && <p className="mt-1 text-xs font-medium text-[#DC2626]">{fieldErrors.instrucciones}</p>}
           </div>
 

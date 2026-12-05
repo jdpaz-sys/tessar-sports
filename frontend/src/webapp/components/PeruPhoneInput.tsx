@@ -262,7 +262,7 @@ export function PeruPhoneInput({
               ? feedbackId
               : undefined
           }
-          className="min-w-0 flex-1 bg-transparent px-3 text-base font-semibold tracking-wide text-[#0B2239] tabular-nums placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed sm:text-sm"
+          className="min-w-0 flex-1 bg-transparent px-3 text-base font-semibold tracking-wide text-[#0B2239] tabular-nums placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed md:text-sm"
         />
 
         <span

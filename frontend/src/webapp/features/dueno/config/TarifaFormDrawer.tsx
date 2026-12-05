@@ -247,7 +247,7 @@ export function TarifaFormDrawer({
 
           <div>
             <label htmlFor="tarifa-alcance" className="mb-1.5 block text-xs font-semibold text-[#111827]">Alcance de la tarifa</label>
-            <select id="tarifa-alcance" value={canchaId} disabled={submitting} onChange={(e) => setCanchaId(e.target.value)} className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm font-medium text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none">
+            <select id="tarifa-alcance" value={canchaId} disabled={submitting} onChange={(e) => setCanchaId(e.target.value)} className="min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-base md:text-sm font-medium text-[#111827] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none">
               <option value="">General (todas las canchas)</option>
               {canchas.map((c) => (
                 <option key={c.id} value={c.id}>{c.nombre} ({c.modalidad.toUpperCase()}){c.activa ? "" : " · Inactiva"}</option>
@@ -283,13 +283,13 @@ export function TarifaFormDrawer({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="tarifa-inicio" className="mb-1.5 block text-xs font-semibold text-[#111827]">Hora inicio</label>
-              <select id="tarifa-inicio" disabled={submitting} value={minutoInicio} onChange={(e) => setMinutoInicio(Number(e.target.value))} className="tabular-nums min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 text-sm font-semibold text-[#111827] focus:border-[#124696] focus:bg-white focus:outline-none">
+              <select id="tarifa-inicio" disabled={submitting} value={minutoInicio} onChange={(e) => setMinutoInicio(Number(e.target.value))} className="tabular-nums min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 text-base md:text-sm font-semibold text-[#111827] focus:border-[#124696] focus:bg-white focus:outline-none">
                 {startOptions.map((o) => <option key={o.minutes} value={o.minutes}>{o.label}</option>)}
               </select>
             </div>
             <div>
               <label htmlFor="tarifa-fin" className="mb-1.5 block text-xs font-semibold text-[#111827]">Hora fin</label>
-              <select id="tarifa-fin" disabled={submitting} value={minutoFin} onChange={(e) => setMinutoFin(Number(e.target.value))} className="tabular-nums min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 text-sm font-semibold text-[#111827] focus:border-[#124696] focus:bg-white focus:outline-none">
+              <select id="tarifa-fin" disabled={submitting} value={minutoFin} onChange={(e) => setMinutoFin(Number(e.target.value))} className="tabular-nums min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 text-base md:text-sm font-semibold text-[#111827] focus:border-[#124696] focus:bg-white focus:outline-none">
                 {endOptions.map((o) => <option key={o.minutes} value={o.minutes}>{o.label}</option>)}
               </select>
             </div>
@@ -306,13 +306,13 @@ export function TarifaFormDrawer({
             <label htmlFor="tarifa-precio" className="mb-1.5 block text-xs font-semibold text-[#111827]">Precio por hora (S/)</label>
             <div className="relative flex items-center">
               <span className="pointer-events-none absolute left-3.5 text-sm font-bold text-[#6B7280]">S/</span>
-              <input id="tarifa-precio" type="text" inputMode="decimal" required disabled={submitting} value={precioStr} onChange={(e) => setPrecioStr(e.target.value)} placeholder="80.00" className="tabular-nums min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] pr-3.5 pl-10 text-base font-bold text-[#111827] placeholder:font-normal placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none" />
+              <input id="tarifa-precio" type="text" inputMode="decimal" required disabled={submitting} value={precioStr} onChange={(e) => setPrecioStr(e.target.value)} placeholder="80.00" className="tabular-nums min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] pr-3.5 pl-10 text-base font-bold text-[#111827] placeholder:font-normal placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/15 focus:outline-none" />
             </div>
           </div>
 
           <div>
             <label htmlFor="tarifa-etiqueta" className="mb-1.5 block text-xs font-semibold text-[#111827]">Etiqueta opcional</label>
-            <input id="tarifa-etiqueta" type="text" maxLength={80} disabled={submitting} value={etiqueta} onChange={(e) => setEtiqueta(e.target.value)} placeholder="Ej. Turno Día, Turno Noche" className="min-h-11 w-full rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
+            <input id="tarifa-etiqueta" type="text" maxLength={80} disabled={submitting} value={etiqueta} onChange={(e) => setEtiqueta(e.target.value)} placeholder="Ej. Turno Día, Turno Noche" className="min-h-11 w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 text-base md:text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#124696] focus:bg-white focus:outline-none" />
             <div className="mt-2 flex flex-wrap gap-1.5">
               {ETIQUETAS_TARIFA_SUGERIDAS.map((sug) => (
                 <button key={sug} type="button" disabled={submitting} onClick={() => { setEtiqueta(sug); if (sug === "Hora muerta") setEsHoraMuerta(true); }} className={`min-h-11 rounded-xl border px-3 text-xs font-semibold transition-colors ${etiqueta.trim() === sug ? "border-[#16A34A] bg-[#DCFCE7] text-[#16A34A]" : "border-[#E5E7EB] bg-white text-[#6B7280] hover:text-[#111827]"}`}>

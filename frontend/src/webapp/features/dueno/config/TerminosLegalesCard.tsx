@@ -233,7 +233,7 @@ export function TerminosLegalesCard({
             disabled={disabled}
             placeholder="Indica las normas de confirmación de pago, no devolución, puntualidad, reprogramaciones y uso de instalaciones."
             aria-invalid={Boolean(error || overLimit)}
-            className="w-full rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-3.5 text-sm leading-relaxed text-[#0B2239] transition-[border-color,box-shadow,background-color] duration-150 focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/20 focus:outline-none disabled:opacity-60 motion-reduce:transition-none"
+            className="w-full rounded-xl border border-slate-200/90 bg-[#F8FAFC] p-3.5 text-base leading-relaxed text-[#0B2239] transition-[border-color,box-shadow,background-color] duration-150 focus:border-[#124696] focus:bg-white focus:ring-2 focus:ring-[#124696]/20 focus:outline-none disabled:opacity-60 motion-reduce:transition-none md:text-sm"
           />
         </div>
       )}
