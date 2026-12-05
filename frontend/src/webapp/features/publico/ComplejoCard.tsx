@@ -55,7 +55,7 @@ export function ComplejoCard({
   const ubicacion = [complejo.distrito, complejo.provincia].filter(Boolean).join(", ");
 
   return (
-    <article className={`${cardClass} motion-safe:transition-all motion-safe:duration-200 motion-safe:hover:-translate-y-0.5`}>
+    <article className={`relative ${cardClass} motion-safe:transition-all motion-safe:duration-200 motion-safe:hover:-translate-y-0.5`}>
       <div className={photoClass}>
         <CanchaSvg className="absolute inset-0 h-full w-full opacity-[0.10]" />
         {foto && foto !== fotoFallida && (
@@ -134,10 +134,9 @@ export function ComplejoCard({
           <Link
             href={rutaComplejoPublico(complejo.slug)}
             prefetch={false}
-            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#0B2239] px-3.5 text-xs font-bold text-white hover:bg-[#124696] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#124696] sm:px-4"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#0B2239] px-3.5 text-xs font-bold text-white hover:bg-[#124696] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#124696] after:absolute after:inset-0 after:z-10 after:rounded-[24px] sm:px-4"
           >
-            <span className="sm:hidden">Ver horarios</span>
-            <span className="hidden sm:inline">Ver canchas y horarios</span>
+            <span>Reservar</span>
             <span className="sr-only"> de {complejo.nombre}</span>
             <ArrowRight aria-hidden="true" className="size-3.5" />
           </Link>

@@ -1,8 +1,13 @@
 import { apiRequest } from "@/webapp/api/client";
 import type {
+  ComplejoFichaPublica,
+  CotizacionPublica,
+  DisponibilidadPublica,
   FiltrosComplejosPublicos,
   ListaComplejosPublicos,
   ListaComplejosPublicosPorCursor,
+  RangoReservaPublica,
+  ResenasPublicas,
 } from "@/webapp/types/publico";
 
 type ConsultaPorOffset = FiltrosComplejosPublicos & {
@@ -43,4 +48,34 @@ export function listarComplejosPublicos(
 
 export function rutaComplejoPublico(slug: string): string {
   return `/explorar/${encodeURIComponent(slug)}`;
+}
+
+function endpointComplejo(slug: string) {
+  return `/api/v1/public/complejos/${encodeURIComponent(slug)}`;
+}
+
+export function obtenerFichaComplejo(slug: string, signal?: AbortSignal) {
+  return apiRequest<ComplejoFichaPublica>(endpointComplejo(slug), {
+    auth: false, credentials: "omit", signal,
+  });
+}
+
+export function obtenerDisponibilidad(slug: string, canchaId: string, fecha: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ cancha_id: canchaId, fecha });
+  return apiRequest<DisponibilidadPublica>(`${endpointComplejo(slug)}/disponibilidad?${params}`, {
+    auth: false, credentials: "omit", signal,
+  });
+}
+
+export function listarResenasPublicas(slug: string, offset: number, limit: number, signal?: AbortSignal) {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+  return apiRequest<ResenasPublicas>(`${endpointComplejo(slug)}/resenas?${params}`, {
+    auth: false, credentials: "omit", signal,
+  });
+}
+
+export function cotizarTurnoPublico(slug: string, rango: RangoReservaPublica, signal?: AbortSignal) {
+  return apiRequest<CotizacionPublica>(`${endpointComplejo(slug)}/cotizar`, {
+    method: "POST", body: { ...rango }, auth: false, credentials: "omit", signal,
+  });
 }

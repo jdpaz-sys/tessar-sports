@@ -30,7 +30,7 @@ const shortRoleLabels = { SUPER_ADMIN: "Admin", DUENO: "Dueño", RECEPCIONISTA: 
 const sidebarFocus = "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#124696]/50 focus-visible:outline-none";
 const sidebarAction = `flex min-h-11 w-full min-w-0 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 hover:text-[#0B2239] disabled:opacity-60 ${sidebarFocus}`;
 
-export function PublicShell({ children, search }: { children: ReactNode; search?: ReactNode }) {
+export function PublicShell({ children, search, ficha = false }: { children: ReactNode; search?: ReactNode; ficha?: boolean }) {
   const { user, status, signOut } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
@@ -167,14 +167,14 @@ export function PublicShell({ children, search }: { children: ReactNode; search?
           </div>
         </aside>
 
-        <div className="relative isolate min-h-dvh pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8">
-          <PublicHeader search={search} onAccess={() => {
+        <div className={`relative isolate min-h-dvh ${ficha ? "pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8" : "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8"}`}>
+          <PublicHeader search={search} ficha={ficha} onReservations={() => requireJugador("mis_reservas", () => router.push("/mis-reservas"))} onAccess={() => {
             if (isPlayer) requireJugador("cuenta", () => router.push("/cuenta"));
             else requireJugador("acceso");
           }} />
           {children}
         </div>
-        <BottomNav items={items} pathname={pathname} publicExplore />
+        {!ficha && <BottomNav items={items} pathname={pathname} publicExplore />}
 
         {access && <JugadorAccessDialog reason={access.reason} onClose={closeAccess} onSuccess={completeAccess} />}
       </div>
