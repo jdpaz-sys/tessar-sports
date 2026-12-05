@@ -94,7 +94,10 @@ export function useCommandSystem({
             sedes,
             sedeActivaId,
             onSelectSede,
-          })
+          }).map((item) => item.id === "admin-pagos-solicitudes" ? {
+            ...item,
+            label: "Pagos SaaS · Validar y emitir SUNAT",
+          } : item)
         : [],
     [enabled, rol, pathname, pendientesValidar, sedes, sedeActivaId, onSelectSede]
   );

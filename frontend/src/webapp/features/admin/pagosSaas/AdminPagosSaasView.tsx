@@ -1,13 +1,13 @@
 "use client";
 
-import { AlertTriangle, ChevronLeft, ChevronRight, Receipt } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Clock3, Receipt } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { getConfigPagoSaas, listSolicitudesPagoSaas } from "@/webapp/api/adminPagosSaas";
 import { formatSoles } from "@/webapp/lib/peruFormat";
 import type { BandejaPagosSaas, ConfigPagoSaas, EstadoSolicitudSaas, SolicitudPagoAdmin } from "@/webapp/types/pagosSaas";
 import { CobrosSunat } from "./CobrosSunat";
-import { card, ErrorSaas, EstadoBadge, secondary, sunatLabel } from "./pagosSaasUi";
+import { card, ErrorSaas, EstadoBadge, pendienteSunat, secondary, sunatLabel } from "./pagosSaasUi";
 import { SolicitudDetalle } from "./SolicitudDetalle";
 
 const filtros: { value: EstadoSolicitudSaas | ""; label: string }[] = [
@@ -24,6 +24,23 @@ const tabs = [
 
 type TabId = (typeof tabs)[number]["id"];
 type Resource<T> = { data: T } | { error: unknown };
+const pendientesPageSize = 20;
+
+async function listarPendientesSunat(signal: AbortSignal) {
+  const pendientes = new Map<string, SolicitudPagoAdmin>();
+  const primera = await listSolicitudesPagoSaas("APROBADA", 1, signal);
+  for (const item of primera.items) {
+    if (pendienteSunat(item)) pendientes.set(item.id, item);
+  }
+  for (let page = 2; page <= primera.total_pages; page++) {
+    signal.throwIfAborted();
+    const { items } = await listSolicitudesPagoSaas("APROBADA", page, signal);
+    for (const item of items) {
+      if (pendienteSunat(item)) pendientes.set(item.id, item);
+    }
+  }
+  return [...pendientes.values()];
+}
 
 function SolicitudesListado({
   items,
@@ -48,8 +65,8 @@ function SolicitudesListado({
         <p>{({ YAPE: "Yape", PLIN: "Plin", TRANSFERENCIA: "Transferencia" })[item.metodo_pago_saas]}</p>
         <p className="mt-0.5 font-mono text-xs text-slate-600">{item.codigo_operacion}</p>
         {item.alerta_operacion_duplicada && (
-          <span className="mt-1 inline-flex items-start gap-1 rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">
-            <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden="true" /> Operación repetida — conciliar
+          <span className="mt-1 inline-flex items-start gap-1 rounded-md border border-[#F59E0B] bg-white px-2 py-1 text-xs font-semibold text-[#0B2239]">
+            <AlertTriangle className="mt-px size-3.5 shrink-0 text-[#F59E0B]" aria-hidden="true" /> Operación repetida — conciliar
           </span>
         )}
       </div>,
@@ -59,7 +76,13 @@ function SolicitudesListado({
       </div>,
       <div key="status" className="space-y-1">
         <EstadoBadge estado={item.estado} />
-        <p className="text-xs text-slate-600">SUNAT · {sunatLabel[item.estado_emision_sunat]}</p>
+        {pendienteSunat(item) ? (
+          <p className="flex w-fit items-center gap-1 rounded-md border border-[#F59E0B] bg-white px-2 py-1 text-xs font-semibold text-[#0B2239]">
+            <Clock3 className="size-3.5 shrink-0 text-[#F59E0B]" aria-hidden="true" /> {item.comprobante_sunat_numero ? "PDF pendiente" : "Emisión SUNAT pendiente"}
+          </p>
+        ) : (
+          <p className="text-xs text-slate-600">SUNAT · {sunatLabel[item.estado_emision_sunat]}</p>
+        )}
       </div>,
     ];
     const action = (
@@ -130,12 +153,13 @@ function PagosTabQuerySync({ onSelectTab }: { onSelectTab: (tab: TabId) => void 
 
 export function AdminPagosSaasView() {
   const [tab, setTab] = useState<TabId>("solicitudes");
-  const [estado, setEstado] = useState<EstadoSolicitudSaas | "">("POR_VALIDAR");
+  const [estado, setEstado] = useState<EstadoSolicitudSaas | "" | "PENDIENTE_SUNAT">("POR_VALIDAR");
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [configAttempt, setConfigAttempt] = useState(0);
   const [configState, setConfigState] = useState<{ attempt: number; resource: Resource<ConfigPagoSaas> }>();
   const [bandejaState, setBandejaState] = useState<{ key: string; revision: number; resource: Resource<BandejaPagosSaas> }>();
+  const [pendientesState, setPendientesState] = useState<{ revision: number; resource: Resource<SolicitudPagoAdmin[]> }>();
   const [detalle, setDetalle] = useState<SolicitudPagoAdmin | null>(null);
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
   const filterRef = useRef<HTMLButtonElement>(null);
@@ -153,6 +177,7 @@ export function AdminPagosSaasView() {
   }, [configAttempt]);
 
   useEffect(() => {
+    if (estado === "PENDIENTE_SUNAT") return;
     const controller = new AbortController();
     void listSolicitudesPagoSaas(estado, page, controller.signal).then((data) => {
       if (controller.signal.aborted) return;
@@ -168,11 +193,34 @@ export function AdminPagosSaasView() {
     return () => controller.abort();
   }, [estado, key, page, revision]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    void listarPendientesSunat(controller.signal).then((data) => {
+      if (!controller.signal.aborted) setPendientesState({ revision, resource: { data } });
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setPendientesState({ revision, resource: { error } });
+    });
+    return () => controller.abort();
+  }, [revision]);
+
   const configResource = configState?.attempt === configAttempt ? configState.resource : undefined;
   const config = configResource && "data" in configResource ? configResource.data : undefined;
-  const listResource = bandejaState?.key === key ? bandejaState.resource : undefined;
+  const soloPendientes = estado === "PENDIENTE_SUNAT";
+  const pendientesResource = pendientesState?.resource;
+  const pendientes = pendientesResource && "data" in pendientesResource ? pendientesResource.data : undefined;
+  const pendientesLoading = pendientesState?.revision !== revision;
+  const pendientesPageCount = Math.max(1, Math.ceil((pendientes?.length ?? 0) / pendientesPageSize));
+  const pendingPage = Math.min(page, pendientesPageCount);
+  const listResource = soloPendientes
+    ? pendientes
+      ? { data: {
+        items: pendientes.slice((pendingPage - 1) * pendientesPageSize, pendingPage * pendientesPageSize),
+        total: pendientes.length, page: pendingPage, limit: pendientesPageSize, total_pages: pendientesPageCount,
+      } }
+      : pendientesResource && "error" in pendientesResource ? pendientesResource : undefined
+    : bandejaState?.key === key ? bandejaState.resource : undefined;
   const list = listResource && "data" in listResource ? listResource.data : undefined;
-  const loading = !listResource || bandejaState?.revision !== revision;
+  const loading = !listResource || (soloPendientes ? pendientesLoading : bandejaState?.revision !== revision);
 
   function refreshList() {
     setRevision((value) => value + 1);
@@ -228,8 +276,8 @@ export function AdminPagosSaasView() {
       </div>
       <section id="pagos-panel-solicitudes" role="tabpanel" aria-labelledby="pagos-tab-solicitudes" hidden={tab !== "solicitudes"} className="space-y-4">
         {config?.configurado === false && (
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-            <p className="flex items-center gap-2"><AlertTriangle aria-hidden="true" className="size-4 shrink-0" /> Completa los datos del emisor y configura tus cuentas o QR para recibir pagos.</p>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-[#F59E0B] bg-white px-3 py-2 text-sm">
+            <p className="flex items-center gap-2"><AlertTriangle aria-hidden="true" className="size-4 shrink-0 text-[#F59E0B]" /> Completa los datos del emisor y configura tus cuentas o QR para recibir pagos.</p>
             <button type="button" className={secondary} onClick={() => switchTab("cobros")}>Ir a Cobros y SUNAT</button>
           </div>
         )}
@@ -246,6 +294,15 @@ export function AdminPagosSaasView() {
                 {label}
               </button>
             ))}
+            <button type="button" ref={soloPendientes ? filterRef : undefined} aria-pressed={soloPendientes}
+              onClick={() => { setEstado("PENDIENTE_SUNAT"); setPage(1); }}
+              className={`col-span-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[#F59E0B] px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#124696] ${soloPendientes ? "bg-[#0B2239] text-white" : "bg-white text-[#0B2239] hover:bg-slate-50"}`}>
+              <Clock3 aria-hidden="true" className="size-4 shrink-0 text-[#F59E0B]" />
+              Aprobadas con SUNAT pendiente
+              <span className="rounded-full border border-[#F59E0B] px-2 text-xs tabular-nums" aria-live="polite">
+                {pendientesLoading ? "…" : pendientes?.length ?? "—"}
+              </span>
+            </button>
           </div>
           {list && <p className="text-sm text-slate-600">{list.total} {list.total === 1 ? "solicitud" : "solicitudes"}</p>}
         </div>
@@ -260,7 +317,7 @@ export function AdminPagosSaasView() {
           list.items.length === 0 ? (
             <div className={card + " grid justify-items-center gap-2 p-8 text-center"}>
               <Receipt aria-hidden="true" className="size-7 text-slate-400" />
-              <p className="font-semibold">{estado === "POR_VALIDAR" ? "No hay pagos por validar" : "No hay solicitudes en este filtro"}</p>
+              <p className="font-semibold">{soloPendientes ? "No hay comprobantes SUNAT pendientes" : estado === "POR_VALIDAR" ? "No hay pagos por validar" : "No hay solicitudes en este filtro"}</p>
             </div>
           ) : (
             <SolicitudesListado items={list.items} onSelect={(item) => {
@@ -271,11 +328,11 @@ export function AdminPagosSaasView() {
         )}
         {list && list.total_pages > 1 && (
           <nav aria-label="Paginación de solicitudes" className="flex flex-wrap items-center justify-center gap-2 text-sm sm:justify-end">
-            <button type="button" className={secondary} disabled={loading || page <= 1} onClick={() => setPage(page - 1)}>
+            <button type="button" className={secondary} disabled={loading || list.page <= 1} onClick={() => setPage(list.page - 1)}>
               <ChevronLeft aria-hidden="true" className="size-4" /> Anterior
             </button>
             <span aria-live="polite" className="px-1">Página {list.page} de {list.total_pages}</span>
-            <button type="button" className={secondary} disabled={loading || page >= list.total_pages} onClick={() => setPage(page + 1)}>
+            <button type="button" className={secondary} disabled={loading || list.page >= list.total_pages} onClick={() => setPage(list.page + 1)}>
               Siguiente <ChevronRight aria-hidden="true" className="size-4" />
             </button>
           </nav>

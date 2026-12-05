@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { ApiClientError } from "@/webapp/types/api";
-import type { EstadoEmisionSunat, EstadoSolicitudSaas } from "@/webapp/types/pagosSaas";
+import type { EstadoEmisionSunat, EstadoSolicitudSaas, SolicitudPagoSaas } from "@/webapp/types/pagosSaas";
 
 export const card = "rounded-2xl border border-slate-200 bg-white";
 export const field = "min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-[#0B2239] md:text-sm focus-visible:outline-2 focus-visible:outline-[#124696]";
 const button = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#124696] disabled:opacity-50";
 export const secondary = button + " border border-slate-300 bg-white text-[#0B2239] hover:bg-slate-50";
 export const primary = button + " bg-[#124696] text-white hover:bg-[#0B2239]";
-export const danger = button + " bg-red-700 text-white hover:bg-red-800";
+export const danger = button + " bg-red-600 text-white hover:bg-red-600/90";
 
 export const imageTypes = ["image/jpeg", "image/png", "image/webp"];
 export const pdfTypes = ["application/pdf"];
@@ -57,7 +57,7 @@ export function ErrorSaas({ error }: { error: unknown }) {
   const details = Object.entries(api?.details ?? {});
 
   return (
-    <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+    <div role="alert" className="rounded-lg border border-red-600/35 bg-white px-3 py-2 text-sm text-red-600">
       <p>{message}</p>
       {details.length > 0 && (
         <ul className="mt-1 list-disc space-y-1 pl-5">
@@ -75,13 +75,21 @@ export const estadoLabel: Record<EstadoSolicitudSaas, string> = {
 };
 
 const estadoColor: Record<EstadoSolicitudSaas, string> = {
-  POR_VALIDAR: "bg-amber-50 text-amber-900 ring-amber-200",
-  APROBADA: "bg-green-50 text-green-800 ring-green-200",
-  RECHAZADA: "bg-red-50 text-red-800 ring-red-200",
+  POR_VALIDAR: "bg-white text-[#0B2239] ring-[#F59E0B]",
+  APROBADA: "bg-white text-[#0B2239] ring-[#16A34A]",
+  RECHAZADA: "bg-white text-red-600 ring-red-600/35",
 };
 
 export function EstadoBadge({ estado }: { estado: EstadoSolicitudSaas }) {
   return <span className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ring-1 ring-inset ${estadoColor[estado]}`}>{estadoLabel[estado]}</span>;
+}
+
+export function comprobanteDisponible(solicitud: SolicitudPagoSaas) {
+  return Boolean(solicitud.comprobante_sunat_numero && solicitud.tiene_pdf_sunat);
+}
+
+export function pendienteSunat(solicitud: SolicitudPagoSaas) {
+  return solicitud.estado === "APROBADA" && !comprobanteDisponible(solicitud);
 }
 
 export const sunatLabel: Record<EstadoEmisionSunat, string> = {
