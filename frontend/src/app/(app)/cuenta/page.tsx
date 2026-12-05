@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { RoleGuard } from "@/webapp/features/auth/RoleGuard";
 import { CuentaView } from "@/webapp/features/cuenta/CuentaView";
+import { CuentaAccess } from "@/webapp/features/publico/JugadorAuthGate";
 
 export const metadata: Metadata = {
   title: "Mi Cuenta",
@@ -12,8 +12,8 @@ export const metadata: Metadata = {
 
 export default function CuentaPage() {
   return (
-    <RoleGuard allowedRoles={["SUPER_ADMIN", "DUENO", "RECEPCIONISTA", "JUGADOR"]}>
+    <CuentaAccess>
       <CuentaView />
-    </RoleGuard>
+    </CuentaAccess>
   );
 }

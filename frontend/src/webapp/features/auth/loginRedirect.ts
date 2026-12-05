@@ -36,7 +36,7 @@ export function sanitizeNextPath(
 
   try {
     const parsed = new URL(candidate, "http://localhost");
-    if (parsed.origin !== "http://localhost") {
+    if (parsed.origin !== "http://localhost" || parsed.pathname.startsWith("//")) {
       return null;
     }
     const normalized = `${parsed.pathname}${parsed.search}${parsed.hash}`;
@@ -107,7 +107,7 @@ export function resolvePostLoginDestination(
         : VALIDAR_ROUTE;
 
     case "JUGADOR":
-      if (safeNext && !isStaffRestrictedPath(safeNext)) {
+      if (safeNext && !isStaffRestrictedPath(safeNext.split(/[?#]/, 1)[0])) {
         return safeNext;
       }
       return "/";

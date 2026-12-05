@@ -13,11 +13,11 @@ import { CanchaSvg } from "./CanchaSvg";
 
 const cardClass =
   "flex min-w-0 flex-col overflow-hidden rounded-[24px] bg-white ring-1 ring-slate-200/70 shadow-[0_14px_34px_-14px_rgba(11,34,57,0.12)]";
-const bodyClass = "px-4 pt-3.5 pb-3.5 md:px-5 md:py-4";
+const bodyClass = "px-4 py-3 md:px-5";
 const actionsClass =
-  "mt-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-slate-100 pt-3.5";
+  "mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-slate-100 pt-2.5";
 
-const photoClass = "relative isolate aspect-[16/10] overflow-hidden bg-[#F7FAFC]";
+const photoClass = "relative isolate aspect-video overflow-hidden bg-[#F7FAFC]";
 
 export function ComplejoSkeleton() {
   return (
@@ -134,10 +134,12 @@ export function ComplejoCard({
           <Link
             href={rutaComplejoPublico(complejo.slug)}
             prefetch={false}
-            aria-label={`Ver horarios de ${complejo.nombre}`}
             className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#0B2239] px-3.5 text-xs font-bold text-white hover:bg-[#124696] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#124696] sm:px-4"
           >
-            Ver horarios <ArrowRight aria-hidden="true" className="size-3.5" />
+            <span className="sm:hidden">Ver horarios</span>
+            <span className="hidden sm:inline">Ver canchas y horarios</span>
+            <span className="sr-only"> de {complejo.nombre}</span>
+            <ArrowRight aria-hidden="true" className="size-3.5" />
           </Link>
         </div>
       </div>

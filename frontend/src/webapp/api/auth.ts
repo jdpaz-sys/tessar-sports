@@ -19,19 +19,56 @@ import type {
   UserRole,
 } from "@/webapp/types/auth";
 
+function revokeRefreshSession(): Promise<unknown> {
+  return apiRequest("/auth/logout", {
+    method: "POST",
+    auth: false,
+    credentials: "include",
+    timeoutMs: 6_000,
+  });
+}
+
 async function endSession(): Promise<void> {
   try {
-    await apiRequest("/auth/logout", {
-      method: "POST",
-      auth: false,
-      credentials: "include",
-      timeoutMs: 6_000,
-    });
+    await revokeRefreshSession();
   } catch {
     // El cierre local también se aplica si la cookie ya expiró o no hay red.
   } finally {
     clearSession();
   }
+}
+
+function assertNoActiveSession() {
+  if (getSession()) {
+    throw new ApiClientError({
+      status: 409,
+      code: "ACTIVE_SESSION",
+      message: "La sesión cambió. Revisa qué cuenta está activa.",
+    });
+  }
+  removeLegacySession();
+}
+
+async function acceptRoleSession(tokens: AuthTokensResponse, requiredRole: UserRole) {
+  if (tokens.user.rol !== requiredRole || !tokens.user.activo) {
+    await endSession();
+    throw new ApiClientError({
+      status: 401,
+      code: "INVALID_CREDENTIALS",
+      message: "Credenciales inválidas",
+    });
+  }
+
+  setSession(tokens, true);
+}
+
+function requestLogin(input: LoginRequest) {
+  return apiRequest<AuthTokensResponse>("/auth/login", {
+    method: "POST",
+    body: { email: input.email.trim(), password: input.password },
+    auth: false,
+    credentials: "include",
+  });
 }
 
 export function login(
@@ -41,24 +78,52 @@ export function login(
 ): Promise<void> {
   return withSessionLock(async () => {
     signal?.throwIfAborted();
-    removeLegacySession();
-    const tokens = await apiRequest<AuthTokensResponse>("/auth/login", {
+    if (requiredRole === "JUGADOR") assertNoActiveSession();
+    else removeLegacySession();
+    await acceptRoleSession(await requestLogin(input), requiredRole);
+  });
+}
+
+export interface RegisterJugadorRequest extends LoginRequest {
+  nombre_completo: string;
+  telefono: string;
+  aceptar_terminos_globales: true;
+}
+
+export function getRegistrationTerms(signal: AbortSignal) {
+  return apiRequest<{ version: string; resumen: string }>("/public/terminos", {
+    auth: false,
+    signal,
+  });
+}
+
+export function registerJugadorAndLogin(input: RegisterJugadorRequest): Promise<"authenticated" | "registered"> {
+  return withSessionLock(async () => {
+    assertNoActiveSession();
+    const { user } = await apiRequest<MeResponse>("/auth/register", {
       method: "POST",
-      body: { email: input.email.trim(), password: input.password },
+      body: {
+        ...input,
+        email: input.email.trim(),
+        nombre_completo: input.nombre_completo.trim(),
+        telefono: input.telefono.trim(),
+      },
       auth: false,
-      credentials: "include",
     });
 
-    if (tokens.user.rol !== requiredRole || !tokens.user.activo) {
-      await endSession();
-      throw new ApiClientError({
-        status: 401,
-        code: "INVALID_CREDENTIALS",
-        message: "Credenciales inválidas",
-      });
+    try {
+      await acceptRoleSession(await requestLogin({ email: user.email, password: input.password }), "JUGADOR");
+      return "authenticated";
+    } catch {
+      return "registered";
     }
+  });
+}
 
-    setSession(tokens, true);
+export function loginJugadorWithProvider(authenticate: () => Promise<AuthTokensResponse>): Promise<void> {
+  return withSessionLock(async () => {
+    assertNoActiveSession();
+    await acceptRoleSession(await authenticate(), "JUGADOR");
   });
 }
 
@@ -69,12 +134,7 @@ export function loginUnified(
   return withSessionLock(async () => {
     signal?.throwIfAborted();
     removeLegacySession();
-    const tokens = await apiRequest<AuthTokensResponse>("/auth/login", {
-      method: "POST",
-      body: { email: input.email.trim(), password: input.password },
-      auth: false,
-      credentials: "include",
-    });
+    const tokens = await requestLogin(input);
 
     if (!tokens.user.activo) {
       await endSession();
@@ -102,6 +162,15 @@ export async function logout(scope = getSessionScope()): Promise<void> {
       clearSession();
     }
   }
+}
+
+export function logoutForAccountSwitch(): Promise<void> {
+  const scope = getSessionScope();
+  return withSessionLock(async () => {
+    if (scope !== getSessionScope()) return;
+    await revokeRefreshSession();
+    if (scope === getSessionScope()) clearSession();
+  });
 }
 
 export async function getMe(signal?: AbortSignal): Promise<AuthUser> {

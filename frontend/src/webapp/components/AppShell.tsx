@@ -48,11 +48,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const { user, status, isAuthenticated } = useAuth();
   const router = useRouter();
   const isExplore = pathname === "/explorar" || pathname.startsWith("/explorar/");
+  const isPlayerReservations = pathname === "/mis-reservas";
+  const isPlayerAccount = pathname === "/cuenta" && (!user || user.rol === "JUGADOR");
+  const usesPublicShell = isExplore || isPlayerReservations || isPlayerAccount;
   const recepcionista = user?.rol === "RECEPCIONISTA";
   const isSuperAdmin =
     status === "authenticated" &&
     user?.rol === "SUPER_ADMIN" &&
-    !isExplore &&
+    !usesPublicShell &&
     !isChromelessRoute(pathname) &&
     !isDuenoRoute(pathname);
 
@@ -63,7 +66,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   const accesoRestringido =
     recepcionista &&
-    !isExplore &&
+    !usesPublicShell &&
     pathname !== "/login" &&
     pathname !== AGENDA_ROUTE &&
     !isRecepcionistaRoute(pathname);
@@ -80,7 +83,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (isExplore) return children;
+  if (usesPublicShell) return children;
 
   if (isChromelessRoute(pathname) || isDuenoRoute(pathname)) {
     return (

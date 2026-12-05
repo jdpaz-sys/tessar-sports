@@ -1,17 +1,13 @@
 "use client";
 
-import { CalendarDays, House, Search, SlidersHorizontal, UserRound } from "lucide-react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { Search, SlidersHorizontal } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import {
-  BottomNav,
-  type NavItemConfig,
-} from "@/webapp/components/BottomNav";
-import { useAuth } from "@/webapp/features/auth/AuthContext";
 import type { FiltrosComplejosPublicos } from "@/webapp/types/publico";
 import { CatalogoComplejos, CatalogoSkeleton } from "./CatalogoComplejos";
 import { FondoExplorar } from "./FondoExplorar";
 import { PublicHeader } from "./PublicHeader";
+import { PublicShell } from "./PublicShell";
 import { contarFiltros, Deportes, FiltrosExplorar, leerFiltros, OpcionesDeporte, ORDEN_INICIAL, OrdenExplorar } from "./FiltrosExplorar";
 
 const container = "mx-auto w-full max-w-[1720px] px-5 sm:px-8 lg:px-12 xl:px-16";
@@ -22,7 +18,7 @@ const searchClass =
 
 export function ExplorarSkeleton() {
   return (
-    <div className={canvas}>
+    <div className={`${canvas} md:pl-[68px]`}>
       <FondoExplorar />
       <PublicHeader />
       <main className={`${container} pt-5 md:pt-8 xl:pt-10`}>
@@ -44,22 +40,14 @@ function urlFiltros(filtros: FiltrosComplejosPublicos) {
 }
 
 export function Explorar() {
-  const pathname = usePathname();
   const searchParams = useSearchParams();
   const filtros = leerFiltros(searchParams);
   const texto = filtros.q ?? "";
-  const { user } = useAuth();
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const timer = useRef<number>(undefined);
   const cantidadFiltros = contarFiltros(filtros);
   const hayFiltros = cantidadFiltros > 0 || Boolean(filtros.q);
-  const cuenta = user ? "/cuenta" : "/login";
-  const items: NavItemConfig[] = [
-    { label: "Explorar", href: "/explorar", icon: House },
-    { label: "Mis reservas", href: "/mis-reservas", icon: CalendarDays },
-    { label: "Cuenta", href: cuenta, icon: UserRound },
-  ];
 
   useEffect(() => {
     if (input.current) input.current.value = texto;
@@ -117,61 +105,59 @@ export function Explorar() {
   );
 
   return (
-    <div className={`${canvas} pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8`}>
-      <FondoExplorar />
-      <PublicHeader search={
-        <form
-          role="search"
-          className={`${searchClass} w-full`}
-          onSubmit={(event) => {
-            event.preventDefault();
-            buscar(input.current?.value ?? "");
+    <PublicShell search={
+      <form
+        role="search"
+        className={`${searchClass} w-full`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          buscar(input.current?.value ?? "");
+        }}
+      >
+        <button aria-label="Buscar complejos" type="submit" className="grid min-h-11 min-w-8 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-[#124696] md:hidden">
+          <Search aria-hidden="true" className="size-5" />
+        </button>
+        <input
+          ref={input}
+          type="search"
+          aria-label="Buscar distrito o complejo"
+          placeholder="Buscar distrito o complejo…"
+          defaultValue={texto}
+          maxLength={100}
+          onChange={(event) => {
+            window.clearTimeout(timer.current);
+            const value = event.target.value;
+            timer.current = window.setTimeout(() => buscar(value), 350);
           }}
+          className="min-h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-600 md:min-h-9"
+        />
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={abrirFiltros}
+          className="flex min-h-11 shrink-0 items-center gap-1.5 border-l border-slate-200/80 pl-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#124696] md:hidden"
         >
-          <button aria-label="Buscar complejos" type="submit" className="grid min-h-11 min-w-8 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-[#124696] md:hidden">
-            <Search aria-hidden="true" className="size-5" />
-          </button>
-          <input
-            ref={input}
-            type="search"
-            aria-label="Buscar distrito o complejo"
-            placeholder="Buscar distrito o complejo…"
-            defaultValue={texto}
-            maxLength={100}
-            onChange={(event) => {
-              window.clearTimeout(timer.current);
-              const value = event.target.value;
-              timer.current = window.setTimeout(() => buscar(value), 350);
-            }}
-            className="min-h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-600 md:min-h-9"
-          />
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={abrirFiltros}
-            className="flex min-h-11 shrink-0 items-center gap-1.5 border-l border-slate-200/80 pl-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#124696] md:hidden"
-          >
-            {botonFiltros}
-          </button>
-          <select
-            aria-label="Deporte"
-            value={filtros.modalidad ?? ""}
-            onChange={(event) => actualizar({
-              modalidad: leerFiltros(new URLSearchParams({ modalidad: event.target.value })).modalidad,
-            })}
-            className="hidden h-9 w-[9.75rem] shrink-0 rounded-none border-l border-slate-200/80 bg-white px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#124696] xl:block"
-          >
-            <OpcionesDeporte />
-          </select>
-          <button
-            type="submit"
-            className="hidden min-h-11 shrink-0 items-center gap-2 rounded-full bg-[#16A34A] px-5 text-sm font-bold text-[#0B2239] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2239] md:inline-flex"
-          >
-            <Search aria-hidden="true" className="size-4" /> Buscar
-          </button>
-        </form>
-      } />
-
+          {botonFiltros}
+        </button>
+        <select
+          aria-label="Deporte"
+          value={filtros.modalidad ?? ""}
+          onChange={(event) => actualizar({
+            modalidad: leerFiltros(new URLSearchParams({ modalidad: event.target.value })).modalidad,
+          })}
+          className="hidden h-9 w-[9.75rem] shrink-0 rounded-none border-l border-slate-200/80 bg-white px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#124696] xl:block"
+        >
+          <OpcionesDeporte />
+        </select>
+        <button
+          type="submit"
+          className="hidden min-h-11 shrink-0 items-center gap-2 rounded-full bg-[#16A34A] px-5 text-sm font-bold text-[#0B2239] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2239] md:inline-flex"
+        >
+          <Search aria-hidden="true" className="size-4" /> Buscar
+        </button>
+      </form>
+    }>
+      <FondoExplorar />
       <div className="w-full md:border-b md:border-slate-200/70">
         <div className={`${container} flex min-w-0 items-center gap-4 pt-2 max-md:px-0 md:justify-between md:py-3`}>
           <Deportes value={filtros.modalidad} onChange={(modalidad) => actualizar({ modalidad })} />
@@ -193,7 +179,6 @@ export function Explorar() {
         <CatalogoComplejos key={urlFiltros(filtros)} filtros={filtros} hayFiltros={hayFiltros} onReset={limpiar} />
       </main>
 
-      <BottomNav items={items} pathname={pathname} publicExplore />
       {filtrosAbiertos && (
         <FiltrosExplorar
           filtros={filtros}
@@ -206,6 +191,6 @@ export function Explorar() {
           }}
         />
       )}
-    </div>
+    </PublicShell>
   );
 }
