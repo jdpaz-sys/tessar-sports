@@ -10,6 +10,7 @@ import {
   isNavItemActive,
   type NavItemConfig,
 } from "@/webapp/components/BottomNav";
+import { NotificacionesBell } from "@/webapp/components/NotificacionesBell";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
 
 interface SidebarProps {
@@ -20,6 +21,8 @@ interface SidebarProps {
   showLandingLink?: boolean;
   onOpenCommandPalette?: () => void;
   onOpenShortcuts?: () => void;
+  activeComplejoId?: string;
+  onSelectComplejo?: (complejoId: string) => void;
 }
 
 function getRoleBadgeLabel(rol: string | undefined): string {
@@ -60,6 +63,8 @@ export function Sidebar({
   showLandingLink = true,
   onOpenCommandPalette,
   onOpenShortcuts,
+  activeComplejoId,
+  onSelectComplejo,
 }: SidebarProps) {
   const { user, isAuthenticated, signOut } = useAuth();
   const router = useRouter();
@@ -138,6 +143,12 @@ export function Sidebar({
             </span>
           )}
         </div>
+        <NotificacionesBell
+          variant={isDark ? "dark" : "light"}
+          onlyRoles={["SUPER_ADMIN", "DUENO", "RECEPCIONISTA"]}
+          activeComplejoId={activeComplejoId}
+          onSelectComplejo={onSelectComplejo}
+        />
       </div>
 
       {onOpenCommandPalette && (

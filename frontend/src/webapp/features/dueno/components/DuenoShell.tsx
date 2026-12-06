@@ -32,6 +32,7 @@ import {
   useCommandSystem,
 } from "@/webapp/components/CommandPalette";
 import { MobileSheet } from "@/webapp/components/MobileSheet";
+import { NotificacionesBell } from "@/webapp/components/NotificacionesBell";
 import { Sidebar } from "@/webapp/components/Sidebar";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
 import {
@@ -372,7 +373,7 @@ function PanelShell({
               type="button"
               onClick={() => setSedeSheetOpen(true)}
               aria-label={`Sede activa: ${subtitle}. Toca para cambiar o crear sede`}
-              className="inline-flex min-h-11 max-w-[calc(100%-3.5rem)] min-w-0 touch-manipulation items-center gap-2 rounded-full border border-slate-200/85 bg-[#F8FAFC] px-3 py-1.5 text-left transition-[background-color,border-color,transform] duration-150 ease-out select-none hover:border-[#124696]/35 hover:bg-white active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-[#124696]/30 focus-visible:outline-none motion-reduce:transform-none"
+              className="inline-flex min-h-11 max-w-[calc(100%-6.5rem)] min-w-0 touch-manipulation items-center gap-2 rounded-full border border-slate-200/85 bg-[#F8FAFC] px-3 py-1.5 text-left transition-[background-color,border-color,transform] duration-150 ease-out select-none hover:border-[#124696]/35 hover:bg-white active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-[#124696]/30 focus-visible:outline-none motion-reduce:transform-none"
             >
               <span
                 aria-hidden="true"
@@ -408,7 +409,14 @@ function PanelShell({
             </div>
           )}
 
-          <MobileCommandTrigger onClick={cmd.openPalette} />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <NotificacionesBell
+              onlyRoles={["DUENO", "RECEPCIONISTA"]}
+              activeComplejoId={owner ? sedeActivaId : undefined}
+              onSelectComplejo={owner ? onSelectSede : undefined}
+            />
+            <MobileCommandTrigger onClick={cmd.openPalette} />
+          </div>
         </div>
       </header>
 
@@ -421,6 +429,8 @@ function PanelShell({
         showLandingLink={false}
         onOpenCommandPalette={cmd.openPalette}
         onOpenShortcuts={cmd.openShortcuts}
+        activeComplejoId={owner ? sedeActivaId : undefined}
+        onSelectComplejo={owner ? onSelectSede : undefined}
       />
 
       {/* Contenedor principal con safe area inferior nativa */}

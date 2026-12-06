@@ -373,16 +373,37 @@ export function JugadorAccessDialog({
                         <>
                           <details className="rounded-lg bg-slate-50 px-3 text-slate-700">
                             <summary className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg font-medium ${focus}`}>
-                              <span aria-hidden="true">+</span> Leer términos y condiciones ({terms.version})
+                              <span aria-hidden="true">+</span> Resumen rápido de términos ({terms.version})
                             </summary>
-                            <p className="pb-3">{terms.resumen}</p>
+                            <p className="pb-3 text-xs leading-relaxed sm:text-sm">{terms.resumen}</p>
                           </details>
                           <label className="flex min-h-11 cursor-pointer items-center gap-2">
                             <input {...fieldProps("aceptar_terminos_globales")} type="checkbox" required
                               className={`size-4 shrink-0 accent-[#124696] ${focus}`}
                               onChange={(event) => validate("aceptar_terminos_globales", event.currentTarget.checked ? "on" : "")} />
-                            Acepto los términos y condiciones globales.
+                            <span>Acepto los términos y condiciones globales y la política de privacidad.</span>
                           </label>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-[#124696]">
+                            <Link
+                              href="/terminos"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              prefetch={false}
+                              className={`inline-flex min-h-9 items-center underline underline-offset-4 hover:text-[#0B2239] ${focus}`}
+                            >
+                              Términos y condiciones
+                            </Link>
+                            <span aria-hidden="true" className="text-slate-300">·</span>
+                            <Link
+                              href="/privacidad"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              prefetch={false}
+                              className={`inline-flex min-h-9 items-center underline underline-offset-4 hover:text-[#0B2239] ${focus}`}
+                            >
+                              Política de privacidad (Ley N.° 29733)
+                            </Link>
+                          </div>
                           {fieldError("aceptar_terminos_globales")}
                         </>
                       ) : termsFailed ? (
@@ -403,6 +424,31 @@ export function JugadorAccessDialog({
               </form>
             </div>
             <SocialAuthSection disabled={busy} onCredential={continueWithGoogle} />
+            {!registering && (
+              <p className="mt-3 border-t border-slate-100 pt-2.5 text-center text-xs text-slate-500">
+                Consulta{" "}
+                <Link
+                  href="/terminos"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  prefetch={false}
+                  className={`font-semibold text-slate-600 underline underline-offset-4 hover:text-[#124696] ${focus}`}
+                >
+                  Términos de uso
+                </Link>{" "}
+                y{" "}
+                <Link
+                  href="/privacidad"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  prefetch={false}
+                  className={`font-semibold text-slate-600 underline underline-offset-4 hover:text-[#124696] ${focus}`}
+                >
+                  Privacidad
+                </Link>
+                .
+              </p>
+            )}
           </>
         )}
         {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}

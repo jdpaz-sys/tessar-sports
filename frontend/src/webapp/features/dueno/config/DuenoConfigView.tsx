@@ -250,7 +250,7 @@ function renderConfigTabContent(
     case "ubicacion":
       return <ConfigUbicacionTab key={complejo.id} complejo={complejo} />;
     case "fotos":
-      return <ConfigFotosTab />;
+      return <ConfigFotosTab complejo={complejo} />;
     case "canchas":
       return <ConfigCanchasTab />;
     case "horarios":

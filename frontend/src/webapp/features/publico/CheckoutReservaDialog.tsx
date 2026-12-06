@@ -534,6 +534,31 @@ export function CheckoutReservaDialog({
                       {errorTerminos}
                     </p>
                   )}
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-xs text-slate-600">
+                    <span>Marco legal:</span>
+                    <Link
+                      href="/terminos"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      prefetch={false}
+                      className={`font-bold text-[#124696] underline underline-offset-4 hover:text-[#0B2239] ${focus}`}
+                    >
+                      Términos y política de no devolución
+                    </Link>
+                    <span aria-hidden="true" className="text-slate-300">
+                      ·
+                    </span>
+                    <Link
+                      href="/privacidad"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      prefetch={false}
+                      className={`font-bold text-[#124696] underline underline-offset-4 hover:text-[#0B2239] ${focus}`}
+                    >
+                      Política de privacidad (Ley N.° 29733)
+                    </Link>
+                  </div>
                 </div>
 
                 {(errorCotizacion || errorCreacion) && (

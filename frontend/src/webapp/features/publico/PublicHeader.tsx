@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SITE_CONFIG } from "@/shared/site-config";
+import { NotificacionesBell } from "@/webapp/components/NotificacionesBell";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
 import { MICRO_CLICK } from "./CelebracionDeportiva";
 
@@ -28,7 +29,7 @@ export function PublicHeader({
       className={`w-full border-b border-slate-200/70 bg-white/95 backdrop-blur-md md:sticky md:top-0 md:z-30 ${ficha ? "hidden lg:block" : ""}`}
     >
       <div
-        className={`mx-auto grid min-h-16 w-full max-w-[1720px] grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 px-4 py-2 sm:px-8 md:gap-x-4 lg:px-12 xl:px-16 ${ficha ? "lg:min-h-16 lg:px-10 xl:px-10" : search ? "lg:min-h-24 lg:grid-cols-[auto_minmax(0,1fr)]" : "md:min-h-20"}`}
+        className={`mx-auto grid min-h-16 w-full max-w-[1720px] grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 px-4 py-2 sm:px-8 md:gap-x-4 lg:px-12 xl:px-16 ${ficha ? "lg:min-h-16 lg:px-10 xl:px-10" : search ? "lg:min-h-24 lg:grid-cols-[auto_minmax(0,1fr)_auto]" : "md:min-h-20"}`}
       >
         <Link
           href="/explorar"
@@ -55,22 +56,25 @@ export function PublicHeader({
         </Link>
 
         {!ficha && (
-          <div className="col-start-2 row-start-1 flex items-center justify-end gap-3 text-xs md:hidden">
+          <div
+            className={`col-start-2 row-start-1 flex items-center justify-end gap-2 text-xs sm:gap-3 ${search ? "lg:col-start-3" : ""}`}
+          >
             <Link
               href="/"
               prefetch={false}
               aria-label="Sitio principal"
-              className={`inline-flex min-h-11 items-center rounded-lg px-2 font-semibold text-slate-600 hover:text-[#0B2239] ${focus}`}
+              className={`inline-flex min-h-11 items-center rounded-lg px-2 font-semibold text-slate-600 hover:text-[#0B2239] md:hidden ${focus}`}
             >
               Web
             </Link>
+            <NotificacionesBell onlyRoles={["JUGADOR"]} />
             {onAccess && (
               <button
                 type="button"
                 onClick={onAccess}
                 disabled={status === "loading"}
                 aria-label={user ? "Abrir opciones de sesión" : "Ingresar"}
-                className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3.5 font-bold ${focus} ${MICRO_CLICK} ${user ? "border border-slate-300 text-[#0B2239] hover:bg-slate-50" : "bg-[#0B2239] text-white hover:bg-[#124696]"}`}
+                className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3.5 font-bold md:hidden ${focus} ${MICRO_CLICK} ${user ? "border border-slate-300 text-[#0B2239] hover:bg-slate-50" : "bg-[#0B2239] text-white hover:bg-[#124696]"}`}
               >
                 {user ? <UserRound aria-hidden="true" className="size-4" /> : "Ingresar"}
               </button>
@@ -79,7 +83,7 @@ export function PublicHeader({
         )}
 
         {ficha && (
-          <div className="col-start-2 row-start-1 flex items-center justify-end gap-5">
+          <div className="col-start-2 row-start-1 flex items-center justify-end gap-3.5 xl:gap-5">
             <nav aria-label="Navegación de jugador" className="flex items-center gap-5 text-sm font-semibold text-slate-600">
               <Link href="/explorar" prefetch={false} className={`rounded-md py-2 hover:text-[#0B2239] ${focus}`}>
                 Explorar complejos
@@ -92,6 +96,7 @@ export function PublicHeader({
                 Mis reservas
               </button>
             </nav>
+            <NotificacionesBell onlyRoles={["JUGADOR"]} />
             <button
               type="button"
               onClick={onAccess}

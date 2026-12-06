@@ -12,6 +12,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   MAX_EVIDENCIA_BYTES,
@@ -701,6 +702,30 @@ export function PagoDirectoComprobanteForm({
                 {erroresCampo.politica}
               </p>
             )}
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px] font-semibold text-[#124696] sm:text-xs">
+              <Link
+                href="/terminos"
+                target="_blank"
+                rel="noopener noreferrer"
+                prefetch={false}
+                className={`underline underline-offset-4 hover:text-[#0B2239] ${focus}`}
+              >
+                Términos y no devolución
+              </Link>
+              <span aria-hidden="true" className="text-slate-400">
+                ·
+              </span>
+              <Link
+                href="/privacidad"
+                target="_blank"
+                rel="noopener noreferrer"
+                prefetch={false}
+                className={`underline underline-offset-4 hover:text-[#0B2239] ${focus}`}
+              >
+                Política de privacidad (Ley N.° 29733)
+              </Link>
+            </div>
           </div>
 
           {error && (

@@ -16,6 +16,7 @@ import {
   MobileCommandTrigger,
   useCommandSystem,
 } from "@/webapp/components/CommandPalette";
+import { NotificacionesBell } from "@/webapp/components/NotificacionesBell";
 import { Sidebar } from "@/webapp/components/Sidebar";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
 import {
@@ -48,9 +49,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const { user, status, isAuthenticated } = useAuth();
   const router = useRouter();
   const isExplore = pathname === "/explorar" || pathname.startsWith("/explorar/");
-  const isPlayerReservations = pathname === "/mis-reservas";
+  const isPlayerReservations =
+    pathname === "/mis-reservas" || pathname.startsWith("/mis-reservas/");
+  const isLegalPage = pathname === "/terminos" || pathname === "/privacidad";
   const isPlayerAccount = pathname === "/cuenta" && (!user || user.rol === "JUGADOR");
-  const usesPublicShell = isExplore || isPlayerReservations || isPlayerAccount;
+  const usesPublicShell =
+    isExplore || isPlayerReservations || isLegalPage || isPlayerAccount;
   const recepcionista = user?.rol === "RECEPCIONISTA";
   const isSuperAdmin =
     status === "authenticated" &&
@@ -146,7 +150,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               </span>
             </Link>
 
-            <MobileCommandTrigger onClick={cmd.openPalette} />
+            <div className="flex shrink-0 items-center gap-1.5">
+              <NotificacionesBell onlyRoles={["SUPER_ADMIN"]} />
+              <MobileCommandTrigger onClick={cmd.openPalette} />
+            </div>
           </div>
         </header>
       )}

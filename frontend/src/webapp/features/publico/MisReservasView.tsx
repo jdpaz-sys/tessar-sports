@@ -140,9 +140,13 @@ export function MisReservasView() {
         setConsulta({ intento, items: res.items });
 
         if (reservaInicialUrl) {
+          setSeleccionadaId(reservaInicialUrl);
+          setAbiertaMovilId(reservaInicialUrl);
           const encontrada = res.items.find((r) => r.id === reservaInicialUrl);
           if (encontrada && !esActiva(encontrada.estado)) {
             setTab("historial");
+          } else if (encontrada && esActiva(encontrada.estado)) {
+            setTab("activas");
           }
         } else if (
           res.items.length > 0 &&

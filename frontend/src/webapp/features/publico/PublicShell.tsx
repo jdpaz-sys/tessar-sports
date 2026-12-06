@@ -4,6 +4,7 @@ import { ArrowUpRight, CalendarDays, Compass, LogIn, LogOut, PanelLeftClose, Pan
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { SITE_CONFIG } from "@/shared/site-config";
 import { logoutForAccountSwitch } from "@/webapp/api/auth";
 import { getSession } from "@/webapp/api/storage";
 import { BottomNav, isNavItemActive, type NavItemConfig } from "@/webapp/components/BottomNav";
@@ -236,7 +237,7 @@ export function PublicShell({ children, search, ficha = false }: { children: Rea
         </aside>
 
         <div
-          className={`relative isolate min-h-dvh ${ficha ? "pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8" : "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8"}`}
+          className={`relative isolate flex min-h-dvh flex-col ${ficha ? "pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8" : "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8"}`}
         >
           <PublicHeader
             search={search}
@@ -254,7 +255,37 @@ export function PublicShell({ children, search, ficha = false }: { children: Rea
               </div>
             </div>
           )}
-          {children}
+          <div className="flex-1">{children}</div>
+          <footer
+            aria-label="Información legal y privacidad"
+            className={`mt-8 border-t border-slate-200/70 px-4 pt-3.5 pb-2 text-xs text-slate-500 sm:px-8 ${ficha ? "lg:px-10" : "lg:px-12 xl:px-16"}`}
+          >
+            <div
+              className={`mx-auto flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 ${ficha ? "max-w-[1640px]" : "max-w-[1720px]"}`}
+            >
+              <p className="font-medium text-slate-500">
+                © {SITE_CONFIG.organization} · Plataforma tecnológica de reservas deportivas
+              </p>
+              <nav aria-label="Enlaces legales" className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <Link
+                  href="/terminos"
+                  prefetch={false}
+                  aria-current={pathname === "/terminos" ? "page" : undefined}
+                  className="inline-flex min-h-9 items-center font-semibold text-slate-600 underline-offset-4 hover:text-[#124696] hover:underline focus-visible:outline-2 focus-visible:outline-[#124696]"
+                >
+                  Términos y condiciones
+                </Link>
+                <Link
+                  href="/privacidad"
+                  prefetch={false}
+                  aria-current={pathname === "/privacidad" ? "page" : undefined}
+                  className="inline-flex min-h-9 items-center font-semibold text-slate-600 underline-offset-4 hover:text-[#124696] hover:underline focus-visible:outline-2 focus-visible:outline-[#124696]"
+                >
+                  Política de privacidad (Ley N.° 29733)
+                </Link>
+              </nav>
+            </div>
+          </footer>
         </div>
         {!ficha && <BottomNav items={items} pathname={pathname} publicExplore />}
 
