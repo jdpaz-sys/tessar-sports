@@ -25,13 +25,16 @@ const MAX_INTRO_DURATION_MS = 8500;
 const NATURAL_EXIT_MS = 480;
 const FAST_EXIT_MS = 200;
 
-// Soft elliptical radial mask matching the video's own studio lighting so the
-// emblem floats naturally on pure #FFFFFF with zero visible rectangular frame.
+// Neutralize the studio vignette to pure #FFFFFF in real time on GPU without
+// re-encoding the H.264 stream, paired with a minimal outer-edge feather so
+// there is zero gray halo or contour at any frame.
 const VIDEO_STAGE_MASK_STYLE: CSSProperties = {
   maskImage:
-    "radial-gradient(ellipse 50% 52% at 50% 50%, black 66%, rgba(0, 0, 0, 0.65) 80%, transparent 98%)",
+    "linear-gradient(to right, transparent 0%, black 7%, black 93%, transparent 100%), linear-gradient(to bottom, transparent 0%, black 7%, black 93%, transparent 100%)",
   WebkitMaskImage:
-    "radial-gradient(ellipse 50% 52% at 50% 50%, black 66%, rgba(0, 0, 0, 0.65) 80%, transparent 98%)",
+    "linear-gradient(to right, transparent 0%, black 7%, black 93%, transparent 100%), linear-gradient(to bottom, transparent 0%, black 7%, black 93%, transparent 100%)",
+  maskComposite: "intersect",
+  WebkitMaskComposite: "source-in",
 };
 
 function enforceSilence(video: HTMLVideoElement): void {
@@ -293,7 +296,7 @@ export function PublicAppIntro() {
     >
       <div
         style={VIDEO_STAGE_MASK_STYLE}
-        className="relative flex aspect-video w-[min(86vw,46rem,calc(52dvh*16/9))] items-center justify-center"
+        className="relative flex aspect-video w-[min(92vw,56rem,calc(62dvh*16/9))] items-center justify-center"
       >
         <video
           ref={videoRef}
@@ -323,7 +326,7 @@ export function PublicAppIntro() {
           }}
           onEnded={() => finishIntro("natural")}
           onError={() => finishIntro("fast")}
-          className={`h-full w-full object-contain transition-opacity duration-200 ease-out ${
+          className={`h-full w-full object-contain contrast-[1.17] brightness-[1.095] transition-opacity duration-200 ease-out ${
             videoReady ? "opacity-100" : "opacity-0"
           }`}
         />
