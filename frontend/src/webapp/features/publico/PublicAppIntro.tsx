@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import {
+  type CSSProperties,
   useCallback,
   useEffect,
   useRef,
@@ -23,6 +24,15 @@ const STARTUP_TIMEOUT_MS = 2800;
 const MAX_INTRO_DURATION_MS = 8500;
 const NATURAL_EXIT_MS = 480;
 const FAST_EXIT_MS = 200;
+
+// Soft elliptical radial mask matching the video's own studio lighting so the
+// emblem floats naturally on pure #FFFFFF with zero visible rectangular frame.
+const VIDEO_STAGE_MASK_STYLE: CSSProperties = {
+  maskImage:
+    "radial-gradient(ellipse 50% 52% at 50% 50%, black 66%, rgba(0, 0, 0, 0.65) 80%, transparent 98%)",
+  WebkitMaskImage:
+    "radial-gradient(ellipse 50% 52% at 50% 50%, black 66%, rgba(0, 0, 0, 0.65) 80%, transparent 98%)",
+};
 
 function enforceSilence(video: HTMLVideoElement): void {
   video.defaultMuted = true;
@@ -281,7 +291,10 @@ export function PublicAppIntro() {
       data-tessar-intro={isExiting ? "exiting" : "playing"}
       className={`fixed inset-0 z-[100] flex items-center justify-center overflow-hidden overscroll-none bg-[#FFFFFF] touch-none select-none transition-opacity outline-none ${exitTransitionClass}`}
     >
-      <div className="relative flex aspect-video w-[min(100vw,calc(100dvh*16/9))] items-center justify-center [@media(max-aspect-ratio:159/90)]:mask-[linear-gradient(to_bottom,transparent_0%,black_14%,black_86%,transparent_100%)] [@media(min-aspect-ratio:161/90)]:mask-[linear-gradient(to_right,transparent_0%,black_12%,black_88%,transparent_100%)]">
+      <div
+        style={VIDEO_STAGE_MASK_STYLE}
+        className="relative flex aspect-video w-[min(86vw,46rem,calc(52dvh*16/9))] items-center justify-center"
+      >
         <video
           ref={videoRef}
           src={PUBLIC_INTRO_VIDEO_SRC}
