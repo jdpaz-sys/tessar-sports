@@ -1,5 +1,8 @@
 export const PUBLIC_INTRO_STORAGE_KEY = "tessar-sports:public-intro:v1";
 export const PUBLIC_INTRO_VIDEO_SRC = "/media/tessar-sports-intro-silent.mp4";
+const LEGAL_INTRO_PARAM = "intro";
+const LEGAL_INTRO_SEEN = "vista";
+export const PUBLIC_INTRO_LEGAL_QUERY = `${LEGAL_INTRO_PARAM}=${LEGAL_INTRO_SEEN}`;
 
 export type PublicIntroEligibility =
   | "pending"
@@ -132,4 +135,16 @@ export const PUBLIC_INTRO_PREHYDRATION_SCRIPT = `(() => {
     if (window.sessionStorage.getItem("${PUBLIC_INTRO_STORAGE_KEY}") === "1") return;
   } catch (e) {}
   if (document.currentScript) document.currentScript.dataset.cover = "true";
+})();`;
+
+// Legal links can open with noopener and start with an empty sessionStorage.
+// Apply the source tab's intro state before the legal page can link back to the app.
+export const PUBLIC_INTRO_LEGAL_ENTRY_SCRIPT = `(() => {
+  try {
+    if (new URL(document.referrer).origin !== window.location.origin) return;
+    var entry = new URLSearchParams(window.location.search);
+    if (entry.get("${LEGAL_INTRO_PARAM}") === "${LEGAL_INTRO_SEEN}") {
+      window.sessionStorage.setItem("${PUBLIC_INTRO_STORAGE_KEY}", "1");
+    }
+  } catch (e) {}
 })();`;

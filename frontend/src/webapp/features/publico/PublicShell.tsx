@@ -12,6 +12,7 @@ import { getHomeRouteForRole, useAuth } from "@/webapp/features/auth/AuthContext
 import { CelebracionDeportiva, MICRO_CLICK } from "./CelebracionDeportiva";
 import { JugadorAccessDialog, playerAccessRoleLabels, type PublicAuthReason } from "./JugadorAccessDialog";
 import { PublicHeader } from "./PublicHeader";
+import { PublicLegalLink } from "./PublicLegalLink";
 
 type RequireJugador = (reason: PublicAuthReason, onAuthorized?: () => void) => void;
 interface PendingAccess {
@@ -267,22 +268,22 @@ export function PublicShell({ children, search, ficha = false }: { children: Rea
                 © 2026 {SITE_CONFIG.name} · Un producto de {SITE_CONFIG.organization}
               </p>
               <nav aria-label="Enlaces legales" className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <Link
+                <PublicLegalLink
                   href="/terminos"
                   prefetch={false}
                   aria-current={pathname === "/terminos" ? "page" : undefined}
                   className="inline-flex min-h-9 items-center font-semibold text-slate-600 underline-offset-4 hover:text-[#124696] hover:underline focus-visible:outline-2 focus-visible:outline-[#124696]"
                 >
                   Términos y condiciones
-                </Link>
-                <Link
+                </PublicLegalLink>
+                <PublicLegalLink
                   href="/privacidad"
                   prefetch={false}
                   aria-current={pathname === "/privacidad" ? "page" : undefined}
                   className="inline-flex min-h-9 items-center font-semibold text-slate-600 underline-offset-4 hover:text-[#124696] hover:underline focus-visible:outline-2 focus-visible:outline-[#124696]"
                 >
                   Política de privacidad (Ley N.° 29733)
-                </Link>
+                </PublicLegalLink>
               </nav>
             </div>
           </footer>

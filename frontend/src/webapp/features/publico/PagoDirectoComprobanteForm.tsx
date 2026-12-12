@@ -12,7 +12,6 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   MAX_EVIDENCIA_BYTES,
@@ -29,6 +28,7 @@ import type {
   SubirComprobanteJugadorResponse,
 } from "@/webapp/types/jugador";
 import { MICRO_CLICK } from "./CelebracionDeportiva";
+import { PublicLegalLink } from "./PublicLegalLink";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#124696]";
@@ -704,27 +704,27 @@ export function PagoDirectoComprobanteForm({
             )}
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px] font-semibold text-[#124696] sm:text-xs">
-              <Link
+              <PublicLegalLink
                 href="/terminos"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener"
                 prefetch={false}
                 className={`underline underline-offset-4 hover:text-[#0B2239] ${focus}`}
               >
                 Términos y no devolución
-              </Link>
+              </PublicLegalLink>
               <span aria-hidden="true" className="text-slate-400">
                 ·
               </span>
-              <Link
+              <PublicLegalLink
                 href="/privacidad"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener"
                 prefetch={false}
                 className={`underline underline-offset-4 hover:text-[#0B2239] ${focus}`}
               >
                 Política de privacidad (Ley N.° 29733)
-              </Link>
+              </PublicLegalLink>
             </div>
           </div>
 

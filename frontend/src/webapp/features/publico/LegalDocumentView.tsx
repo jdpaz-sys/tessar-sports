@@ -12,6 +12,8 @@ import {
 import Link from "next/link";
 import { SITE_CONFIG } from "@/shared/site-config";
 import { MICRO_CLICK } from "./CelebracionDeportiva";
+import { PUBLIC_INTRO_LEGAL_ENTRY_SCRIPT } from "./publicIntroSession";
+import { PublicLegalLink } from "./PublicLegalLink";
 import { PublicShell } from "./PublicShell";
 
 const focus =
@@ -185,6 +187,7 @@ export function LegalDocumentView({
   return (
     <PublicShell>
       <main className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 md:py-9 lg:px-8">
+        <script dangerouslySetInnerHTML={{ __html: PUBLIC_INTRO_LEGAL_ENTRY_SCRIPT }} />
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/explorar"
@@ -199,7 +202,7 @@ export function LegalDocumentView({
             aria-label="Documentos legales"
             className="inline-flex rounded-full border border-slate-200/90 bg-white p-1 shadow-2xs"
           >
-            <Link
+            <PublicLegalLink
               href="/terminos"
               prefetch={false}
               aria-current={isTerminos ? "page" : undefined}
@@ -211,8 +214,8 @@ export function LegalDocumentView({
             >
               <Scale className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Términos</span>
-            </Link>
-            <Link
+            </PublicLegalLink>
+            <PublicLegalLink
               href="/privacidad"
               prefetch={false}
               aria-current={!isTerminos ? "page" : undefined}
@@ -224,7 +227,7 @@ export function LegalDocumentView({
             >
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Privacidad</span>
-            </Link>
+            </PublicLegalLink>
           </nav>
         </div>
 
@@ -409,7 +412,7 @@ export function LegalDocumentView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <Link
+            <PublicLegalLink
               href={isTerminos ? "/privacidad" : "/terminos"}
               prefetch={false}
               className={`inline-flex min-h-11 items-center gap-2 rounded-full bg-[#0B2239] px-5 text-xs font-bold text-white hover:bg-[#124696] sm:text-sm ${focus} ${MICRO_CLICK}`}
@@ -419,7 +422,7 @@ export function LegalDocumentView({
                   ? "Leer Política de Privacidad"
                   : "Leer Términos y Condiciones"}
               </span>
-            </Link>
+            </PublicLegalLink>
             <Link
               href="/explorar"
               prefetch={false}

@@ -19,6 +19,7 @@ import { ApiClientError } from "@/webapp/types/api";
 import type { UserRole } from "@/webapp/types/auth";
 import { SocialAuthSection } from "./SocialAuthSection";
 import { MICRO_CLICK } from "./CelebracionDeportiva";
+import { PublicLegalLink } from "./PublicLegalLink";
 
 const reasons = {
   acceso: "Ingresa o crea tu cuenta de jugador",
@@ -384,25 +385,25 @@ export function JugadorAccessDialog({
                             <span>Acepto los términos y condiciones globales y la política de privacidad.</span>
                           </label>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-[#124696]">
-                            <Link
+                            <PublicLegalLink
                               href="/terminos"
                               target="_blank"
-                              rel="noopener noreferrer"
+                              rel="noopener"
                               prefetch={false}
                               className={`inline-flex min-h-9 items-center underline underline-offset-4 hover:text-[#0B2239] ${focus}`}
                             >
                               Términos y condiciones
-                            </Link>
+                            </PublicLegalLink>
                             <span aria-hidden="true" className="text-slate-300">·</span>
-                            <Link
+                            <PublicLegalLink
                               href="/privacidad"
                               target="_blank"
-                              rel="noopener noreferrer"
+                              rel="noopener"
                               prefetch={false}
                               className={`inline-flex min-h-9 items-center underline underline-offset-4 hover:text-[#0B2239] ${focus}`}
                             >
                               Política de privacidad (Ley N.° 29733)
-                            </Link>
+                            </PublicLegalLink>
                           </div>
                           {fieldError("aceptar_terminos_globales")}
                         </>
@@ -427,25 +428,25 @@ export function JugadorAccessDialog({
             {!registering && (
               <p className="mt-3 border-t border-slate-100 pt-2.5 text-center text-xs text-slate-500">
                 Consulta{" "}
-                <Link
+                <PublicLegalLink
                   href="/terminos"
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                   prefetch={false}
                   className={`font-semibold text-slate-600 underline underline-offset-4 hover:text-[#124696] ${focus}`}
                 >
                   Términos de uso
-                </Link>{" "}
+                </PublicLegalLink>{" "}
                 y{" "}
-                <Link
+                <PublicLegalLink
                   href="/privacidad"
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                   prefetch={false}
                   className={`font-semibold text-slate-600 underline underline-offset-4 hover:text-[#124696] ${focus}`}
                 >
                   Privacidad
-                </Link>
+                </PublicLegalLink>
                 .
               </p>
             )}
