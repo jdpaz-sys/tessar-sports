@@ -24,6 +24,7 @@ import {
   VALIDAR_ROUTE,
 } from "@/webapp/features/auth/loginRedirect";
 import { DuenoShell } from "@/webapp/features/dueno/components/DuenoShell";
+import { PublicAppIntro } from "@/webapp/features/publico/PublicAppIntro";
 
 const CHROMELESS_PATHS = new Set(["/admin/acceso", "/login", "/registro"]);
 
@@ -55,6 +56,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const isPlayerAccount = pathname === "/cuenta" && (!user || user.rol === "JUGADOR");
   const usesPublicShell =
     isExplore || isPlayerReservations || isLegalPage || isPlayerAccount;
+  const shouldMountPublicIntro =
+    isExplore ||
+    isPlayerReservations ||
+    (isPlayerAccount && status !== "loading");
   const recepcionista = user?.rol === "RECEPCIONISTA";
   const isSuperAdmin =
     status === "authenticated" &&
@@ -87,7 +92,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (usesPublicShell) return children;
+  if (usesPublicShell) {
+    return (
+      <>
+        {children}
+        {shouldMountPublicIntro && <PublicAppIntro />}
+      </>
+    );
+  }
 
   if (isChromelessRoute(pathname) || isDuenoRoute(pathname)) {
     return (
