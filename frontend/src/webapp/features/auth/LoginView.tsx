@@ -77,7 +77,7 @@ function mapLoginError(err: unknown): {
 
 export function LoginPageSkeleton() {
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] lg:grid lg:grid-cols-12">
+    <div className="min-h-screen min-h-[100dvh] bg-[#F7FAFC] lg:grid lg:grid-cols-12">
       <div className="hidden bg-[#0B2239] lg:col-span-5 lg:block xl:col-span-6" />
       <div className="flex min-h-screen min-h-[100dvh] items-center justify-center px-4 py-8 lg:col-span-7 xl:col-span-6">
         <div
@@ -180,14 +180,14 @@ export function LoginView() {
   };
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[#F8FAFC] text-[#111827] lg:grid lg:grid-cols-12">
+    <div className="min-h-screen min-h-[100dvh] bg-[#F7FAFC] text-[#0B2239] lg:grid lg:grid-cols-12">
       <LoginBrandPanel />
 
-      <main className="flex min-h-screen min-h-[100dvh] flex-col items-center justify-center bg-[#F8FAFC] px-4 py-8 sm:px-6 lg:col-span-7 xl:col-span-6">
+      <main className="flex min-h-screen min-h-[100dvh] flex-col items-center justify-center bg-[#F7FAFC] px-4 py-8 sm:px-6 lg:col-span-7 xl:col-span-6">
         <div className="mb-4 flex w-full max-w-[420px] items-center justify-between lg:mb-5">
           <Link
             href="/"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-xs font-semibold text-[#6B7280] transition-colors hover:text-[#111827]"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-xs font-semibold text-[#6B7280] transition-colors hover:text-[#0B2239]"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Volver al inicio</span>
@@ -205,15 +205,15 @@ export function LoginView() {
           className="w-full max-w-[420px] rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-[0_2px_12px_rgba(11,34,57,0.05)] sm:p-8"
         >
           <div className="mb-6 flex flex-col items-center text-center">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F8FAFC] lg:hidden">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white lg:hidden">
               <Image
                 src={SITE_CONFIG.media.logo}
                 alt={SITE_CONFIG.shortName}
-                width={512}
-                height={336}
-                unoptimized
+                width={1536}
+                height={1024}
+                sizes="64px"
                 priority
-                className="h-auto w-9 object-contain"
+                className="h-auto w-14 max-w-none shrink-0 object-contain"
               />
             </div>
             <p className="text-sm font-bold tracking-tight text-[#124696]">

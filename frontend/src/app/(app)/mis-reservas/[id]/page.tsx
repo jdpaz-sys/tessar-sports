@@ -6,7 +6,7 @@ import { JugadorAuthGate } from "@/webapp/features/publico/JugadorAuthGate";
 import { ReservaDetallePanel } from "@/webapp/features/publico/ReservaDetallePanel";
 
 export const metadata: Metadata = {
-  title: "Detalle de reserva y Ticket QR | Digibyte Sports Perú",
+  title: { absolute: "Detalle de reserva y Ticket QR | Tessar Sports" },
   robots: {
     index: false,
     follow: false,

@@ -207,7 +207,7 @@ export function HeroExitTransition() {
   return (
     <EditorialWordBridge
       statement={HERO_EXIT_STATEMENT}
-      ariaLabel="Declaración editorial Fútbol Digibyte Perú"
+      ariaLabel="Declaración editorial Tessar Sports"
       trackClassName="hero-exit-track"
       wordsStartTrigger="top 24%"
       withTopFeather

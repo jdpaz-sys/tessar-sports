@@ -116,7 +116,7 @@ export function PublicShell({ children, search, ficha = false }: { children: Rea
 
   return (
     <PublicAuthGate.Provider value={{ requireJugador }}>
-      <div className="min-h-dvh bg-[#F8FAFC] text-[#0B2239] md:pl-[68px]">
+      <div className="min-h-dvh bg-[#F7FAFC] text-[#0B2239] md:pl-[68px]">
         <aside
           aria-label="Menú público"
           className={`fixed inset-y-0 left-0 z-40 hidden flex-col overflow-x-hidden overflow-y-auto border-r border-slate-200/80 bg-white px-3 py-3 transition-[width,box-shadow] duration-150 ease-out motion-reduce:transition-none md:flex ${expanded ? "w-[224px] shadow-xl" : "w-[68px]"}`}
@@ -264,7 +264,7 @@ export function PublicShell({ children, search, ficha = false }: { children: Rea
               className={`mx-auto flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 ${ficha ? "max-w-[1640px]" : "max-w-[1720px]"}`}
             >
               <p className="font-medium text-slate-500">
-                © {SITE_CONFIG.organization} · Plataforma tecnológica de reservas deportivas
+                © {SITE_CONFIG.name} · Desarrollado por {SITE_CONFIG.organization} · Plataforma tecnológica de reservas deportivas
               </p>
               <nav aria-label="Enlaces legales" className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <Link

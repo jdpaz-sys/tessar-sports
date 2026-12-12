@@ -3,9 +3,9 @@ import { Suspense } from "react";
 import { LegalDocumentView } from "@/webapp/features/publico/LegalDocumentView";
 
 export const metadata: Metadata = {
-  title: "Términos y Condiciones de Uso | Digibyte Sports Perú",
+  title: { absolute: "Términos y Condiciones de Uso | Tessar Sports" },
   description:
-    "Condiciones generales de uso de Digibyte Sports Perú: rol tecnológico, pago directo al complejo deportivo, validación del administrador y política de no devolución conforme a la Ley N.° 29571.",
+    "Condiciones generales de uso de Tessar Sports: rol tecnológico, pago directo al complejo deportivo, validación del administrador y política de no devolución conforme a la Ley N.° 29571.",
 };
 
 function LegalFallback() {

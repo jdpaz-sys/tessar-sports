@@ -1,16 +1,22 @@
 {
-  "name": "Fútbol Digibyte Perú",
-  "short_name": "Fútbol Digibyte",
+  "name": "Tessar Sports",
+  "short_name": "Tessar Sports",
   "description": "Reserva canchas sintéticas en tiempo real, congela tu horario al instante y valida tu ingreso con código QR.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#070B14",
-  "theme_color": "#070B14",
+  "background_color": "#F7FAFC",
+  "theme_color": "#0B2239",
   "lang": "es-PE",
   "categories": ["sports", "lifestyle"],
   "icons": [
+    {
+      "src": "/favicon-32x32.png",
+      "sizes": "32x32",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "/icon.png",
       "sizes": "192x192",
@@ -18,10 +24,16 @@
       "purpose": "any"
     },
     {
-      "src": "/media/logo-ds-maskable.webp",
+      "src": "/icon-512.png",
       "sizes": "512x512",
-      "type": "image/webp",
-      "purpose": "any maskable"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

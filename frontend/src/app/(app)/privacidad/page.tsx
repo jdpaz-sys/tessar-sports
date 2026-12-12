@@ -3,9 +3,9 @@ import { Suspense } from "react";
 import { LegalDocumentView } from "@/webapp/features/publico/LegalDocumentView";
 
 export const metadata: Metadata = {
-  title: "Política de Privacidad (Ley N.° 29733) | Digibyte Sports Perú",
+  title: { absolute: "Política de Privacidad (Ley N.° 29733) | Tessar Sports" },
   description:
-    "Política de Privacidad y Tratamiento de Datos Personales de Digibyte Sports Perú conforme a la Ley N.° 29733 y su Reglamento D.S. N.° 016-2024-JUS.",
+    "Política de Privacidad y Tratamiento de Datos Personales de Tessar Sports conforme a la Ley N.° 29733 y su Reglamento D.S. N.° 016-2024-JUS.",
 };
 
 function PrivacidadFallback() {

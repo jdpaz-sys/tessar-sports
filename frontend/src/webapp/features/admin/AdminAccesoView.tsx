@@ -108,25 +108,28 @@ export function AdminAccesoView() {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-[#F8FAFC] px-4 py-8">
-      <div className="w-full max-w-sm rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-[0_2px_12px_rgba(15,23,42,0.04)] sm:p-8">
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-[#F7FAFC] px-4 py-8">
+      <div className="w-full max-w-sm rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-[0_2px_12px_rgba(11,34,57,0.05)] sm:p-8">
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC]">
+          <div className="mb-3.5 flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white">
             <Image
               src={SITE_CONFIG.media.logo}
               alt={SITE_CONFIG.shortName}
-              width={512}
-              height={336}
-              unoptimized
+              width={1536}
+              height={1024}
+              sizes="64px"
               priority
-              className="h-auto w-9 object-contain"
+              className="h-auto w-14 max-w-none shrink-0 object-contain"
             />
           </div>
-          <h1 className="text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
+          <p className="text-sm font-bold tracking-tight text-[#124696]">
+            {SITE_CONFIG.name}
+          </p>
+          <h1 className="mt-1 text-xl font-bold tracking-tight text-[#0B2239] sm:text-2xl">
             Acceso administrativo
           </h1>
           <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
-            <Shield className="h-3.5 w-3.5 text-[#10B981]" />
+            <Shield className="h-3.5 w-3.5 text-[#16A34A]" />
             <span>{SITE_CONFIG.organization}</span>
           </p>
         </div>
@@ -170,7 +173,7 @@ export function AdminAccesoView() {
               onChange={(e) => setEmail(e.target.value)}
               disabled={submitting}
               placeholder="correo@dominio.pe"
-              className="min-h-[48px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-base text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1E40AF] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E40AF]/15 disabled:opacity-60"
+              className="min-h-[48px] w-full rounded-xl border border-[#E2E8F0] bg-[#F7FAFC] px-3.5 text-base text-[#0B2239] placeholder:text-[#94A3B8] focus:border-[#124696] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#124696]/15 disabled:opacity-60"
             />
           </div>
 
@@ -192,7 +195,7 @@ export function AdminAccesoView() {
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={submitting}
                 placeholder="••••••••"
-                className="min-h-[48px] w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 pr-12 pl-3.5 text-base text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1E40AF] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E40AF]/15 disabled:opacity-60"
+                className="min-h-[48px] w-full rounded-xl border border-[#E2E8F0] bg-[#F7FAFC] py-2.5 pr-12 pl-3.5 text-base text-[#0B2239] placeholder:text-[#94A3B8] focus:border-[#124696] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#124696]/15 disabled:opacity-60"
               />
               <button
                 type="button"
@@ -200,7 +203,7 @@ export function AdminAccesoView() {
                 aria-label={
                   showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
                 }
-                className="absolute top-1/2 right-1 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#64748B] transition-colors hover:text-[#0F172A]"
+                className="absolute top-1/2 right-1 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#64748B] transition-colors hover:text-[#0B2239]"
               >
                 {showPassword ? (
                   <EyeOff className="h-5 w-5" />
@@ -214,7 +217,7 @@ export function AdminAccesoView() {
           <button
             type="submit"
             disabled={submitting}
-            className="mt-2 flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#1E40AF] px-4 py-3 text-base font-semibold text-white shadow-xs transition-colors hover:bg-[#1D4ED8] active:scale-[0.99] disabled:opacity-65"
+            className="mt-2 flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#124696] px-4 py-3 text-base font-semibold text-white shadow-xs transition-colors hover:bg-[#0B2239] active:scale-[0.99] disabled:opacity-65"
           >
             {submitting ? "Verificando..." : "Ingresar"}
           </button>

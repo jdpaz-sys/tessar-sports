@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { FichaComplejo, FichaSkeleton } from "@/webapp/features/publico/FichaComplejo";
 
 export const metadata: Metadata = {
-  title: "Complejo deportivo | Digibyte Sports Perú",
+  title: { absolute: "Complejo deportivo | Tessar Sports" },
 };
 
 type ComplejoPageProps = { params: Promise<{ slug: string }> };

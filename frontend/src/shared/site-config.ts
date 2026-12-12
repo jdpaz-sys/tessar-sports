@@ -6,9 +6,9 @@
 export const COMMERCIAL_WHATSAPP_PHONE = "51999999999";
 
 export const SITE_CONFIG = {
-  name: "Fútbol Digibyte Perú",
-  shortName: "Fútbol Digibyte",
-  organization: "Digibyte Perú",
+  name: "Tessar Sports",
+  shortName: "Tessar Sports",
+  organization: "Tessar Studio",
   regionLaunch: "Huacho y expandiéndose",
   description:
     "Separa tu cancha sintética en segundos, paga tu adelanto con Yape o Plin y entra directo a jugar con tu pase QR.",
@@ -21,7 +21,7 @@ export const SITE_CONFIG = {
     ownersAnchor: "#duenos",
   },
   media: {
-    logo: "/media/logo-ds.webp",
+    logo: "/Logotipo-tessarSport.png",
     heroDesktopMp4: "/media/hero-cancha-desktop-final.mp4",
     heroDesktopPoster: "/media/hero-poster-desktop-final.webp",
     heroMobileMp4: "/media/hero-cancha-mobile-final.mp4",
@@ -34,7 +34,7 @@ export const SITE_CONFIG = {
   commercialWhatsapp: {
     phone: COMMERCIAL_WHATSAPP_PHONE,
     defaultMessage:
-      "Hola equipo de Fútbol Digibyte Perú, administro un complejo deportivo y deseo información para afiliar mis canchas.",
+      "Hola equipo de Tessar Sports, administro un complejo deportivo y deseo información para afiliar mis canchas.",
   },
 } as const;
 

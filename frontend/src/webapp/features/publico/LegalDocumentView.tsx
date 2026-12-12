@@ -31,8 +31,8 @@ const TERMINOS_SECTIONS: readonly LegalSection[] = [
     number: "01",
     title: "Identificación y rol exclusivamente tecnológico de la plataforma",
     paragraphs: [
-      "Digibyte Sports Perú (operada por Digibyte Perú en la República del Perú) pone a disposición de jugadores y establecimientos afiliados una plataforma tecnológica de consulta de disponibilidad horaria en vivo, separación temporal de turnos, envío de constancias de pago y emisión de pases digitales con código QR.",
-      "Digibyte Sports Perú NO es propietaria, arrendadora, administradora ni operadora física de las canchas deportivas publicadas, ni actúa como entidad financiera, pasarela recaudadora, billetera en custodia ni comisionista sobre el importe de las reservas. El contrato de alquiler temporal de espacio deportivo se celebra de forma directa y exclusiva entre el Jugador (consumidor) y el Complejo Deportivo Afiliado titular del recinto.",
+      "Tessar Sports (desarrollada y operada por Tessar Studio en la República del Perú) pone a disposición de jugadores y establecimientos afiliados una plataforma tecnológica de consulta de disponibilidad horaria en vivo, separación temporal de turnos, envío de constancias de pago y emisión de pases digitales con código QR.",
+      "Tessar Sports NO es propietaria, arrendadora, administradora ni operadora física de las canchas deportivas publicadas, ni actúa como entidad financiera, pasarela recaudadora, billetera en custodia ni comisionista sobre el importe de las reservas. El contrato de alquiler temporal de espacio deportivo se celebra de forma directa y exclusiva entre el Jugador (consumidor) y el Complejo Deportivo Afiliado titular del recinto.",
     ],
   },
   {
@@ -96,7 +96,7 @@ const TERMINOS_SECTIONS: readonly LegalSection[] = [
     title: "Atención de reclamos, Libro de Reclamaciones y legislación aplicable",
     paragraphs: [
       "Cualquier disconformidad o reclamo vinculado a la calidad de la cancha, atención presencial, validación de transferencias o emisión de comprobantes de pago debe presentarse directamente ante el Complejo Deportivo prestador del servicio, el cual mantiene su respectivo Libro de Reclamaciones conforme a la Ley N.° 29571 y normas reglamentarias.",
-      "Las consultas técnicas vinculadas exclusivamente a la disponibilidad operativa del portal web son atendidas a través de los canales oficiales de Digibyte Perú. Los presentes Términos y Condiciones se rigen íntegramente por las leyes de la República del Perú, sometiéndose cualquier controversia a la competencia del INDECOPI y de los jueces y tribunales peruanos competentes.",
+      "Las consultas técnicas vinculadas exclusivamente a la disponibilidad operativa del portal web son atendidas a través de los canales oficiales de Tessar Studio. Los presentes Términos y Condiciones se rigen íntegramente por las leyes de la República del Perú, sometiéndose cualquier controversia a la competencia del INDECOPI y de los jueces y tribunales peruanos competentes.",
     ],
   },
 ];
@@ -107,7 +107,7 @@ const PRIVACIDAD_SECTIONS: readonly LegalSection[] = [
     number: "01",
     title: "Identificación del responsable y marco normativo (Ley N.° 29733)",
     paragraphs: [
-      "La presente Política de Privacidad regula el tratamiento de los datos personales recopilados a través de Digibyte Sports Perú (operada por Digibyte Perú, con domicilio en la República del Perú), en estricto cumplimiento de la Ley N.° 29733 — Ley de Protección de Datos Personales, su Reglamento actualizado mediante Decreto Supremo N.° 016-2024-JUS y los lineamientos de la Autoridad Nacional de Protección de Datos Personales (ANPD — Ministerio de Justicia y Derechos Humanos).",
+      "La presente Política de Privacidad regula el tratamiento de los datos personales recopilados a través de Tessar Sports (desarrollada y operada por Tessar Studio, con domicilio en la República del Perú), en estricto cumplimiento de la Ley N.° 29733 — Ley de Protección de Datos Personales, su Reglamento actualizado mediante Decreto Supremo N.° 016-2024-JUS y los lineamientos de la Autoridad Nacional de Protección de Datos Personales (ANPD — Ministerio de Justicia y Derechos Humanos).",
       "Respecto de los datos operativos trasladados a un Complejo Deportivo con motivo de una solicitud de reserva o pago directo, dicho establecimiento asume la condición de responsable independiente para la validación del abono, control de acceso en puerta y emisión de comprobantes tributarios.",
     ],
   },
@@ -168,7 +168,7 @@ const PRIVACIDAD_SECTIONS: readonly LegalSection[] = [
     title: "Ejercicio gratuito de Derechos ARCO y tutela ante la ANPD",
     paragraphs: [
       "Como titular de tus datos personales, la Ley N.° 29733 te garantiza en todo momento el ejercicio gratuito de tus derechos de Información, Acceso, Rectificación, Cancelación (supresión) y Oposición (Derechos ARCO), así como la revocatoria de consentimientos facultativos.",
-      "Puedes actualizar directamente tu nombre y teléfono desde la sección «Mi cuenta» (/cuenta), o remitir una solicitud detallada indicando tu nombre completo, correo registrado, documento de identidad y petición concreta a través del canal oficial de atención publicado por Digibyte Perú en este portal. Atenderemos tu solicitud dentro de los plazos máximos fijados por el Decreto Supremo N.° 016-2024-JUS (veinte [20] días hábiles para solicitudes de acceso y diez [10] días hábiles para rectificación, cancelación u oposición).",
+      "Puedes actualizar directamente tu nombre y teléfono desde la sección «Mi cuenta» (/cuenta), o remitir una solicitud detallada indicando tu nombre completo, correo registrado, documento de identidad y petición concreta a través del canal oficial de atención publicado por Tessar Studio en este portal. Atenderemos tu solicitud dentro de los plazos máximos fijados por el Decreto Supremo N.° 016-2024-JUS (veinte [20] días hábiles para solicitudes de acceso y diez [10] días hábiles para rectificación, cancelación u oposición).",
       "Si consideras que tu solicitud ARCO no ha sido atendida oportunamente o conforme a ley, tienes expedito el derecho de acudir en vía de reclamación ante la Autoridad Nacional de Protección de Datos Personales (ANPD) del Ministerio de Justicia y Derechos Humanos (www.gob.pe/anpd).",
     ],
   },

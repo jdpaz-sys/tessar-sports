@@ -27,7 +27,7 @@ const VALUE_PILLARS = [
 export function LoginBrandPanel() {
   return (
     <aside
-      aria-label="Presentación Fútbol Digibyte Perú"
+      aria-label={`Presentación ${SITE_CONFIG.name}`}
       className="relative hidden flex-col justify-between overflow-hidden bg-[#0B2239] p-10 text-white lg:col-span-5 lg:flex xl:col-span-6 xl:p-14"
       style={{
         backgroundImage:
@@ -39,15 +39,15 @@ export function LoginBrandPanel() {
           href="/"
           className="inline-flex min-h-11 items-center gap-3 rounded-xl pr-3 transition-opacity hover:opacity-90"
         >
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/10">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/20 bg-white shadow-xs">
             <Image
               src={SITE_CONFIG.media.logo}
               alt={SITE_CONFIG.shortName}
-              width={512}
-              height={336}
-              unoptimized
+              width={1536}
+              height={1024}
+              sizes="64px"
               priority
-              className="h-auto w-8 object-contain"
+              className="h-auto w-13 max-w-none shrink-0 object-contain"
             />
           </span>
           <div>
@@ -96,7 +96,7 @@ export function LoginBrandPanel() {
       </div>
 
       <div className="flex items-center justify-between border-t border-white/10 pt-5 text-xs text-slate-300">
-        <span>{SITE_CONFIG.organization}</span>
+        <span>Desarrollado por {SITE_CONFIG.organization}</span>
         <span>Zona horaria Perú (UTC-5)</span>
       </div>
     </aside>

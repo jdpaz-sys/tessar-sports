@@ -5,7 +5,6 @@ import {
   Manrope,
 } from "next/font/google";
 import { SITE_CONFIG } from "@/shared/site-config";
-import { AppSplash } from "@/webapp/components/AppSplash";
 import "./globals.css";
 
 const bricolageDisplay = Bricolage_Grotesque({
@@ -43,12 +42,27 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       {
+        url: "/favicon.ico",
+        sizes: "48x48",
+      },
+      {
+        url: "/favicon-32x32.png",
+        type: "image/png",
+        sizes: "32x32",
+      },
+      {
         url: "/icon.png",
         type: "image/png",
         sizes: "192x192",
       },
+      {
+        url: "/icon-512.png",
+        type: "image/png",
+        sizes: "512x512",
+      },
     ],
-    apple: { url: "/apple-icon.png", sizes: "180x180" },
+    shortcut: ["/favicon-32x32.png"],
+    apple: { url: "/apple-icon.png", sizes: "180x180", type: "image/png" },
   },
   openGraph: {
     title: `${SITE_CONFIG.name} — Separa tu cancha sin esperar por WhatsApp`,
@@ -83,10 +97,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es-PE" className={fontVariables}>
-      <body className={fontVariables}>
-        <AppSplash />
-        {children}
-      </body>
+      <body className={fontVariables}>{children}</body>
     </html>
   );
 }

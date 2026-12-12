@@ -43,11 +43,11 @@ function getRoleBadgeLabel(rol: string | undefined): string {
 
 export function getInitials(name: string | undefined): string {
   if (!name) {
-    return "FD";
+    return "TS";
   }
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) {
-    return "FD";
+    return "TS";
   }
   if (parts.length === 1) {
     return parts[0].slice(0, 2).toUpperCase();
@@ -100,19 +100,19 @@ export function Sidebar({
         }`}
       >
         <div
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+          className={`flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border ${
             isDark
-              ? "border-white/15 bg-white/10"
-              : "border-[#E5E7EB] bg-[#F8FAFC]"
+              ? "border-white/20 bg-white shadow-xs"
+              : "border-[#E5E7EB] bg-white"
           }`}
         >
           <Image
             src={SITE_CONFIG.media.logo}
             alt={SITE_CONFIG.shortName}
-            width={512}
-            height={336}
-            unoptimized
-            className="h-auto w-8 object-contain"
+            width={1536}
+            height={1024}
+            sizes="56px"
+            className="h-auto w-12 max-w-none shrink-0 object-contain"
           />
         </div>
         <div className="min-w-0 flex-1">

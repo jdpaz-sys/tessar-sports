@@ -91,7 +91,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   if (isChromelessRoute(pathname) || isDuenoRoute(pathname)) {
     return (
-      <div className="min-h-dvh bg-[#F8FAFC] text-[#0F172A]">{children}</div>
+      <div className="min-h-dvh bg-[#F7FAFC] text-[#0B2239]">{children}</div>
     );
   }
 
@@ -111,7 +111,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   if (isAdminPathWithoutAdminSession) {
     return (
-      <div className="min-h-dvh bg-[#F8FAFC] text-[#0F172A]">{children}</div>
+      <div className="min-h-dvh bg-[#F7FAFC] text-[#0B2239]">{children}</div>
     );
   }
 
@@ -122,7 +122,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   });
 
   return (
-    <div className="min-h-dvh bg-[#F8FAFC] text-[#0F172A]">
+    <div className="min-h-dvh bg-[#F7FAFC] text-[#0B2239]">
       {isSuperAdmin && (
         <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/92 backdrop-blur-md lg:hidden">
           <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
@@ -130,14 +130,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               href="/admin"
               className="flex min-h-11 min-w-0 touch-manipulation items-center gap-2.5 select-none active:scale-[0.97] transition-transform duration-150 ease-out motion-reduce:transform-none"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-[#0B2239]">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200/90 bg-white shadow-2xs">
                 <Image
                   src={SITE_CONFIG.media.logo}
                   alt={SITE_CONFIG.shortName}
-                  width={512}
-                  height={336}
-                  unoptimized
-                  className="h-auto w-6 object-contain"
+                  width={1536}
+                  height={1024}
+                  sizes="48px"
+                  className="h-auto w-10 max-w-none shrink-0 object-contain"
                 />
               </span>
               <span className="min-w-0">
@@ -190,7 +190,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <Suspense
       fallback={
-        <div className="min-h-dvh bg-[#F8FAFC] text-[#0F172A]">{children}</div>
+        <div className="min-h-dvh bg-[#F7FAFC] text-[#0B2239]">{children}</div>
       }
     >
       <AppShellInner>{children}</AppShellInner>

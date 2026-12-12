@@ -14,27 +14,27 @@ export function AdminEntryLoader({
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#F8FAFC] px-6"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#F7FAFC] px-6"
     >
       <div className="fixed inset-x-0 top-0 h-1 overflow-hidden bg-[#E2E8F0]">
         <div
           className="fdp-gpu-loader-bar h-full w-1/2 rounded-full"
           style={{
-            backgroundImage: "linear-gradient(90deg, #1E40AF 0%, #10B981 100%)",
+            backgroundImage: "linear-gradient(90deg, #124696 0%, #16A34A 100%)",
           }}
         />
       </div>
 
       <div className="flex flex-col items-center gap-3.5">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_2px_10px_rgba(15,23,42,0.05)]">
+        <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_2px_10px_rgba(11,34,57,0.05)]">
           <Image
             src={SITE_CONFIG.media.logo}
             alt={SITE_CONFIG.shortName}
-            width={512}
-            height={336}
-            unoptimized
+            width={1536}
+            height={1024}
+            sizes="64px"
             priority
-            className="h-auto w-10 object-contain"
+            className="h-auto w-16 max-w-none shrink-0 object-contain"
           />
         </div>
         <p className="text-sm font-medium text-[#475569]">{label}</p>

@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertCircle, Check, Plus, RefreshCw } from "lucide-react";
+import { SITE_CONFIG } from "@/shared/site-config";
 import { NuevoQueryTrigger } from "./NuevoQueryTrigger";
 import { useTransientBanner } from "@/webapp/hooks/useTransientBanner";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -190,7 +191,7 @@ export function AdminComplejosView() {
     const loginOrigin =
       typeof window !== "undefined" ? `${window.location.origin}/login` : "/login";
     const text = [
-      `Hola ${createdCredentials.duenoNombre}, tu complejo "${createdCredentials.complejoNombre}" ya está activo en Fútbol Digibyte Perú.`,
+      `Hola ${createdCredentials.duenoNombre}, tu complejo "${createdCredentials.complejoNombre}" ya está activo en ${SITE_CONFIG.name}.`,
       `Panel Dueño: ${loginOrigin}`,
       `Correo: ${createdCredentials.email}`,
       `Contraseña inicial: ${createdCredentials.password}`,

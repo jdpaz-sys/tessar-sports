@@ -773,7 +773,7 @@ export function ClosingLaunchSection({
                       <CtaArrowIcon />
                     </Link>
                     <p className="mt-4 text-[13.5px] text-white/50 sm:text-[14.5px]">
-                      Activación directa con el equipo de Fútbol Digibyte Perú
+                      Activación directa con el equipo de Tessar Sports
                     </p>
                   </div>
                 ) : null}
@@ -946,7 +946,7 @@ export function ClosingLaunchSection({
                       </Link>
 
                       <p className="mt-4 text-[13.5px] text-white/50 sm:text-[14.5px]">
-                        Activación directa con el equipo de Fútbol Digibyte Perú
+                        Activación directa con el equipo de Tessar Sports
                       </p>
                     </div>
                   </div>
@@ -1144,13 +1144,16 @@ export function ClosingLaunchSection({
         <footer className="border-t border-white/10 pt-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
             <div className="flex items-center gap-3">
-              <Image
-                src={SITE_CONFIG.media.logo}
-                alt={SITE_CONFIG.name}
-                width={30}
-                height={30}
-                className="h-[30px] w-[30px] shrink-0 object-contain"
-              />
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/15 bg-white">
+                <Image
+                  src={SITE_CONFIG.media.logo}
+                  alt={SITE_CONFIG.name}
+                  width={1536}
+                  height={1024}
+                  sizes="48px"
+                  className="h-auto w-10 max-w-none shrink-0 object-contain"
+                />
+              </span>
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-sm">
                 <span className="font-display font-semibold tracking-[-0.02em] text-white">
                   {SITE_CONFIG.name}
@@ -1196,7 +1199,7 @@ export function ClosingLaunchSection({
           </div>
 
           <div className="mt-6 text-xs text-white/45">
-            © 2026 Fútbol Digibyte Perú. Todos los derechos reservados.
+            © 2026 {SITE_CONFIG.name} · Desarrollado por {SITE_CONFIG.organization}. Todos los derechos reservados.
           </div>
         </footer>
       </div>

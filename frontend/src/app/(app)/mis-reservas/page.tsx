@@ -4,7 +4,7 @@ import { JugadorAuthGate } from "@/webapp/features/publico/JugadorAuthGate";
 import { MisReservasView } from "@/webapp/features/publico/MisReservasView";
 
 export const metadata: Metadata = {
-  title: "Mis reservas | Digibyte Sports Perú",
+  title: { absolute: "Mis reservas | Tessar Sports" },
   robots: {
     index: false,
     follow: false,

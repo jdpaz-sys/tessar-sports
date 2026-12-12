@@ -135,9 +135,9 @@ export function HeroSection({ onImmediateScroll }: HeroSectionProps) {
   const exitParallaxRef = useRef<HTMLDivElement | null>(null);
   const counterDigitsRef = useRef<HTMLSpanElement | null>(null);
 
-  const modeRef = useRef<"intro" | "scrub">("intro");
-  const renderedTimeRef = useRef(0);
-  const introFinishedRef = useRef(false);
+  const modeRef = useRef<"intro" | "scrub">("scrub");
+  const renderedTimeRef = useRef(INTRO_END_TIME);
+  const introFinishedRef = useRef(true);
   const videoFatalErrorRef = useRef(false);
 
   /* null en SSR evita doble descarga o hidratación desigual */
@@ -149,9 +149,9 @@ export function HeroSection({ onImmediateScroll }: HeroSectionProps) {
   const [hasVideoError, setHasVideoError] = useState(false);
   const [isVideoFrameReady, setIsVideoFrameReady] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [counterValue, setCounterValue] = useState(1);
-  const [isCounterVisible, setIsCounterVisible] = useState(true);
-  const [isContentRevealed, setIsContentRevealed] = useState(false);
+  const [counterValue, setCounterValue] = useState(100);
+  const [isCounterVisible, setIsCounterVisible] = useState(false);
+  const [isContentRevealed, setIsContentRevealed] = useState(true);
   const [hasScrolledPastMobileCue, setHasScrolledPastMobileCue] =
     useState(false);
 
@@ -560,10 +560,10 @@ export function HeroSection({ onImmediateScroll }: HeroSectionProps) {
     const startMobileTopIntro = () => {
       onImmediateScroll(0);
       writeSavedScrollState({ zone: "hero", offsetAfterPin: 0 });
-      introFinishedRef.current = false;
-      setCounterValue(1);
-      setIsCounterVisible(true);
-      setIsContentRevealed(false);
+      introFinishedRef.current = true;
+      setCounterValue(100);
+      setIsCounterVisible(false);
+      setIsContentRevealed(true);
       setHasScrolledPastMobileCue(false);
       tryResumeAutoplay();
     };
@@ -1022,58 +1022,47 @@ export function HeroSection({ onImmediateScroll }: HeroSectionProps) {
       lastPersistedZone = "hero";
       lastPersistedLowerBucket = -1;
 
-      introFinishedRef.current = false;
-      modeRef.current = "intro";
+      introFinishedRef.current = true;
+      modeRef.current = "scrub";
       rawProgress = 0;
       smoothProgress = 0;
       desktopSettledExactApplied = false;
       lastSeekIssuedMs = 0;
-      renderedTimeRef.current = 0;
+      renderedTimeRef.current = INTRO_END_TIME;
       actsTimeline?.progress(0);
       lastAppliedActsProgress = 0;
-      lastRenderedCounterPct = 1;
+      lastRenderedCounterPct = 100;
       if (counterDigitsRef.current) {
-        counterDigitsRef.current.textContent = "1";
+        counterDigitsRef.current.textContent = "100";
       }
 
-      setCounterValue(1);
-      setIsCounterVisible(true);
-      setIsContentRevealed(false);
+      setCounterValue(100);
+      setIsCounterVisible(false);
+      setIsContentRevealed(true);
+      removeInteractionPrimers();
 
       if (!video || !canUseVideo) {
-        activateClockFallback(0);
         return;
       }
 
-      const launchNativeIntro = () => {
+      const seekRestingHeroFrame = () => {
         pendingCanPlayHandler = null;
-        if (modeRef.current !== "intro" || videoFatalErrorRef.current) return;
-        video.playbackRate = 1;
-        const playAttempt = video.play();
-        if (playAttempt !== undefined) {
-          playAttempt
-            .then(() => {
-              if (modeRef.current !== "intro") {
-                video.pause();
-              } else {
-                hasNativeVideoAdvanced = true;
-                removeInteractionPrimers();
-                markDesktopFrameReady();
-              }
-            })
-            .catch(() => {
-              video.pause();
-              const elapsed = (performance.now() - introBootClock) / 1000;
-              activateClockFallback(Math.min(elapsed * 0.2, 0.36));
-            });
+        if (videoFatalErrorRef.current) return;
+        video.pause();
+        try {
+          lastSeekIssuedMs = performance.now();
+          video.currentTime = INTRO_END_TIME;
+          markDesktopFrameReady();
+        } catch {
+          /* Poster WebP permanece visible hasta disponer del frame de reposo */
         }
       };
 
       if (video.readyState >= 2) {
-        launchNativeIntro();
+        seekRestingHeroFrame();
       } else {
-        pendingCanPlayHandler = launchNativeIntro;
-        video.addEventListener("canplay", launchNativeIntro, { once: true });
+        pendingCanPlayHandler = seekRestingHeroFrame;
+        video.addEventListener("canplay", seekRestingHeroFrame, { once: true });
       }
     };
 

@@ -37,21 +37,24 @@ export function PublicHeader({
           aria-label={`${SITE_CONFIG.name} · Explorar`}
           className={`col-start-1 row-start-1 flex min-h-11 w-fit items-center gap-2 rounded-md md:gap-3 ${focus} ${MICRO_CLICK}`}
         >
-          <Image
-            src={SITE_CONFIG.media.logo}
-            alt=""
-            width={512}
-            height={336}
-            unoptimized
-            className="h-auto w-10 shrink-0 object-contain md:w-14"
-          />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl md:h-11 md:w-11">
+            <Image
+              src={SITE_CONFIG.media.logo}
+              alt=""
+              width={1536}
+              height={1024}
+              sizes="64px"
+              priority
+              className="h-auto w-13 max-w-none shrink-0 object-contain md:w-16"
+            />
+          </span>
           <span
             aria-hidden="true"
-            className="border-l border-slate-200 pl-2 text-sm leading-none font-extrabold tracking-tight md:pl-3 md:text-lg"
+            className="border-l border-slate-200 pl-2 text-sm leading-[1.08] font-extrabold tracking-tight text-[#0B2239] md:pl-3 md:text-lg"
           >
-            Digibyte
+            Tessar
             <br />
-            Sports <span className="text-[#16A34A]">Perú</span>
+            <span className="text-[#16A34A]">Sports</span>
           </span>
         </Link>
 

@@ -1,5 +1,6 @@
 import { ArrowDown, Check, ChevronDown, Copy, ExternalLink, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { SITE_CONFIG } from "@/shared/site-config";
 import {
   approveSolicitudPagoSaas,
   getArchivoSolicitudSaas,
@@ -372,7 +373,7 @@ export function SolicitudDetalle({
                 <CopiarDato label={solicitud.cliente_tipo_doc} value={solicitud.cliente_num_doc} action={`Copiar ${documento}`} />
                 <CopiarDato label={nombre} value={solicitud.cliente_razon_social} action={`Copiar ${nombre}`} />
                 <CopiarDato label="Monto total" value={solicitud.monto_total.toFixed(2)} action="Copiar monto total" />
-                <CopiarDato label="Concepto sugerido" value={`Suscripción ${solicitud.plan_nombre} - Digibyte Sports Perú`} action="Copiar concepto sugerido" />
+                <CopiarDato label="Concepto sugerido" value={`Suscripción ${solicitud.plan_nombre} - ${SITE_CONFIG.name}`} action="Copiar concepto sugerido" />
                 {solicitud.cliente_direccion_fiscal && (
                   <div className="col-span-2"><Dato label="Dirección fiscal">{solicitud.cliente_direccion_fiscal}</Dato></div>
                 )}

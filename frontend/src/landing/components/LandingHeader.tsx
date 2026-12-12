@@ -46,14 +46,23 @@ export function LandingHeader({ onScrollToSection }: LandingHeaderProps) {
               : "focus-visible:outline-white/70"
           }`}
         >
-          <Image
-            src={SITE_CONFIG.media.logo}
-            alt={SITE_CONFIG.name}
-            width={34}
-            height={34}
-            priority
-            className="h-8 w-8 shrink-0 object-contain transition-transform duration-300 group-hover:scale-105 sm:h-[34px] sm:w-[34px]"
-          />
+          <span
+            className={`flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg transition-transform duration-300 group-hover:scale-105 sm:h-[34px] sm:w-[34px] ${
+              isOnLightSurface
+                ? "border border-[#0B2239]/12 bg-white shadow-2xs"
+                : "border border-white/20 bg-white shadow-xs"
+            }`}
+          >
+            <Image
+              src={SITE_CONFIG.media.logo}
+              alt={SITE_CONFIG.name}
+              width={1536}
+              height={1024}
+              sizes="48px"
+              priority
+              className="h-auto w-10 max-w-none shrink-0 object-contain sm:w-11"
+            />
+          </span>
           <span
             className={`font-display truncate text-[13px] font-semibold tracking-[-0.02em] transition-colors duration-300 sm:text-[15px] md:text-base ${
               isOnLightSurface ? "text-[#070B14]" : "text-white"
