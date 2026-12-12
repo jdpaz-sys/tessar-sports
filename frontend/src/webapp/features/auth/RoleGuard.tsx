@@ -80,7 +80,7 @@ function RoleGuardInner({ allowedRoles, children }: RoleGuardProps) {
       router.replace(next);
       return;
     }
-    if (!requiresAdmin && !allowedRoles.includes(user.rol)) {
+    if (!allowedRoles.includes(user.rol)) {
       router.replace(getHomeRouteForRole(user.rol));
     }
   }, [status, user, pathname, allowedRoles, requiresAdmin, router]);
@@ -91,6 +91,9 @@ function RoleGuardInner({ allowedRoles, children }: RoleGuardProps) {
   if (!user) {
     return <AdminEntryLoader label="Redirigiendo al acceso..." />;
   }
+  if (!allowedRoles.includes(user.rol)) {
+    return <AdminEntryLoader label="Redirigiendo a tu espacio..." />;
+  }
   if (requiresAdmin) {
     const scope = getSessionScope();
     return (
@@ -98,9 +101,6 @@ function RoleGuardInner({ allowedRoles, children }: RoleGuardProps) {
         {children}
       </AdminIdentityGate>
     );
-  }
-  if (!allowedRoles.includes(user.rol)) {
-    return <AdminEntryLoader label="Redirigiendo a tu espacio..." />;
   }
   return children;
 }

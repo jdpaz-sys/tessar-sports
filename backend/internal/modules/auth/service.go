@@ -97,7 +97,7 @@ func (s *Service) GetTerminosGlobales() TerminosGlobalesResponse {
 	return TerminosGlobalesResponse{
 		Version:              TerminosGlobalesVersionActual,
 		PoliticaNoDevolucion: true,
-		Resumen: "Al registrarte y reservar en Fútbol Digibyte Perú aceptas los Términos y Condiciones Globales de la plataforma. " +
+		Resumen: "Al registrarte y reservar en Tessar Sports aceptas los Términos y Condiciones Globales de la plataforma. " +
 			"Política de no devolución: los adelantos aprobados por los complejos deportivos no son reembolsables por la plataforma; " +
 			"cualquier reprogramación o atención especial se rige por las reglas operativas del complejo deportivo.",
 		TextoDefinitivoPendiente: true,
@@ -230,6 +230,10 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (AuthTokensRespon
 
 	valid, err := VerifyPasswordContext(ctx, req.Password, user.PasswordHash)
 	if err != nil || !valid {
+		return AuthTokensResponse{}, ErrInvalidCredentials
+	}
+
+	if req.ExpectedRole != "" && req.ExpectedRole != user.Rol {
 		return AuthTokensResponse{}, ErrInvalidCredentials
 	}
 

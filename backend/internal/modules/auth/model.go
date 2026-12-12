@@ -135,10 +135,11 @@ type RegisterRequest struct {
 	AceptarTerminosGlobales *bool  `json:"aceptar_terminos_globales"`
 }
 
-// LoginRequest contiene las credenciales de acceso.
+// LoginRequest contiene las credenciales y el rol opcional del flujo de acceso.
 type LoginRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email        string `json:"email"`
+	Password     string `json:"password"`
+	ExpectedRole string `json:"expected_role,omitempty"`
 }
 
 // RefreshRequest contiene el Refresh Token opaco a rotar.

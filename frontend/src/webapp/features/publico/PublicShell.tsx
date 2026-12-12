@@ -264,7 +264,7 @@ export function PublicShell({ children, search, ficha = false }: { children: Rea
               className={`mx-auto flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 ${ficha ? "max-w-[1640px]" : "max-w-[1720px]"}`}
             >
               <p className="font-medium text-slate-500">
-                © {SITE_CONFIG.name} · Desarrollado por {SITE_CONFIG.organization} · Plataforma tecnológica de reservas deportivas
+                © 2026 {SITE_CONFIG.name} · Un producto de {SITE_CONFIG.organization}
               </p>
               <nav aria-label="Enlaces legales" className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <Link

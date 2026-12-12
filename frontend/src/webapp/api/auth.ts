@@ -62,10 +62,14 @@ async function acceptRoleSession(tokens: AuthTokensResponse, requiredRole: UserR
   setSession(tokens, true);
 }
 
-function requestLogin(input: LoginRequest) {
+function requestLogin(input: LoginRequest, expectedRole?: UserRole) {
   return apiRequest<AuthTokensResponse>("/auth/login", {
     method: "POST",
-    body: { email: input.email.trim(), password: input.password },
+    body: {
+      email: input.email.trim(),
+      password: input.password,
+      expected_role: expectedRole,
+    },
     auth: false,
     credentials: "include",
   });
@@ -80,7 +84,7 @@ export function login(
     signal?.throwIfAborted();
     if (requiredRole === "JUGADOR") assertNoActiveSession();
     else removeLegacySession();
-    await acceptRoleSession(await requestLogin(input), requiredRole);
+    await acceptRoleSession(await requestLogin(input, requiredRole), requiredRole);
   });
 }
 
@@ -112,7 +116,8 @@ export function registerJugadorAndLogin(input: RegisterJugadorRequest): Promise<
     });
 
     try {
-      await acceptRoleSession(await requestLogin({ email: user.email, password: input.password }), "JUGADOR");
+      const tokens = await requestLogin({ email: user.email, password: input.password }, "JUGADOR");
+      await acceptRoleSession(tokens, "JUGADOR");
       return "authenticated";
     } catch {
       return "registered";

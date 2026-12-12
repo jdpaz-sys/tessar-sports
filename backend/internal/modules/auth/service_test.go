@@ -565,6 +565,65 @@ func TestRefreshCookieDevYProd(t *testing.T) {
 	}
 }
 
+func TestLoginChecksExpectedRoleBeforeIssuingSession(t *testing.T) {
+	const password = "ClaveSegura2026!"
+	hash, err := HashPassword(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	for _, role := range []string{apphttp.RoleJugador, apphttp.RoleDueno, apphttp.RoleRecepcionista, apphttp.RoleSuperAdmin} {
+		t.Run(role, func(t *testing.T) {
+			repo := recepcionistaTestRepo{newMemoryRepo(), uuid.New()}
+			user := User{
+				ID: uuid.New(), Email: "rol@example.test", Rol: role, PasswordHash: hash,
+				Activo: true, SessionVersion: 1,
+			}
+			repo.usersByEmail[user.Email] = user
+			repo.usersByID[user.ID] = user
+			sessions := newMemorySessionStore()
+			service := NewService(repo, sessions, "secreto-de-pruebas-unitario-con-mas-de-32-chars", time.Minute, time.Hour)
+			handler := NewHandler(service, nil, logger)
+			router := apphttp.NewRouter(apphttp.RouterConfig{Logger: logger, MountV1: handler.RegisterRoutes})
+			login := func(expectedRole string) *httptest.ResponseRecorder {
+				t.Helper()
+				body, err := json.Marshal(LoginRequest{Email: user.Email, Password: password, ExpectedRole: expectedRole})
+				if err != nil {
+					t.Fatal(err)
+				}
+				request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(string(body)))
+				response := httptest.NewRecorder()
+				router.ServeHTTP(response, request)
+				return response
+			}
+
+			for _, expectedRole := range []string{apphttp.RoleJugador, apphttp.RoleSuperAdmin, "DESCONOCIDO"} {
+				if expectedRole == role {
+					continue
+				}
+				response := login(expectedRole)
+				if response.Code != http.StatusUnauthorized || !strings.Contains(response.Body.String(), "INVALID_CREDENTIALS") ||
+					len(response.Result().Cookies()) != 0 || strings.Contains(response.Body.String(), "access_token") ||
+					len(sessions.tokens) != 0 || repo.usersByID[user.ID].UltimoLoginAt != nil {
+					t.Fatalf("el flujo %s debe rechazar el rol %s sin emitir sesión ni actualizar último acceso (HTTP %d)", expectedRole, role, response.Code)
+				}
+			}
+
+			for _, expectedRole := range []string{role, ""} {
+				response := login(expectedRole)
+				var envelope struct {
+					Data AuthTokensResponse `json:"data"`
+				}
+				err := json.Unmarshal(response.Body.Bytes(), &envelope)
+				if err != nil || response.Code != http.StatusOK || len(response.Result().Cookies()) != 1 ||
+					envelope.Data.User.Rol != role || envelope.Data.AccessToken == "" {
+					t.Fatalf("el flujo %q debe autenticar el rol %s (HTTP %d, JSON: %v)", expectedRole, role, response.Code, err)
+				}
+			}
+		})
+	}
+}
+
 type recepcionistaTestRepo struct {
 	*memoryRepo
 	venue uuid.UUID
@@ -655,7 +714,8 @@ func TestTerminosGlobales_PublicRegisterMeAndAceptarTerminos(t *testing.T) {
 	if err := json.Unmarshal(recPub.Body.Bytes(), &pubEnv); err != nil {
 		t.Fatalf("JSON inválido en /public/terminos: %v", err)
 	}
-	if pubEnv.Data.Version != TerminosGlobalesVersionActual || !pubEnv.Data.PoliticaNoDevolucion || !pubEnv.Data.TextoDefinitivoPendiente || strings.TrimSpace(pubEnv.Data.Resumen) == "" {
+	if pubEnv.Data.Version != TerminosGlobalesVersionActual || !pubEnv.Data.PoliticaNoDevolucion || !pubEnv.Data.TextoDefinitivoPendiente ||
+		!strings.Contains(pubEnv.Data.Resumen, "Tessar Sports") || strings.Contains(pubEnv.Data.Resumen, "Fútbol Digibyte Perú") {
 		t.Fatalf("respuesta inesperada de /public/terminos: %+v", pubEnv.Data)
 	}
 

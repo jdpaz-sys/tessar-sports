@@ -69,6 +69,7 @@ func openB2Postgres(t *testing.T) (context.Context, *pgxpool.Pool) {
 	for _, file := range []string{
 		"000001_init.up.sql", "000002_srs_v02.up.sql", "000003_cero_reembolsos.up.sql",
 		"000004_planes_cuotas_multicomplejo.up.sql", "000005_cuotas_recepcion_contacto.up.sql",
+		"000006_multideporte_resenas_terminos.up.sql",
 	} {
 		data, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", file))
 		if err != nil {
