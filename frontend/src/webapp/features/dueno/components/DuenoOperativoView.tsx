@@ -335,8 +335,8 @@ export function DuenoOperativoView({
             </div>
 
             <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5">
-              <p className="truncate text-xs font-semibold text-slate-500">
-                {hasPorCobrar ? "Por cobrar hoy" : "Cobrado hoy"}
+              <p className="text-xs font-semibold text-slate-500">
+                {hasPorCobrar ? "Por cobrar en puerta" : "Ingresos de los turnos de hoy"}
               </p>
               <p
                 className={`tabular-nums mt-1 truncate text-2xl font-extrabold tracking-tight ${
@@ -345,10 +345,13 @@ export function DuenoOperativoView({
               >
                 {hasPorCobrar
                   ? formatSoles(kpis.porCobrarPuerta ?? 0, 0)
-                  : kpis.cobradoHoy === null
+                  : kpis.ingresosTurnosHoy === null
                     ? "—"
-                    : formatSoles(kpis.cobradoHoy, 0)}
+                    : formatSoles(kpis.ingresosTurnosHoy, 0)}
               </p>
+              {!hasPorCobrar && (
+                <p className="mt-1 text-xs text-slate-500">Según la fecha del turno.</p>
+              )}
             </div>
           </div>
         </section>
@@ -572,10 +575,11 @@ export function DuenoOperativoView({
           </article>
 
           <article className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_3px_rgba(11,34,57,0.03)] sm:p-5">
-            <p className="text-xs font-semibold text-[#6B7280]">Cobrado hoy</p>
+            <p className="text-xs font-semibold text-[#6B7280]">Ingresos de los turnos de hoy</p>
             <p className="tabular-nums mt-2 text-xl font-bold tracking-tight text-[#16A34A] sm:text-2xl xl:text-3xl">
-              {kpis.cobradoHoy === null ? "—" : formatSoles(kpis.cobradoHoy)}
+              {kpis.ingresosTurnosHoy === null ? "—" : formatSoles(kpis.ingresosTurnosHoy)}
             </p>
+            <p className="mt-1 text-xs text-[#6B7280]">Según la fecha del turno.</p>
           </article>
 
           <article className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_3px_rgba(11,34,57,0.03)] sm:p-5">

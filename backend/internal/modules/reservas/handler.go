@@ -63,6 +63,9 @@ func (h *Handler) RegisterJugadorRoutes(jugador chi.Router) {
 	jugador.Get("/reservas/{reservaID}", h.handleGetJugadorReservaDetail)
 	jugador.Post("/reservas/{reservaID}/resena", h.handleCreateResena)
 	jugador.Post("/reservas/{reservaID}/cancelar", h.handleCancelReservaJugador)
+	jugador.Post("/reservas/{reservaID}/papelera", h.handlePapeleraJugador(true))
+	jugador.Post("/reservas/{reservaID}/restaurar", h.handlePapeleraJugador(false))
+	jugador.Post("/reservas/limpiar", h.handleLimpiarHistorialJugador)
 	jugador.Post("/reservas/{reservaID}/no-podre-asistir", h.handleAvisoNoAsistencia)
 	jugador.Post("/reservas/{reservaID}/reprogramar", h.handleReprogramarJugador)
 }
@@ -282,7 +285,8 @@ func (h *Handler) handleListJugadorReservas(w http.ResponseWriter, r *http.Reque
 	fields := make(map[string]string)
 
 	filter := ListJugadorReservasFilter{
-		Estado: q.Get("estado"),
+		Estado:   q.Get("estado"),
+		Papelera: q.Get("papelera") == "1",
 	}
 
 	if rawLimit := strings.TrimSpace(q.Get("limit")); rawLimit != "" {
@@ -444,6 +448,13 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, even
 		apphttp.WriteError(w, http.StatusUnprocessableEntity, "COUPON_NOT_STACKABLE_DEAD_HOUR", err.Error())
 	case errors.Is(err, ErrSlotNotAvailable):
 		apphttp.WriteError(w, http.StatusConflict, "SLOT_NOT_AVAILABLE", err.Error())
+	case errors.Is(err, ErrTooManyActiveHolds):
+		apphttp.WriteError(w, http.StatusConflict, "TOO_MANY_ACTIVE_HOLDS", err.Error())
+	case errors.As(err, new(*HoldCooldownError)):
+		var cooldown *HoldCooldownError
+		_ = errors.As(err, &cooldown)
+		w.Header().Set("Retry-After", strconv.Itoa(int(cooldown.RetryAfter.Seconds())+1))
+		apphttp.WriteError(w, http.StatusTooManyRequests, "HOLD_COOLDOWN", err.Error())
 	case errors.Is(err, ErrReservaNotFound):
 		apphttp.WriteError(w, http.StatusNotFound, "RESERVA_NOT_FOUND", err.Error())
 	case errors.Is(err, ErrReservaForbidden):

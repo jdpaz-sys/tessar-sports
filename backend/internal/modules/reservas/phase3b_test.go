@@ -283,13 +283,7 @@ func (f *fakeStore) CheckinReservaTx(_ context.Context, complejoID, reservaID, _
 	if r.Estado != EstadoConfirmada {
 		return DuenoReservaDetail{}, ErrInvalidReservaState
 	}
-	if toCents(r.SaldoPendiente) > 0 {
-		if metodoPagoSaldo == "" {
-			return DuenoReservaDetail{}, &ValidationError{
-				Message: "Datos de check-in inválidos",
-				Fields:  map[string]string{"metodo_pago_saldo": "obligatorio"},
-			}
-		}
+	if toCents(r.SaldoPendiente) > 0 && metodoPagoSaldo != "" {
 		m := metodoPagoSaldo
 		now := f.now
 		r.MetodoPagoSaldo = &m
@@ -298,6 +292,26 @@ func (f *fakeStore) CheckinReservaTx(_ context.Context, complejoID, reservaID, _
 	now := f.now
 	r.Estado = EstadoCompletada
 	r.CheckinAt = &now
+	return f.buildFakeDuenoDetail(r), nil
+}
+
+func (f *fakeStore) CobrarSaldoTx(_ context.Context, complejoID, reservaID, _ uuid.UUID, metodo string) (DuenoReservaDetail, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.reservas[reservaID]
+	if !ok || r.ComplejoID != complejoID {
+		return DuenoReservaDetail{}, ErrReservaNotFound
+	}
+	if r.Estado != EstadoCompletada || r.CheckinAt == nil || r.SaldoPendiente <= 0 {
+		return DuenoReservaDetail{}, ErrInvalidReservaState
+	}
+	if r.SaldoPagadoAt == nil {
+		now := f.now
+		r.SaldoPagadoAt = &now
+		r.MetodoPagoSaldo = &metodo
+	} else if r.MetodoPagoSaldo == nil || *r.MetodoPagoSaldo != metodo {
+		return DuenoReservaDetail{}, ErrInvalidReservaState
+	}
 	return f.buildFakeDuenoDetail(r), nil
 }
 
@@ -1093,11 +1107,11 @@ func TestPhase3BFullFlowAndTenantIsolation(t *testing.T) {
 		t.Fatalf("reprogramación jugador incorrecta: %+v", jugEnv.Data)
 	}
 
-	// 6. Check-in sin metodo_pago_saldo cuando saldo > 0 -> 400; con YAPE -> 200 COMPLETADA
-	if rrChkFail := doJSON(http.MethodPost, "/api/v1/dueno/reservas/"+res1ID.String()+"/checkin", "dueno-1", `{}`); rrChkFail.Code != http.StatusBadRequest {
-		t.Fatalf("esperaba 400 sin metodo_pago_saldo, got %d", rrChkFail.Code)
+	// 6. Llegada sin cobro y liquidación posterior.
+	if rrChkFail := doJSON(http.MethodPost, "/api/v1/dueno/reservas/"+res1ID.String()+"/checkin", "dueno-1", `{}`); rrChkFail.Code != http.StatusOK {
+		t.Fatalf("esperaba 200 sin metodo_pago_saldo, got %d", rrChkFail.Code)
 	}
-	rrChk := doJSON(http.MethodPost, "/api/v1/dueno/reservas/"+res1ID.String()+"/checkin", "dueno-1", `{"metodo_pago_saldo":"YAPE"}`)
+	rrChk := doJSON(http.MethodPost, "/api/v1/dueno/reservas/"+res1ID.String()+"/cobrar-saldo", "dueno-1", `{"metodo_pago_saldo":"YAPE"}`)
 	if rrChk.Code != http.StatusOK {
 		t.Fatalf("checkin falló (%d): %s", rrChk.Code, rrChk.Body.String())
 	}

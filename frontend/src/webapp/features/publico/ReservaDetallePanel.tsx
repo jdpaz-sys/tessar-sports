@@ -65,7 +65,7 @@ export const CONFIG_ESTADO_RESERVA: Record<
   },
   CONFIRMADA: {
     etiqueta: "Confirmada · QR activo",
-    resumen: "Pago validado por el complejo. Muestra tu Ticket QR en puerta.",
+    resumen: "Reserva confirmada por el complejo. Muestra tu Ticket QR en puerta.",
     badgeClass: "border-[#16A34A]/35 bg-[#16A34A]/10 text-[#16A34A]",
   },
   COMPLETADA: {
@@ -135,7 +135,8 @@ function PaseQrAmpliadoDialog({
   canchaNombre,
   fechaTexto,
   horarioTexto,
-  saldoPorPagar,
+  resumenPago,
+  haySaldoPendiente,
   onClose,
 }: {
   codigoQr: string;
@@ -143,7 +144,8 @@ function PaseQrAmpliadoDialog({
   canchaNombre: string;
   fechaTexto: string;
   horarioTexto: string;
-  saldoPorPagar: number;
+  resumenPago: string;
+  haySaldoPendiente: boolean;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -199,14 +201,12 @@ function PaseQrAmpliadoDialog({
 
         <div
           className={`mt-3 w-full rounded-xl px-3 py-2 text-xs font-extrabold tabular-nums ${
-            saldoPorPagar > 0
+            haySaldoPendiente
               ? "border border-amber-300 bg-amber-50 text-[#0B2239]"
               : "border border-[#16A34A]/30 bg-[#16A34A]/10 text-[#16A34A]"
           }`}
         >
-          {saldoPorPagar > 0
-            ? `Saldo al llegar en puerta: ${formatSoles(saldoPorPagar)}`
-            : "Pagado al 100% · Sin saldo en puerta"}
+          {resumenPago}
         </div>
       </div>
     </dialog>
@@ -411,6 +411,22 @@ export function ReservaDetallePanel({
   const modalidadTexto = formatModalidadLabel(detalle.cancha.modalidad);
   const superficieTexto = etiquetaSuperficie(detalle.cancha.superficie);
   const saldoPorPagar = detalle.saldo_pagado_at ? 0 : detalle.saldo_pendiente;
+  const codigoTicket = detalle.estado === "CONFIRMADA" || detalle.estado === "COMPLETADA"
+    ? detalle.codigo_qr
+    : undefined;
+  const adelantoValidado = detalle.comprobantes.some(
+    (comprobante) => comprobante.estado_revision === "APROBADO"
+  );
+  const etiquetaSaldo = detalle.saldo_pagado_at
+    ? "Saldo cobrado en cancha"
+    : saldoPorPagar > 0
+      ? codigoTicket ? "Saldo pendiente en cancha" : "Saldo previsto en cancha"
+      : codigoTicket && detalle.monto_adelanto > 0 && adelantoValidado
+        ? "Pago completo"
+        : "Sin saldo en cancha";
+  const importeSaldo = detalle.saldo_pendiente > 0
+    ? formatSoles(detalle.saldo_pendiente)
+    : null;
   const mapaUrl = urlMapaRuta(detalle.complejo.lat, detalle.complejo.lng);
   const whatsappUrl = urlWhatsappComplejo(detalle.complejo.telefono_contacto);
   const fichaComplejoHref = rutaComplejoPublico(detalle.complejo.slug);
@@ -533,8 +549,7 @@ export function ReservaDetallePanel({
       )}
 
       {/* BLOQUE PRINCIPAL SEGÚN ESTADO: TICKET QR / POR VALIDAR / PENDIENTE DE PAGO */}
-      {(detalle.estado === "CONFIRMADA" || detalle.estado === "COMPLETADA") &&
-        detalle.codigo_qr && (
+      {codigoTicket && (
           <section
             aria-label="Ticket QR de ingreso"
             className="overflow-hidden rounded-2xl border border-slate-200 bg-[#F8FAFC]"
@@ -546,28 +561,26 @@ export function ReservaDetallePanel({
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold">
                 <CheckCircle2 aria-hidden="true" className="size-3.5 text-[#16A34A]" />
-                {detalle.estado === "COMPLETADA"
-                  ? "Check-in completado"
-                  : "Validado por admin"}
+                {detalle.checkin_at ? "Llegada confirmada" : "Reserva confirmada"}
               </span>
             </div>
 
             <div className="flex flex-col items-center p-4 text-center">
               <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-                <QrCodeSvg value={detalle.codigo_qr} size={196} />
+                <QrCodeSvg value={codigoTicket} size={196} />
               </div>
 
               <p className="mt-2.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase">
                 Código para control en puerta
               </p>
               <p className="mt-0.5 font-mono text-xs font-extrabold text-[#0B2239] break-all sm:text-sm">
-                {detalle.codigo_qr}
+                {codigoTicket}
               </p>
 
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
-                  onClick={() => void copiarCodigoQr(detalle.codigo_qr ?? "")}
+                  onClick={() => void copiarCodigoQr(codigoTicket)}
                   className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold ${
                     copiadoQr
                       ? "border-[#16A34A]/40 bg-[#16A34A]/10 text-[#16A34A]"
@@ -599,14 +612,14 @@ export function ReservaDetallePanel({
 
             {/* Divisor perforado de ticket + Saldo pendiente en puerta */}
             <div className="border-t border-dashed border-slate-300 px-4 py-3.5">
-              {saldoPorPagar > 0 && detalle.estado === "CONFIRMADA" ? (
+              {saldoPorPagar > 0 ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-3.5 py-2.5 text-[#0B2239] tabular-nums">
                   <div>
                     <p className="text-xs font-extrabold">
-                      Saldo pendiente al llegar a cancha
+                      {etiquetaSaldo}
                     </p>
                     <p className="text-[11px] font-semibold text-slate-700">
-                      Adelanto validado: {formatSoles(detalle.monto_adelanto)}
+                      Adelanto aplicado: {formatSoles(detalle.monto_adelanto)}
                     </p>
                   </div>
                   <strong className="text-lg font-extrabold text-[#0B2239]">
@@ -617,13 +630,11 @@ export function ReservaDetallePanel({
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#16A34A]/30 bg-[#16A34A]/10 px-3.5 py-2.5 text-[#0B2239] tabular-nums">
                   <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#16A34A]">
                     <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
-                    {detalle.saldo_pagado_at
-                      ? "Saldo en puerta liquidado"
-                      : "Pagado al 100% · Sin saldo al llegar"}
+                    {etiquetaSaldo}
                   </span>
-                  <strong className="text-sm font-extrabold">
-                    {formatSoles(detalle.monto_total)}
-                  </strong>
+                  {importeSaldo && (
+                    <strong className="text-sm font-extrabold">{importeSaldo}</strong>
+                  )}
                 </div>
               )}
 
@@ -652,15 +663,14 @@ export function ReservaDetallePanel({
                 {detalle.por_validar_desde
                   ? ` (${formatDateTimeLima(detalle.por_validar_desde)})`
                   : ""}{" "}
-                y está revisando el pago directo. Apenas lo valide se activará
-                aquí tu código QR de ingreso.
+                {detalle.monto_adelanto > 0 ? "y está revisando tu comprobante." : "sin adelanto."} Al confirmar la reserva, el complejo habilitará tu QR de ingreso.
               </p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 rounded-xl bg-white/90 p-3 text-xs tabular-nums ring-1 ring-amber-200">
             <div>
               <span className="font-semibold text-slate-600">
-                Adelanto enviado
+                Adelanto solicitado
               </span>
               <p className="text-sm font-extrabold text-[#0B2239]">
                 {formatSoles(detalle.monto_adelanto)}
@@ -813,17 +823,15 @@ export function ReservaDetallePanel({
             <dd>{formatSoles(detalle.monto_total)}</dd>
           </div>
           <div className="flex justify-between text-slate-700">
-            <dt>Adelanto directo al complejo</dt>
+            <dt>Adelanto de la reserva</dt>
             <dd className="font-semibold">{formatSoles(detalle.monto_adelanto)}</dd>
           </div>
-          <div className="flex justify-between border-t border-slate-100 pt-1.5 font-bold text-[#0B2239]">
-            <dt>
-              {detalle.saldo_pagado_at
-                ? "Saldo liquidado en cancha"
-                : "Saldo pendiente en puerta"}
-            </dt>
-            <dd>{formatSoles(saldoPorPagar)}</dd>
-          </div>
+          {importeSaldo && (
+            <div className="flex justify-between border-t border-slate-100 pt-1.5 font-bold text-[#0B2239]">
+              <dt>{etiquetaSaldo}</dt>
+              <dd>{importeSaldo}</dd>
+            </div>
+          )}
         </dl>
 
         {detalle.comprobantes.length > 0 && (
@@ -968,14 +976,15 @@ export function ReservaDetallePanel({
         </details>
       )}
 
-      {qrAmpliado && detalle.codigo_qr && (
+      {qrAmpliado && codigoTicket && (
         <PaseQrAmpliadoDialog
-          codigoQr={detalle.codigo_qr}
+          codigoQr={codigoTicket}
           complejoNombre={detalle.complejo.nombre}
           canchaNombre={detalle.cancha.nombre}
           fechaTexto={fechaTexto}
           horarioTexto={horarioTexto}
-          saldoPorPagar={saldoPorPagar}
+          resumenPago={importeSaldo ? `${etiquetaSaldo}: ${importeSaldo}` : etiquetaSaldo}
+          haySaldoPendiente={saldoPorPagar > 0}
           onClose={() => setQrAmpliado(false)}
         />
       )}

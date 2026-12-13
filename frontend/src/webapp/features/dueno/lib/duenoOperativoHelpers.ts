@@ -14,7 +14,7 @@ export interface SlaPorValidarSummary {
 export interface OperativoKpis {
   porValidar: number;
   partidosHoy: number | null;
-  cobradoHoy: number | null;
+  ingresosTurnosHoy: number | null;
   porCobrarPuerta: number | null;
 }
 
@@ -68,25 +68,16 @@ export function computeOperativoKpis(
     return {
       porValidar: porValidarTotal,
       partidosHoy: partidosConfirmadosYCompletados,
-      cobradoHoy: bundle.resumenHoy.finanzas.ingresos_confirmados_total,
+      ingresosTurnosHoy: bundle.resumenHoy.finanzas.ingresos_confirmados_total,
       porCobrarPuerta: bundle.resumenHoy.finanzas.saldos_pendientes_por_cobrar,
     };
   }
 
-  const agenda = bundle?.agendaHoy;
-  const porCobrarPuerta = agenda && agenda.items.length >= agenda.total
-    ? agenda.items.reduce((saldo, item) => (
-        item.origen !== "BLOQUEO_MANTENIMIENTO" && item.estado === "CONFIRMADA"
-          ? saldo + item.saldo_pendiente
-          : saldo
-      ), 0)
-    : null;
-
   return {
     porValidar: porValidarTotal,
     partidosHoy: null,
-    cobradoHoy: null,
-    porCobrarPuerta,
+    ingresosTurnosHoy: null,
+    porCobrarPuerta: null,
   };
 }
 

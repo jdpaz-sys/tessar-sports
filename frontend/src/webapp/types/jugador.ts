@@ -159,6 +159,8 @@ export interface SubirComprobanteJugadorResponse {
 
 export interface FiltroMisReservas {
   estado?: EstadoReservaJugador;
+  /** true = solo la papelera del jugador; por defecto se excluye. */
+  papelera?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -185,6 +187,9 @@ export interface JugadorReservaItem {
   por_validar_desde?: string;
   codigo_qr?: string;
   created_at: string;
+  papelera_at?: string;
+  /** Solo reservas abandonadas: fecha en que se eliminarán definitivamente. */
+  papelera_elimina_at?: string;
 }
 
 export interface JugadorReservasListResponse {

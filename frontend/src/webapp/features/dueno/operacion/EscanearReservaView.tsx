@@ -48,17 +48,17 @@ function FichaReserva({ reserva, bloqueo, consultar, ocupado, operar, error }: {
   return (
     <article className="overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-sm">
       {(activa || reserva.estado === "COMPLETADA") && (
-        <div className={`space-y-2 p-4 tabular-nums sm:p-6 ${saldo > 0 && activa ? "bg-[#F59E0B] text-[#0B2239]" : "bg-[#16A34A] text-slate-950"}`}>
-          {saldo > 0 && activa ? (
+        <div className={`space-y-2 p-4 tabular-nums sm:p-6 ${saldo > 0 ? "bg-[#F59E0B] text-[#0B2239]" : "bg-[#16A34A] text-slate-950"}`}>
+          {saldo > 0 ? (
             <p className="text-xl font-extrabold sm:text-2xl">COBRAR EN PUERTA: <span className="whitespace-nowrap">{formatSoles(saldo)}</span></p>
           ) : (
             <p className="text-xl font-extrabold sm:text-2xl">
-              {reserva.saldo_pagado_at ? "SALDO COBRADO" : "PAGADO AL 100%"} <span className="text-base font-bold">— Sin saldo en puerta</span>
+              {reserva.saldo_pagado_at ? "SALDO COBRADO" : "SIN SALDO EN PUERTA"}
             </p>
           )}
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold">
             <span>Total {formatSoles(reserva.monto_total)}</span>
-            <span>Adelanto validado {formatSoles(reserva.monto_adelanto)}</span>
+            <span>Adelanto validado {formatSoles(reserva.adelanto_recibido)}</span>
           </p>
         </div>
       )}
@@ -71,9 +71,9 @@ function FichaReserva({ reserva, bloqueo, consultar, ocupado, operar, error }: {
         <p className="text-base font-semibold tabular-nums text-slate-700">{formatearHorarioReserva(reserva.inicio, reserva.fin)}</p>
         <ContactoReserva reserva={reserva} />
 
-        {reserva.estado === "COMPLETADA" && (
+        {reserva.checkin_at && (
           <p role="status" className="rounded-xl bg-green-100 px-4 py-3 text-sm font-bold">
-            Check-in ya registrado {reserva.checkin_at && `· ${formatDateTimeLima(reserva.checkin_at)}`}
+            Llegada confirmada {reserva.checkin_at && `· ${formatDateTimeLima(reserva.checkin_at)}`}
           </p>
         )}
         {reserva.estado === "NO_SHOW" && (
@@ -86,6 +86,11 @@ function FichaReserva({ reserva, bloqueo, consultar, ocupado, operar, error }: {
         )}
         {ocupado && !confirmacion && <p role="status" className="text-sm font-bold">Registrando llegada…</p>}
         {error && (!confirmacion || bloqueo) && <p role="alert" className={aviso}>{error}</p>}
+        {!activa && reserva.checkin_at && saldo > 0 && (
+          <button type="button" className={primario} disabled={ocupado} onClick={() => bloqueo ? consultar() : setConfirmacion("checkin")}>
+            {bloqueo ? "Volver a consultar el estado" : "Registrar saldo cobrado"}
+          </button>
+        )}
         {activa && (bloqueo ? (
           <button type="button" className={secundario} disabled={ocupado} onClick={consultar}>Volver a consultar el estado</button>
         ) : (
@@ -99,6 +104,7 @@ function FichaReserva({ reserva, bloqueo, consultar, ocupado, operar, error }: {
               }}>
                 <Check className="size-4" aria-hidden="true" /> {saldo > 0 ? "Registrar cobro y llegada" : "Registrar llegada"}
               </button>
+              {saldo > 0 && <button type="button" className={secundario} disabled={ocupado || ahora < desdeCheckin} onClick={() => operar({ tipo: "checkin" })}>Confirmar solo la llegada</button>}
               {enVentanaNoShow && <button type="button" className={peligro} disabled={ocupado} onClick={() => setConfirmacion("no-show")}>Marcar inasistencia</button>}
             </div>
           </div>
@@ -110,7 +116,7 @@ function FichaReserva({ reserva, bloqueo, consultar, ocupado, operar, error }: {
           <form className="space-y-4 p-4 sm:p-5" onSubmit={(event) => {
             event.preventDefault();
             if (confirmacion === "no-show") operar({ tipo: "no-show" });
-            else if (metodo) operar({ tipo: "checkin", metodoPago: metodo });
+            else if (metodo) operar({ tipo: activa ? "checkin" : "cobrar-saldo", metodoPago: metodo });
           }}>
             {confirmacion === "checkin" ? (
               <>
@@ -130,7 +136,7 @@ function FichaReserva({ reserva, bloqueo, consultar, ocupado, operar, error }: {
             {error && <p role="alert" className={aviso}>{error}</p>}
             <button type="submit" className={confirmacion === "checkin" ? verde : peligro}
               disabled={ocupado || (confirmacion === "checkin" && !metodo)}>
-              {confirmacion === "checkin" ? "Confirmar cobro en puerta y check-in" : "Confirmar inasistencia"}
+              {confirmacion === "checkin" ? activa ? "Confirmar cobro y llegada" : "Confirmar saldo recibido" : "Confirmar inasistencia"}
             </button>
           </form>
         </DialogoOperativo>
@@ -230,7 +236,7 @@ export function EscanearReservaView() {
 
       {reserva ? (
         <>
-          <FichaReserva key={`${reserva.id}:${reserva.estado}`} reserva={reserva} error={error} bloqueo={bloqueo} ocupado={ocupado}
+          <FichaReserva key={`${reserva.id}:${reserva.estado}:${reserva.saldo_pagado_at ?? ""}`} reserva={reserva} error={error} bloqueo={bloqueo} ocupado={ocupado}
             consultar={() => void buscar(reserva.codigo_qr || codigo)} operar={(accion) => void operar(accion)} />
           <button type="button" className={primario} disabled={ocupado} onClick={siguiente}>
             <ScanLine className="size-5" aria-hidden="true" /> Escanear siguiente reserva

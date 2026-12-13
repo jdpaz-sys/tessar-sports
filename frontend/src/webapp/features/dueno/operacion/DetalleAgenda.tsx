@@ -66,6 +66,7 @@ export function DetalleAgenda({ id, dueno, liberar, cerrar, completar, actualiza
   const desdeCheckin = reserva ? Date.parse(reserva.inicio) - 30 * 60_000 : Infinity;
   const fin = reserva ? Date.parse(reserva.fin) : Infinity;
   const puedeCheckin = confirmada && !bloqueo && ahora >= desdeCheckin;
+  const puedeCobrar = reserva?.estado === "COMPLETADA" && !!reserva.checkin_at && saldo > 0;
   const puedeNoShow = confirmada && !bloqueo && ahora >= fin && ahora <= fin + 48 * 60 * 60_000;
   const mostrarConfirmacion = (opcion === "liberar" && mostrarLiberar) || (opcion === "cancelar" && puedeCancelar)
     || (opcion === "rechazar" && validacion) || (opcion === "no-show" && puedeNoShow);
@@ -105,17 +106,19 @@ export function DetalleAgenda({ id, dueno, liberar, cerrar, completar, actualiza
             {bloqueo ? <p className="break-words rounded-xl bg-slate-100 p-3">{reserva.motivo_bloqueo}</p> : (
               <>
                 <ContactoReserva reserva={reserva} />
+                <p className="break-all text-xs text-slate-600">Reserva {reserva.id}</p>
+                {reserva.checkin_at && <p className="text-sm">Llegada confirmada · {formatDateTimeLima(reserva.checkin_at)} {reserva.responsable_llegada}</p>}
                 <dl className="grid grid-cols-2 gap-3 rounded-xl bg-slate-100 p-3 text-sm tabular-nums sm:grid-cols-3">
                   <div><dt>Total</dt><dd className="font-extrabold">{formatSoles(reserva.monto_total)}</dd></div>
-                  <div><dt>Adelanto</dt><dd className="font-extrabold">{formatSoles(reserva.monto_adelanto)}</dd></div>
+                  <div><dt>Adelanto recibido</dt><dd className="font-extrabold">{formatSoles(reserva.adelanto_recibido)}</dd></div>
                   <div className={saldo > 0 && (confirmada || validacion) ? "rounded-lg bg-amber-100 px-2" : ""}>
-                    <dt>{reserva.saldo_pagado_at ? "Saldo cobrado" : "Saldo"}</dt>
+                    <dt>{reserva.saldo_pagado_at ? "Saldo cobrado en cancha" : confirmada || puedeCobrar ? "Saldo pendiente" : "Saldo previsto"}</dt>
                     <dd className="font-extrabold">{formatSoles(reserva.saldo_pagado_at ? reserva.saldo_pendiente : saldo)}</dd>
                   </div>
                 </dl>
                 {reserva.saldo_pagado_at && (
                   <p className="text-sm tabular-nums text-slate-700">
-                    Cobrado el {formatDateTimeLima(reserva.saldo_pagado_at)}{reserva.metodo_pago_saldo && ` · ${reserva.metodo_pago_saldo}`}
+                    Cobrado el {formatDateTimeLima(reserva.saldo_pagado_at)}{reserva.metodo_pago_saldo && ` · ${reserva.metodo_pago_saldo}`} {reserva.responsable_cobro}
                   </p>
                 )}
                 {reserva.codigo_qr && <p className="break-all text-sm font-bold tabular-nums">Código QR <code>{reserva.codigo_qr}</code></p>}
@@ -169,21 +172,24 @@ export function DetalleAgenda({ id, dueno, liberar, cerrar, completar, actualiza
                 {confirmada && !bloqueo && !puedeCheckin && (
                   <p className={aviso}>Check-in disponible desde {formatDateTimeLima(new Date(desdeCheckin).toISOString())}.</p>
                 )}
-                {puedeCheckin && (
+                {(puedeCheckin || puedeCobrar) && (
                   <div className="space-y-2">
                     {saldo > 0 && (
                       <label className="block space-y-1 text-sm font-bold">
                         <span>Método de cobro en puerta</span>
                         <select className={campo} value={metodo ?? ""} disabled={ocupado}
                           onChange={(event) => setMetodo(METODOS_PAGO_SALDO.find((medio) => medio === event.target.value))}>
-                          <option value="">Selecciona un método</option>
+                          <option value="">{puedeCobrar ? "Selecciona un método" : "Dejar saldo pendiente"}</option>
                           {METODOS_PAGO_SALDO.map((medio) => <option key={medio}>{medio}</option>)}
                         </select>
                       </label>
                     )}
-                    <button type="button" className={primario} disabled={ocupado || (saldo > 0 && !metodo)}
-                      onClick={() => enviar({ tipo: "checkin", metodoPago: saldo > 0 ? metodo : undefined }, "Check-in registrado.")}>
-                      {ocupado ? "Guardando…" : saldo > 0 ? "Cobrar saldo y registrar check-in" : "Registrar check-in"}
+                    <button type="button" className={primario} disabled={ocupado || (puedeCobrar && !metodo)}
+                      onClick={() => {
+                        if (puedeCobrar && metodo) enviar({ tipo: "cobrar-saldo", metodoPago: metodo }, "Saldo cobrado en cancha.");
+                        else if (puedeCheckin) enviar({ tipo: "checkin", metodoPago: saldo > 0 ? metodo : undefined }, "Llegada registrada.");
+                      }}>
+                      {ocupado ? "Guardando…" : puedeCobrar ? `Confirmar cobro de ${formatSoles(saldo)}` : saldo > 0 && metodo ? `Confirmar llegada y cobro de ${formatSoles(saldo)}` : "Confirmar solo la llegada"}
                     </button>
                   </div>
                 )}

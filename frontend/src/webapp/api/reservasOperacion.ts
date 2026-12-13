@@ -67,6 +67,7 @@ export async function buscarReservaPorQR(codigo: string, signal: AbortSignal) {
 
 export type AccionReserva =
   | { tipo: "aprobar" }
+  | { tipo: "cobrar-saldo"; metodoPago: MetodoPagoSaldo }
   | { tipo: "rechazar"; motivo: string }
   | { tipo: "checkin"; metodoPago?: MetodoPagoSaldo }
   | { tipo: "no-show"; motivo?: string }
@@ -79,7 +80,7 @@ export async function actualizarReservaOperativa(id: string, accion: AccionReser
   }
   const body = accion.tipo === "rechazar" || accion.tipo === "cancelar" || (accion.tipo === "no-show" && accion.motivo)
     ? { motivo: accion.motivo }
-    : accion.tipo === "checkin" && accion.metodoPago
+    : (accion.tipo === "checkin" || accion.tipo === "cobrar-saldo") && accion.metodoPago
       ? { metodo_pago_saldo: accion.metodoPago }
       : undefined;
 

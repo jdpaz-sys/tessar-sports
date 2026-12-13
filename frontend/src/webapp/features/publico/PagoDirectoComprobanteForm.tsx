@@ -5,6 +5,8 @@ import {
   Check,
   Clock,
   Copy,
+  ArrowLeft,
+  ArrowRight,
   ImagePlus,
   QrCode,
   ShieldAlert,
@@ -92,10 +94,10 @@ function BotonCopiar({
       type="button"
       onClick={() => void copiar()}
       aria-label={`${etiqueta}: ${valor}`}
-      className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold ${
+      className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold ${
         copiado
-          ? "border-[#16A34A]/40 bg-[#16A34A]/10 text-[#16A34A]"
-          : "border-slate-300 bg-white text-[#0B2239] hover:border-[#124696] hover:text-[#124696]"
+          ? "bg-[#16A34A]/10 text-[#16A34A]"
+          : "bg-[#124696]/10 text-[#124696] hover:bg-[#124696]/15"
       } ${focus} ${MICRO_CLICK}`}
     >
       {copiado ? (
@@ -137,6 +139,9 @@ export function PagoDirectoComprobanteForm({
   const id = useId();
   const acquire = useSubmitLock();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const raizRef = useRef<HTMLDivElement>(null);
+  // Un solo paso visible a la vez; ambos permanecen montados para conservar captura y datos al volver.
+  const [paso, setPaso] = useState<1 | 2>(1);
 
   const [deadlineMs] = useState<number | null>(() => {
     if (holdExpiraAt) {
@@ -192,6 +197,11 @@ export function PagoDirectoComprobanteForm({
       if (vistaPreviaUrl) URL.revokeObjectURL(vistaPreviaUrl);
     };
   }, [vistaPreviaUrl]);
+
+  function irAPaso(siguiente: 1 | 2) {
+    setPaso(siguiente);
+    raizRef.current?.closest("dialog")?.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   function seleccionarArchivo(event: ChangeEvent<HTMLInputElement>) {
     const seleccionado = event.currentTarget.files?.[0];
@@ -287,12 +297,12 @@ export function PagoDirectoComprobanteForm({
     return (
       <div
         role="alert"
-        className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50/80 p-4 text-[#0B2239]"
+        className="space-y-3 rounded-3xl bg-amber-50 p-5 text-[#1D1D1F]"
       >
         <div className="flex items-start gap-2.5">
           <Clock aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-[#F59E0B]" />
           <div className="space-y-1">
-            <p className="text-sm font-extrabold">
+            <p className="text-sm font-semibold">
               El tiempo de bloqueo temporal finalizó
             </p>
             <p className="text-xs leading-relaxed text-slate-700">
@@ -305,7 +315,7 @@ export function PagoDirectoComprobanteForm({
           <button
             type="button"
             onClick={onElegirOtroTurno}
-            className={`inline-flex min-h-11 w-full items-center justify-center rounded-full bg-[#0B2239] px-4 text-sm font-bold text-white hover:bg-[#124696] sm:w-auto ${focus} ${MICRO_CLICK}`}
+            className={`inline-flex min-h-12 w-full items-center justify-center rounded-full bg-[#1D1D1F] px-6 text-[15px] font-semibold text-white hover:bg-black sm:w-auto ${focus} ${MICRO_CLICK}`}
           >
             Revisar horarios disponibles
           </button>
@@ -315,15 +325,15 @@ export function PagoDirectoComprobanteForm({
   }
 
   return (
-    <div className="space-y-4">
+    <div ref={raizRef} className="space-y-3 sm:space-y-4">
       {segundosRestantes !== null && (
         <div
           role="status"
           aria-live="off"
-          className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs font-bold tabular-nums ${
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-3xl px-4 py-3 text-sm font-medium tabular-nums ring-1 ${
             segundosRestantes <= 120
-              ? "border-amber-300 bg-amber-50 text-[#0B2239]"
-              : "border-[#16A34A]/30 bg-[#F8FAFC] text-[#0B2239]"
+              ? "bg-amber-50 text-amber-950 ring-amber-200"
+              : "bg-white text-[#1D1D1F] ring-black/5"
           }`}
         >
           <span className="inline-flex items-center gap-1.5">
@@ -335,32 +345,33 @@ export function PagoDirectoComprobanteForm({
             />
             Turno reservado temporalmente para ti
           </span>
-          <span className="rounded-full bg-white px-2.5 py-0.5 text-sm font-extrabold text-[#0B2239] ring-1 ring-slate-200">
+          <span className="rounded-full bg-[#F5F5F7] px-3 py-1 text-sm font-semibold text-[#1D1D1F]">
             {formatearCuentaRegresiva(segundosRestantes)}
           </span>
         </div>
       )}
 
       {/* Paso 1: Medios de cobro directos del complejo */}
+      <div hidden={paso !== 1} className="space-y-3 sm:space-y-4">
       <section
         aria-labelledby={`${id}-paso-cobro`}
-        className="space-y-3 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-3.5 sm:p-4"
+        className="space-y-4 rounded-3xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/5 sm:p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p
               id={`${id}-paso-cobro`}
-              className="text-sm font-extrabold text-[#0B2239]"
+              className="text-base font-semibold tracking-tight text-[#1D1D1F]"
             >
               1. Paga el adelanto directo a {complejoNombre}
             </p>
-            <p className="mt-0.5 text-xs text-slate-600">
+            <p className="mt-1 text-[13px] text-slate-500">
               Nunca transfieras a terceros: el pago va directo a la cuenta del complejo.
             </p>
           </div>
-          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5">
-            <span className="text-xs font-semibold text-slate-600">Adelanto:</span>
-            <strong className="text-base font-extrabold text-[#0B2239] tabular-nums">
+          <div className="flex items-center gap-2 rounded-2xl bg-[#F5F5F7] py-1.5 pr-1.5 pl-3.5">
+            <span className="text-xs font-medium text-slate-500">Adelanto:</span>
+            <strong className="text-base font-semibold text-[#1D1D1F] tabular-nums">
               {formatSoles(montoAdelanto)}
             </strong>
             <BotonCopiar
@@ -394,10 +405,10 @@ export function PagoDirectoComprobanteForm({
                         setMetodoId(m.id);
                         setQrAmpliado(false);
                       }}
-                      className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold ${
+                      className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-xs font-semibold ${
                         seleccionado
-                          ? "border-[#0B2239] bg-[#0B2239] text-white"
-                          : "border-slate-300 bg-white text-[#0B2239] hover:border-[#124696]"
+                          ? "bg-[#1D1D1F] text-white"
+                          : "bg-[#F5F5F7] text-[#1D1D1F] hover:bg-black/10"
                       } ${focus} ${MICRO_CLICK}`}
                     >
                       {m.tipo === "TRANSFERENCIA" ? (
@@ -413,10 +424,10 @@ export function PagoDirectoComprobanteForm({
             )}
 
             {metodoActivo && (
-              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+              <div className="space-y-3 rounded-2xl bg-white p-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/5 pb-3">
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#124696]/10 px-2.5 py-1 text-xs font-extrabold text-[#124696]">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#124696]/10 px-3 py-1 text-xs font-semibold text-[#124696]">
                       {metodoActivo.tipo === "TRANSFERENCIA" ? (
                         <Building2 aria-hidden="true" className="size-3.5" />
                       ) : (
@@ -426,9 +437,9 @@ export function PagoDirectoComprobanteForm({
                     </span>
                   </div>
                   {metodoActivo.titular && (
-                    <p className="text-xs font-semibold text-slate-700 wrap-anywhere">
+                    <p className="text-xs font-medium text-slate-500 wrap-anywhere">
                       Titular:{" "}
-                      <strong className="font-bold text-[#0B2239]">
+                      <strong className="font-semibold text-[#1D1D1F]">
                         {metodoActivo.titular}
                       </strong>
                     </p>
@@ -438,14 +449,14 @@ export function PagoDirectoComprobanteForm({
                 <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
                   <div className="space-y-2.5">
                     {metodoActivo.numero_destino && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F8FAFC] px-3 py-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F5F5F7] py-2.5 pr-2.5 pl-4">
                         <div className="min-w-0">
-                          <p className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                          <p className="text-[11px] font-medium tracking-wide text-slate-500 uppercase">
                             {metodoActivo.tipo === "TRANSFERENCIA"
                               ? "Número de cuenta"
                               : `Número ${ETIQUETA_METODO[metodoActivo.tipo] ?? "celular"}`}
                           </p>
-                          <p className="font-mono text-base font-extrabold text-[#0B2239] tabular-nums break-all">
+                          <p className="font-mono text-lg font-semibold text-[#1D1D1F] tabular-nums break-all">
                             {metodoActivo.numero_destino}
                           </p>
                         </div>
@@ -457,12 +468,12 @@ export function PagoDirectoComprobanteForm({
                     )}
 
                     {metodoActivo.cci && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F8FAFC] px-3 py-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F5F5F7] py-2.5 pr-2.5 pl-4">
                         <div className="min-w-0">
-                          <p className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                          <p className="text-[11px] font-medium tracking-wide text-slate-500 uppercase">
                             Código Interbancario (CCI)
                           </p>
-                          <p className="font-mono text-sm font-bold text-[#0B2239] tabular-nums break-all">
+                          <p className="font-mono text-sm font-semibold text-[#1D1D1F] tabular-nums break-all">
                             {metodoActivo.cci}
                           </p>
                         </div>
@@ -474,24 +485,24 @@ export function PagoDirectoComprobanteForm({
                     )}
 
                     {metodoActivo.instrucciones && (
-                      <p className="rounded-xl border border-slate-200/80 bg-[#F8FAFC] px-3 py-2 text-xs leading-relaxed text-slate-700 whitespace-pre-line wrap-anywhere">
+                      <p className="rounded-2xl bg-[#F5F5F7] px-4 py-3 text-xs leading-relaxed text-slate-600 whitespace-pre-line wrap-anywhere">
                         {metodoActivo.instrucciones}
                       </p>
                     )}
                   </div>
 
                   {qrSeguro && (
-                    <div className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-200 bg-[#F8FAFC] p-2.5">
+                    <div className="flex flex-col items-center gap-1.5 rounded-2xl bg-[#F5F5F7] p-3">
                       {/* eslint-disable-next-line @next/next/no-img-element -- QR oficial publicado por el complejo y sanitizado contra esquemas inseguros. */}
                       <img
                         src={qrSeguro}
                         alt={`Código QR de cobro ${nombreMetodo(metodoActivo)}`}
-                        className="size-28 rounded-lg bg-white object-contain p-1"
+                        className="size-28 rounded-xl bg-white object-contain p-1"
                       />
                       <button
                         type="button"
                         onClick={() => setQrAmpliado(true)}
-                        className={`inline-flex min-h-9 items-center gap-1 rounded-full border border-slate-300 bg-white px-3 text-xs font-bold text-[#124696] hover:bg-slate-50 ${focus} ${MICRO_CLICK}`}
+                        className={`inline-flex min-h-9 items-center gap-1 rounded-full bg-white px-3.5 text-xs font-semibold text-[#124696] hover:bg-slate-50 ${focus} ${MICRO_CLICK}`}
                       >
                         <QrCode aria-hidden="true" className="size-3.5" /> Ampliar QR
                       </button>
@@ -509,16 +520,16 @@ export function PagoDirectoComprobanteForm({
         <div
           role="region"
           aria-label="Código QR del complejo ampliado"
-          className="rounded-2xl border border-[#124696]/30 bg-white p-4 text-center shadow-md"
+          className="rounded-3xl bg-white p-4 text-center shadow-[0_8px_30px_-10px_rgba(0,0,0,0.2)] ring-1 ring-black/5"
         >
           <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="text-xs font-extrabold text-[#0B2239]">
+            <p className="text-xs font-semibold text-[#1D1D1F]">
               Escanea con {nombreMetodo(metodoActivo)} · {formatSoles(montoAdelanto)}
             </p>
             <button
               type="button"
               onClick={() => setQrAmpliado(false)}
-              className={`inline-flex min-h-9 items-center gap-1 rounded-full border border-slate-200 px-3 text-xs font-bold hover:bg-slate-100 ${focus}`}
+              className={`inline-flex min-h-9 items-center gap-1 rounded-full bg-black/[0.06] px-3.5 text-xs font-semibold hover:bg-black/10 ${focus}`}
             >
               <X aria-hidden="true" className="size-3.5" /> Cerrar QR
             </button>
@@ -527,7 +538,7 @@ export function PagoDirectoComprobanteForm({
           <img
             src={qrSeguro}
             alt={`Código QR ampliado ${nombreMetodo(metodoActivo)}`}
-            className="mx-auto max-h-64 rounded-xl border border-slate-200 bg-white p-2 object-contain"
+            className="mx-auto max-h-64 rounded-2xl bg-white p-2 object-contain ring-1 ring-black/5"
           />
           {metodoActivo.titular && (
             <p className="mt-2 text-xs font-semibold text-slate-700">
@@ -537,17 +548,38 @@ export function PagoDirectoComprobanteForm({
         </div>
       )}
 
+      <button
+        type="button"
+        onClick={() => irAPaso(2)}
+        disabled={metodosPago.length === 0}
+        className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#124696] px-6 text-[15px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(18,70,150,0.5)] hover:bg-[#0E3A7D] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none ${focus} ${MICRO_CLICK}`}
+      >
+        <span>Ya pagué, adjuntar comprobante</span>
+        <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+      </button>
+      </div>
+
       {/* Paso 2: Subida de comprobante + número de operación + aceptación explícita */}
       <form
         onSubmit={enviarFormulario}
         noValidate
-        className="space-y-3.5 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4"
+        hidden={paso !== 2}
+        className="space-y-4 rounded-3xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/5 sm:p-5"
       >
+        <button
+          type="button"
+          onClick={() => irAPaso(1)}
+          disabled={enviando}
+          className={`-ml-1 inline-flex min-h-9 items-center gap-1 rounded-full px-2 text-sm font-medium text-[#124696] hover:bg-[#124696]/10 disabled:opacity-50 ${focus}`}
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          Datos de pago
+        </button>
         <div>
-          <p className="text-sm font-extrabold text-[#0B2239]">
+          <p className="text-base font-semibold tracking-tight text-[#1D1D1F]">
             2. Envía tu comprobante de pago
           </p>
-          <p className="mt-0.5 text-xs text-slate-600">
+          <p className="mt-1 text-[13px] text-slate-500">
             El administrador revisará la captura y el número de operación para confirmar tu reserva.
           </p>
         </div>
@@ -557,7 +589,7 @@ export function PagoDirectoComprobanteForm({
           className="space-y-3.5"
         >
           <div>
-            <span className="mb-1.5 block text-xs font-bold text-[#0B2239]">
+            <span className="mb-2 block text-[13px] font-medium text-[#1D1D1F]">
               Captura de pantalla del pago (JPG, PNG o WEBP · máx. 5 MB)
             </span>
             <input
@@ -569,16 +601,16 @@ export function PagoDirectoComprobanteForm({
               className="sr-only"
             />
             {archivo && vistaPreviaUrl ? (
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#16A34A]/35 bg-[#F8FAFC] p-2.5">
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#F5F5F7] p-2.5">
                 <div className="flex min-w-0 items-center gap-3">
                   {/* eslint-disable-next-line @next/next/no-img-element -- Vista previa local de archivo seleccionado por el usuario. */}
                   <img
                     src={vistaPreviaUrl}
                     alt="Vista previa de tu captura de pago"
-                    className="size-14 shrink-0 rounded-xl border border-slate-200 bg-white object-cover"
+                    className="size-14 shrink-0 rounded-xl bg-white object-cover ring-1 ring-black/5"
                   />
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-[#0B2239]">
+                    <p className="truncate text-sm font-medium text-[#1D1D1F]">
                       {archivo.name}
                     </p>
                     <p className="text-xs text-slate-600 tabular-nums">
@@ -589,7 +621,7 @@ export function PagoDirectoComprobanteForm({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className={`inline-flex min-h-10 shrink-0 items-center rounded-full border border-slate-300 bg-white px-3 text-xs font-bold text-[#0B2239] hover:bg-slate-50 ${focus} ${MICRO_CLICK}`}
+                  className={`inline-flex min-h-10 shrink-0 items-center rounded-full bg-white px-4 text-xs font-semibold text-[#124696] hover:bg-slate-50 ${focus} ${MICRO_CLICK}`}
                 >
                   Cambiar
                 </button>
@@ -598,7 +630,7 @@ export function PagoDirectoComprobanteForm({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className={`flex min-h-16 w-full items-center justify-center gap-2.5 rounded-2xl border border-dashed bg-[#F8FAFC] px-4 py-3 text-sm font-bold text-[#124696] hover:border-[#124696] hover:bg-[#124696]/5 ${
+                className={`flex min-h-20 w-full items-center justify-center gap-2.5 rounded-2xl border border-dashed bg-[#F5F5F7] px-4 py-4 text-sm font-medium text-[#124696] hover:border-[#124696] hover:bg-[#124696]/5 ${
                   erroresCampo.evidencia ? "border-red-600" : "border-slate-300"
                 } ${focus} ${MICRO_CLICK}`}
               >
@@ -616,7 +648,7 @@ export function PagoDirectoComprobanteForm({
           <div>
             <label
               htmlFor={`${id}-operacion`}
-              className="mb-1 block text-xs font-bold text-[#0B2239]"
+              className="mb-2 block text-[13px] font-medium text-[#1D1D1F]"
             >
               Número o código de operación
             </label>
@@ -639,7 +671,7 @@ export function PagoDirectoComprobanteForm({
                   }));
                 }
               }}
-              className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base font-semibold text-[#0B2239] tabular-nums placeholder:font-normal placeholder:text-slate-400 aria-invalid:border-red-600 focus-visible:border-[#124696] focus-visible:ring-2 focus-visible:ring-[#124696]/25 focus-visible:outline-none sm:text-sm"
+              className="min-h-12 w-full rounded-xl border border-transparent bg-[#F5F5F7] px-4 text-base font-medium text-[#1D1D1F] tabular-nums placeholder:font-normal placeholder:text-slate-400 aria-invalid:border-red-500 focus-visible:ring-2 focus-visible:ring-[#124696]/40 focus-visible:outline-none sm:text-sm"
             />
             {erroresCampo.codigo_operacion && (
               <p role="alert" className="mt-1 text-xs font-semibold text-red-600">
@@ -648,8 +680,8 @@ export function PagoDirectoComprobanteForm({
             )}
           </div>
 
-          <div className="space-y-2 rounded-2xl border border-amber-300/80 bg-amber-50/60 p-3 text-xs leading-relaxed text-[#0B2239]">
-            <p className="flex items-start gap-2 font-semibold">
+          <div className="space-y-2 rounded-2xl bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-950/80">
+            <p className="flex items-start gap-2 font-normal">
               <ShieldAlert
                 aria-hidden="true"
                 className="mt-0.5 size-4 shrink-0 text-[#F59E0B]"
@@ -672,7 +704,7 @@ export function PagoDirectoComprobanteForm({
             </p>
 
             {requiereCasillaPolitica && (
-              <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-xl bg-white/90 px-3 py-2 font-semibold text-[#0B2239]">
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl bg-white px-3.5 py-2.5 font-medium text-[#1D1D1F]">
                 <input
                   type="checkbox"
                   checked={aceptaPolitica}
@@ -685,7 +717,7 @@ export function PagoDirectoComprobanteForm({
                       }));
                     }
                   }}
-                  className={`mt-0.5 size-4 shrink-0 accent-[#124696] ${focus}`}
+                  className={`mt-0.5 size-[18px] shrink-0 accent-[#124696] ${focus}`}
                 />
                 <span>
                   Confirmo que realicé el pago directo por{" "}
@@ -703,7 +735,7 @@ export function PagoDirectoComprobanteForm({
               </p>
             )}
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px] font-semibold text-[#124696] sm:text-xs">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px] font-medium text-[#124696] sm:text-xs">
               <PublicLegalLink
                 href="/terminos"
                 target="_blank"
@@ -737,7 +769,7 @@ export function PagoDirectoComprobanteForm({
           <button
             type="submit"
             disabled={enviando || metodosPago.length === 0}
-            className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#16A34A] px-5 text-sm font-extrabold text-white shadow-[0_12px_24px_-10px_rgba(22,163,74,0.55)] hover:bg-[#16A34A]/92 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 disabled:shadow-none ${focus} ${MICRO_CLICK}`}
+            className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#16A34A] px-6 text-[15px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(22,163,74,0.5)] hover:bg-[#15803D] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none ${focus} ${MICRO_CLICK}`}
           >
             <Upload aria-hidden="true" className="size-4 shrink-0" />
             <span>

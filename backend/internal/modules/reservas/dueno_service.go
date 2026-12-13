@@ -334,18 +334,21 @@ func (s *Service) GetDuenoReservaByQR(ctx context.Context, complejoID uuid.UUID,
 	return s.repo.GetDuenoReservaByQR(ctx, complejoID, codigoQR)
 }
 
-// CheckinReserva valida el método de pago de saldo (si se envió) y completa el check-in en BD.
-func (s *Service) CheckinReserva(ctx context.Context, complejoID, reservaID, duenoUserID uuid.UUID, req CheckinRequest) (DuenoReservaDetail, error) {
+// RegistrarLlegadaOCobro valida el método de la acción solicitada por la ruta operativa.
+func (s *Service) RegistrarLlegadaOCobro(ctx context.Context, complejoID, reservaID, duenoUserID uuid.UUID, req CheckinRequest, soloCobro bool) (DuenoReservaDetail, error) {
 	metodo := strings.ToUpper(strings.TrimSpace(req.MetodoPagoSaldo))
-	if metodo != "" {
+	if soloCobro || metodo != "" {
 		if _, ok := validMetodosPagoSaldo[metodo]; !ok {
 			return DuenoReservaDetail{}, &ValidationError{
-				Message: "Datos de check-in inválidos",
+				Message: "Método de pago del saldo inválido",
 				Fields: map[string]string{
 					"metodo_pago_saldo": "metodo_pago_saldo inválido (permitidos: EFECTIVO, YAPE, PLIN, TRANSFERENCIA, TARJETA, OTRO)",
 				},
 			}
 		}
+	}
+	if soloCobro {
+		return s.repo.CobrarSaldoTx(ctx, complejoID, reservaID, duenoUserID, metodo)
 	}
 	return s.repo.CheckinReservaTx(ctx, complejoID, reservaID, duenoUserID, metodo)
 }

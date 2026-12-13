@@ -60,7 +60,8 @@ func (r *PostgresRepository) getPeriodoAggregates(ctx context.Context, complejoI
 			COALESCE(SUM(p.adelanto), 0)::float8,
 			COALESCE(SUM(s.saldo), 0)::float8,
 			COALESCE(SUM(r.saldo_pendiente) FILTER (
-				WHERE r.estado = 'CONFIRMADA' AND r.origen <> 'BLOQUEO_MANTENIMIENTO'), 0)::float8
+				WHERE (r.estado = 'CONFIRMADA' OR (r.estado='COMPLETADA' AND r.checkin_at IS NOT NULL))
+                  AND r.saldo_pagado_at IS NULL AND r.origen <> 'BLOQUEO_MANTENIMIENTO'), 0)::float8
 		FROM reservas r
 		CROSS JOIN LATERAL (
 			SELECT CASE

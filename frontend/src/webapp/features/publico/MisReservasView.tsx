@@ -8,7 +8,9 @@ import {
   Compass,
   QrCode,
   RefreshCw,
+  RotateCcw,
   Star,
+  Trash2,
   Upload,
 } from "lucide-react";
 import Link from "next/link";
@@ -17,10 +19,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   esRutaRelativaSegura,
   esUuidValido,
+  limpiarHistorialReservas,
   listarMisReservas,
   mensajeErrorJugador,
+  moverReservaPapelera,
 } from "@/webapp/api/jugador";
 import { rutaComplejoPublico } from "@/webapp/api/publico";
+import { useAuth } from "@/webapp/features/auth/AuthContext";
 import { formatModalidadLabel } from "@/webapp/features/dueno/config/configTabs";
 import {
   formatDateLima,
@@ -52,7 +57,9 @@ const ESTADOS_ACTIVOS = new Set<EstadoReservaJugador>([
   "CONFIRMADA",
 ]);
 
-type FiltroTab = "activas" | "historial" | "todas";
+type FiltroTab = "activas" | "historial" | "todas" | "papelera";
+
+const LIMITE_PAPELERA = 50;
 
 function esActiva(estado: EstadoReservaJugador): boolean {
   return ESTADOS_ACTIVOS.has(estado);
@@ -87,6 +94,11 @@ function construirRutaRetomarHandoff(handoff: HandoffReservaF4B): string {
 }
 
 export function MisReservasView() {
+  const { user } = useAuth();
+  return user ? <MisReservasJugador key={user.id} /> : null;
+}
+
+function MisReservasJugador() {
   const searchParams = useSearchParams();
   const reservaQueryRaw = searchParams.get("reserva");
   const reservaInicialUrl = esUuidValido(reservaQueryRaw)
@@ -100,6 +112,19 @@ export function MisReservasView() {
     error?: string;
   }>();
   const reservas = consulta?.items ?? null;
+  const [paginaPapelera, setPaginaPapelera] = useState({ offset: 0 });
+  const [papelera, setPapelera] = useState<{
+    pagina?: typeof paginaPapelera;
+    items: JugadorReservaItem[];
+    total?: number;
+    siguienteOffset?: number;
+    error?: string;
+  }>({ items: [] });
+  const cargandoPapelera = papelera.pagina !== paginaPapelera;
+  const errorPapelera = cargandoPapelera ? undefined : papelera.error;
+  const [accionEnCurso, setAccionEnCurso] = useState(false);
+  const [errorAccion, setErrorAccion] = useState("");
+  const [confirmandoLimpieza, setConfirmandoLimpieza] = useState(false);
   const cargando = consulta?.intento !== intento;
   const error = consulta?.intento === intento ? (consulta.error ?? "") : "";
 
@@ -118,6 +143,7 @@ export function MisReservasView() {
   );
 
   const mobileDialogRef = useRef<HTMLDialogElement>(null);
+  const peticionPapeleraRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 1023px)");
@@ -127,9 +153,49 @@ export function MisReservasView() {
     return () => mq.removeEventListener("change", actualizar);
   }, []);
 
-  const recargar = useCallback(() => {
+  const recargarReservas = useCallback(() => {
     setIntento((n) => n + 1);
   }, []);
+
+  const recargar = useCallback(() => {
+    recargarReservas();
+    peticionPapeleraRef.current?.abort();
+    setPaginaPapelera({ offset: 0 });
+  }, [recargarReservas]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    peticionPapeleraRef.current = controller;
+
+    void listarMisReservas(
+      { limit: LIMITE_PAPELERA, offset: paginaPapelera.offset, papelera: true },
+      controller.signal
+    ).then((res) => {
+      if (controller.signal.aborted) return;
+      const siguienteOffset = res.offset + res.limit;
+      setPapelera((prev) => {
+        const items = new Map(
+          (paginaPapelera.offset === 0 ? [] : prev.items).map((item) => [item.id, item])
+        );
+        for (const item of res.items) items.set(item.id, item);
+        return {
+          pagina: paginaPapelera,
+          items: [...items.values()],
+          total: res.total,
+          siguienteOffset: siguienteOffset < res.total ? siguienteOffset : undefined,
+        };
+      });
+    }).catch((err: unknown) => {
+      if (controller.signal.aborted) return;
+      setPapelera((prev) => ({
+        ...prev,
+        pagina: paginaPapelera,
+        error: mensajeErrorJugador(err, "No pudimos consultar la papelera. Inténtalo de nuevo."),
+      }));
+    });
+
+    return () => controller.abort();
+  }, [paginaPapelera]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -144,15 +210,15 @@ export function MisReservasView() {
           setAbiertaMovilId(reservaInicialUrl);
           const encontrada = res.items.find((r) => r.id === reservaInicialUrl);
           if (encontrada && !esActiva(encontrada.estado)) {
-            setTab("historial");
+            setTab((actual) => actual === "papelera" ? actual : "historial");
           } else if (encontrada && esActiva(encontrada.estado)) {
-            setTab("activas");
+            setTab((actual) => actual === "papelera" ? actual : "activas");
           }
         } else if (
           res.items.length > 0 &&
           !res.items.some((r) => esActiva(r.estado))
         ) {
-          setTab("historial");
+          setTab((actual) => actual === "papelera" ? actual : "historial");
         }
       })
       .catch((err: unknown) => {
@@ -192,11 +258,15 @@ export function MisReservasView() {
   }, [reservas]);
 
   const filtradas = useMemo(() => {
+    if (tab === "papelera") return papelera.items;
     if (!reservas) return [];
     if (tab === "activas") return reservas.filter((r) => esActiva(r.estado));
     if (tab === "historial") return reservas.filter((r) => !esActiva(r.estado));
     return reservas;
-  }, [reservas, tab]);
+  }, [reservas, tab, papelera.items]);
+
+  const sinReservas = tab !== "papelera" && reservas?.length === 0 &&
+    !error && !cargandoPapelera && !errorPapelera && papelera.total === 0;
 
   const idEfectivaPc = useMemo(() => {
     if (filtradas.length === 0) return null;
@@ -230,6 +300,28 @@ export function MisReservasView() {
     }
   }
 
+  async function ejecutarAccion(accion: () => Promise<unknown>, restauradaId?: string) {
+    if (accionEnCurso) return;
+    setAccionEnCurso(true);
+    setErrorAccion("");
+    try {
+      await accion();
+      if (restauradaId) {
+        setPapelera((prev) => ({
+          ...prev,
+          items: prev.items.filter((item) => item.id !== restauradaId),
+          total: undefined,
+        }));
+      }
+      setConfirmandoLimpieza(false);
+      recargar();
+    } catch (err: unknown) {
+      setErrorAccion(mensajeErrorJugador(err, "No pudimos completar la acción. Inténtalo nuevamente."));
+    } finally {
+      setAccionEnCurso(false);
+    }
+  }
+
   function seleccionarTarjeta(id: string) {
     setSeleccionadaId(id);
     sincronizarUrlReserva(id);
@@ -259,7 +351,7 @@ export function MisReservasView() {
           <button
             type="button"
             onClick={recargar}
-            disabled={cargando}
+            disabled={cargando || cargandoPapelera || accionEnCurso}
             className={`inline-flex min-h-11 items-center gap-2 rounded-full border border-slate-300 bg-white px-4 text-xs font-bold text-[#0B2239] hover:bg-slate-50 disabled:opacity-50 sm:text-sm ${focus} ${MICRO_CLICK}`}
           >
             <RefreshCw
@@ -304,7 +396,7 @@ export function MisReservasView() {
       )}
 
       {/* Estado de carga inicial */}
-      {cargando && !reservas && (
+      {tab !== "papelera" && cargando && !reservas && (
         <div
           role="status"
           className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_440px]"
@@ -327,7 +419,7 @@ export function MisReservasView() {
       )}
 
       {/* Error de red */}
-      {error && !reservas && (
+      {tab !== "papelera" && error && !reservas && (
         <div
           role="alert"
           className="rounded-[24px] border border-slate-200 bg-white p-6 text-center shadow-xs"
@@ -335,7 +427,7 @@ export function MisReservasView() {
           <p className="text-sm font-semibold text-red-600">{error}</p>
           <button
             type="button"
-            onClick={recargar}
+            onClick={recargarReservas}
             className={`mt-3 inline-flex min-h-11 items-center rounded-full bg-[#0B2239] px-5 text-sm font-bold text-white hover:bg-[#124696] ${focus} ${MICRO_CLICK}`}
           >
             Reintentar
@@ -344,7 +436,7 @@ export function MisReservasView() {
       )}
 
       {/* Sin reservas aún */}
-      {reservas && reservas.length === 0 && (
+      {sinReservas && (
         <section className="rounded-[24px] border border-slate-200 bg-white p-6 text-center shadow-xs sm:p-10">
           <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#16A34A]/10 text-[#16A34A]">
             <CalendarCheck2 aria-hidden="true" className="size-7" />
@@ -368,12 +460,12 @@ export function MisReservasView() {
       )}
 
       {/* Pestañas + Vista maestra-detalle en PC / Tarjetas + Sheet en móvil */}
-      {reservas && reservas.length > 0 && (
+      {(reservas || !cargandoPapelera || papelera.items.length > 0 || tab === "papelera") && (
         <>
           <div
             role="tablist"
             aria-label="Filtrar mis reservas"
-            className="inline-flex max-w-full flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5"
+            className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-black/[0.05] p-1"
           >
             {(
               [
@@ -388,6 +480,7 @@ export function MisReservasView() {
                   count: conteos.historial,
                 },
                 { key: "todas", label: "Todas", count: conteos.todas },
+                { key: "papelera", label: "Papelera", count: papelera.total },
               ] as const
             ).map((opcion) => {
               const activa = tab === opcion.key;
@@ -398,32 +491,106 @@ export function MisReservasView() {
                   role="tab"
                   aria-selected={activa}
                   onClick={() => setTab(opcion.key)}
-                  className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 text-xs font-bold tabular-nums sm:text-sm ${
+                  className={`inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-xs font-semibold tabular-nums sm:text-sm ${
                     activa
-                      ? "bg-[#0B2239] text-white shadow-xs"
-                      : "text-slate-700 hover:bg-slate-100"
+                      ? "bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
+                      : "text-slate-600 hover:text-[#1D1D1F]"
                   } ${focus} ${MICRO_CLICK}`}
                 >
                   <span>{opcion.label}</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
-                      activa
-                        ? "bg-white/20 text-white"
-                        : "bg-slate-100 text-slate-700"
-                    }`}
-                  >
-                    {opcion.count}
-                  </span>
+                  {opcion.count !== undefined && (
+                    <span className="rounded-full bg-black/[0.06] px-2 py-0.5 text-[11px] font-semibold">
+                      {opcion.count}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
 
-          {filtradas.length === 0 ? (
-            <div className="rounded-[24px] border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">
-              No tienes reservas en esta sección actualmente.
+          {tab === "historial" && conteos.historial > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-white px-4 py-3 ring-1 ring-black/5">
+              {confirmandoLimpieza ? (
+                <>
+                  <p className="text-sm text-slate-600">
+                    ¿Enviar {conteos.historial} reservas a la papelera? Podrás restaurarlas.
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={accionEnCurso}
+                      onClick={() => setConfirmandoLimpieza(false)}
+                      className={`min-h-10 rounded-full bg-black/[0.06] px-4 text-sm font-semibold hover:bg-black/10 ${focus}`}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={accionEnCurso}
+                      onClick={() => void ejecutarAccion(limpiarHistorialReservas)}
+                      className={`min-h-10 rounded-full bg-[#1D1D1F] px-4 text-sm font-semibold text-white hover:bg-black disabled:opacity-60 ${focus}`}
+                    >
+                      {accionEnCurso ? "Limpiando…" : "Sí, limpiar"}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-slate-500">¿Muchas reservas pasadas? Ordena tu lista.</p>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmandoLimpieza(true)}
+                    className={`inline-flex min-h-10 items-center gap-2 rounded-full bg-black/[0.06] px-4 text-sm font-semibold hover:bg-black/10 ${focus}`}
+                  >
+                    <Trash2 aria-hidden="true" className="size-4" />
+                    Limpiar historial
+                  </button>
+                </>
+              )}
             </div>
-          ) : (
+          )}
+          {tab === "papelera" && papelera.items.length > 0 && (
+            <p className="px-1 text-sm text-slate-500">
+              Puedes restaurar estas reservas al historial del jugador en cualquier momento.
+            </p>
+          )}
+          {errorAccion && (
+            <p role="alert" className="px-1 text-sm font-medium text-red-600">
+              {errorAccion}
+            </p>
+          )}
+
+          {tab === "papelera" && cargandoPapelera && (
+            <p role="status" className="rounded-3xl bg-white p-5 text-sm text-slate-600 ring-1 ring-black/5">
+              {paginaPapelera.offset === 0 ? "Consultando la papelera…" : "Cargando más reservas…"}
+            </p>
+          )}
+          {tab === "papelera" && errorPapelera && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-red-200 bg-white p-4">
+              <div role="alert">
+                <p className="text-sm font-bold text-[#0B2239]">No se pudo cargar la papelera</p>
+                <p className="mt-1 text-sm text-slate-600">{errorPapelera}</p>
+              </div>
+              <button
+                type="button"
+                disabled={accionEnCurso}
+                onClick={() => setPaginaPapelera((actual) =>
+                  actual === paginaPapelera ? { offset: actual.offset } : actual
+                )}
+                className={`inline-flex min-h-11 items-center rounded-full bg-[#0B2239] px-4 text-sm font-bold text-white hover:bg-[#124696] disabled:opacity-50 ${focus}`}
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
+          {filtradas.length === 0 && !sinReservas && (
+            tab === "papelera" ? !cargandoPapelera && !errorPapelera && papelera.total === 0 : Boolean(reservas)
+          ) && (
+            <p className="rounded-3xl bg-white p-6 text-center text-sm text-slate-600 ring-1 ring-black/5">
+              {tab === "papelera" ? "La papelera está vacía." : "No tienes reservas en esta sección actualmente."}
+            </p>
+          )}
+          {filtradas.length > 0 && (
             <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_450px] xl:grid-cols-[minmax(0,1fr)_490px]">
               {/* Columna izquierda: tarjetas claras */}
               <ul className="space-y-3" aria-label="Listado de reservas">
@@ -439,10 +606,10 @@ export function MisReservasView() {
                         type="button"
                         onClick={() => seleccionarTarjeta(item.id)}
                         aria-current={seleccionadaPc ? "true" : undefined}
-                        className={`w-full rounded-[22px] border bg-white p-4 text-left shadow-xs hover:border-[#124696] sm:p-5 ${
+                        className={`w-full rounded-3xl bg-white p-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 hover:ring-[#124696]/50 sm:p-5 ${
                           seleccionadaPc
-                            ? "border-[#124696] ring-1 ring-[#124696]"
-                            : "border-slate-200"
+                            ? "ring-2 ring-[#124696]"
+                            : "ring-black/5"
                         } ${focus} ${MICRO_CLICK}`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -535,6 +702,35 @@ export function MisReservasView() {
                           </span>
                         </div>
                       </button>
+                      {(tab === "papelera" || !esActiva(item.estado)) && (
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-2">
+                          <span className="text-xs text-slate-500">
+                            {tab === "papelera"
+                              ? item.papelera_elimina_at
+                                ? `Se elimina el ${formatDateLima(item.papelera_elimina_at)}`
+                                : "Se conserva en el historial del complejo"
+                              : ""}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={accionEnCurso}
+                            onClick={() =>
+                              void ejecutarAccion(
+                                () => moverReservaPapelera(item.id, tab !== "papelera"),
+                                tab === "papelera" ? item.id : undefined
+                              )
+                            }
+                            className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-slate-600 hover:bg-black/[0.06] hover:text-[#1D1D1F] disabled:opacity-50 ${focus}`}
+                          >
+                            {tab === "papelera" ? (
+                              <RotateCcw aria-hidden="true" className="size-3.5" />
+                            ) : (
+                              <Trash2 aria-hidden="true" className="size-3.5" />
+                            )}
+                            {tab === "papelera" ? "Restaurar" : "Mover a papelera"}
+                          </button>
+                        </div>
+                      )}
                     </li>
                   );
                 })}
@@ -551,6 +747,20 @@ export function MisReservasView() {
                 </div>
               )}
             </div>
+          )}
+          {tab === "papelera" && !cargandoPapelera && !errorPapelera && papelera.siguienteOffset !== undefined && (
+            <button
+              type="button"
+              disabled={accionEnCurso}
+              onClick={() => {
+                const offset = papelera.siguienteOffset;
+                if (offset === undefined) return;
+                setPaginaPapelera((actual) => actual === paginaPapelera ? { offset } : actual);
+              }}
+              className={`inline-flex min-h-11 items-center rounded-full border border-slate-300 bg-white px-4 text-sm font-bold text-[#0B2239] hover:bg-slate-50 disabled:opacity-50 ${focus}`}
+            >
+              Cargar más reservas
+            </button>
           )}
         </>
       )}

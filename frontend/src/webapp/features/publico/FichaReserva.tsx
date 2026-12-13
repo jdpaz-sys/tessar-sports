@@ -12,11 +12,13 @@ import {
   Star,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { resolvePublicMediaUrl } from "@/webapp/api/duenoConfig";
+import { obtenerDetalleMiReserva } from "@/webapp/api/jugador";
 import { obtenerDisponibilidad } from "@/webapp/api/publico";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
 import { formatSoles, getTodayIsoDateLima } from "@/webapp/lib/peruFormat";
+import type { JugadorReservaDetail } from "@/webapp/types/jugador";
 import type {
   ComplejoFichaPublica,
   DisponibilidadPublica,
@@ -37,6 +39,11 @@ import {
   tituloCancha,
 } from "./fichaHelpers";
 import { usePublicAuthGate } from "./PublicShell";
+import {
+  guardarReservaPendiente,
+  leerReservaPendiente,
+  limpiarReservaPendiente,
+} from "./reservaPendiente";
 import {
   cotizarTurnoFicha,
   leerHandoffReservaF4B,
@@ -140,6 +147,10 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
   const [cotizacion, setCotizacion] = useState<CotizacionEstado>();
   const [handoff, setHandoff] = useState<HandoffReservaF4B | null>(null);
 
+  const [pendiente, setPendiente] = useState<{ id: string; expiraMs: number } | null>(null);
+  const [recuperada, setRecuperada] = useState<JugadorReservaDetail | null>(null);
+  const [retomando, setRetomando] = useState(false);
+
   const resumenRef = useRef<HTMLDivElement>(null);
   const { user } = useAuth();
   const { requireJugador } = usePublicAuthGate();
@@ -237,6 +248,75 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
     return () => controller.abort();
   }, [canchaId, ficha.slug, inicioIso, finIso, esJugador, claveCotizacion]);
 
+  // Retoma un pago pendiente tras cerrar la ventana o el navegador. El servidor es la fuente de verdad.
+  const retomarPago = useCallback(
+    async (reservaId: string, signal?: AbortSignal) => {
+      if (!user) return;
+      try {
+        const detalle = await obtenerDetalleMiReserva(reservaId, signal);
+        if (signal?.aborted) return;
+        const vigente =
+          detalle.estado === "PENDIENTE_PAGO" &&
+          detalle.jugador_id === user.id &&
+          detalle.complejo.id === ficha.id &&
+          (detalle.hold_segundos_restantes ?? 0) > 0 &&
+          (detalle.metodos_pago?.length ?? 0) > 0;
+        if (!vigente) {
+          limpiarReservaPendiente();
+          setPendiente(null);
+          setRecuperada(null);
+          return;
+        }
+        const fecha = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(
+          new Date(detalle.inicio)
+        );
+        setPendiente({
+          id: detalle.id,
+          expiraMs: Date.now() + (detalle.hold_segundos_restantes ?? 0) * 1000,
+        });
+        setRecuperada(detalle);
+        setHandoff({
+          slug: ficha.slug,
+          complejo_id: ficha.id,
+          cancha_id: detalle.cancha.id,
+          fecha,
+          inicio: detalle.inicio,
+          fin: detalle.fin,
+        });
+      } catch {
+        // Sin conexión o error transitorio: se conserva el recordatorio para reintentar.
+      } finally {
+        if (!signal?.aborted) setRetomando(false);
+      }
+    },
+    [user, ficha.id, ficha.slug]
+  );
+
+  useEffect(() => {
+    if (!esJugador || !user) return;
+    const reservaId = leerReservaPendiente(ficha.slug, user.id);
+    if (!reservaId) return;
+    const controller = new AbortController();
+    // Los setState ocurren tras la respuesta asíncrona del servidor, no de forma síncrona.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void retomarPago(reservaId, controller.signal);
+    return () => controller.abort();
+  }, [esJugador, user, ficha.slug, retomarPago]);
+
+  useEffect(() => {
+    if (!pendiente) return;
+    const restante = pendiente.expiraMs - Date.now();
+    const timer = window.setTimeout(
+      () => {
+        limpiarReservaPendiente();
+        setPendiente(null);
+        setRecuperada(null);
+      },
+      Math.max(0, restante)
+    );
+    return () => window.clearTimeout(timer);
+  }, [pendiente]);
+
   function cambiarConsulta(siguienteCancha: string | undefined, siguienteFecha: string) {
     if (canchaId === siguienteCancha && fecha === siguienteFecha) return;
     setConsulta({
@@ -279,6 +359,7 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
       fin: payload.fin,
     });
     requireJugador("reservar", () => {
+      setRecuperada(null);
       const recuperado = leerHandoffReservaF4B(ficha.slug, getTodayIsoDateLima());
       setHandoff(recuperado ?? payload);
     });
@@ -604,19 +685,50 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
         </aside>
       )}
 
-      {panelAbierto && handoff && cancha && (
+      {pendiente && !panelAbierto && esJugador && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 md:bottom-6">
+          <button
+            type="button"
+            disabled={retomando}
+            onClick={() => {
+              setRetomando(true);
+              void retomarPago(pendiente.id);
+            }}
+            className={`pointer-events-auto inline-flex min-h-12 items-center gap-2 rounded-full bg-[#1D1D1F] px-5 text-sm font-semibold text-white shadow-[0_12px_32px_-8px_rgba(0,0,0,0.45)] hover:bg-black disabled:opacity-60 ${MICRO_CLICK}`}
+          >
+            <span aria-hidden="true" className="size-2 rounded-full bg-[#16A34A] motion-safe:animate-pulse" />
+            {retomando ? "Abriendo tu reserva…" : "Retomar pago de tu turno reservado"}
+          </button>
+        </div>
+      )}
+
+      {panelAbierto && handoff && (recuperada ? canchas.find((c) => c.id === recuperada.cancha.id) : cancha) && (
         <CheckoutReservaDialog
-          key={`${handoff.cancha_id}:${handoff.inicio}:${handoff.fin}`}
+          key={recuperada ? `rec:${recuperada.id}` : `${handoff.cancha_id}:${handoff.inicio}:${handoff.fin}`}
           ficha={ficha}
-          cancha={cancha}
+          cancha={(recuperada ? canchas.find((c) => c.id === recuperada.cancha.id) : cancha)!}
           handoff={handoff}
-          cotizacionInicial={precio}
-          onClose={() => setHandoff(null)}
+          cotizacionInicial={recuperada ? undefined : precio}
+          reservaRecuperada={recuperada ?? undefined}
+          onClose={() => {
+            setHandoff(null);
+            if (!pendiente) setRecuperada(null);
+          }}
           onConflictoTurno={() => {
             setHandoff(null);
             refrescarTurnos();
           }}
-          onReservaCreada={() => {
+          onReservaCreada={(res) => {
+            if (user && res.reserva.estado === "PENDIENTE_PAGO" && res.reserva.hold_expira_at) {
+              const expiraMs = Date.parse(res.reserva.hold_expira_at);
+              guardarReservaPendiente({
+                reservaId: res.reserva.id,
+                slug: ficha.slug,
+                jugadorId: user.id,
+                expiraAtMs: expiraMs,
+              });
+              setPendiente({ id: res.reserva.id, expiraMs });
+            }
             setConsulta((actual) => ({
               ...actual,
               seleccionManual: null,
@@ -624,6 +736,17 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
             }));
             setCotizacion(undefined);
             setIntento((n) => n + 1);
+          }}
+          onReservaCancelada={() => {
+            limpiarReservaPendiente();
+            setPendiente(null);
+            setRecuperada(null);
+            setHandoff(null);
+            refrescarTurnos();
+          }}
+          onPagoEnviado={() => {
+            limpiarReservaPendiente();
+            setPendiente(null);
           }}
         />
       )}

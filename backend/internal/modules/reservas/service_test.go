@@ -1664,3 +1664,9 @@ func TestFaseB3_ResenasVerificadasInvalidacionCacheYTerminosEnReserva(t *testing
 		t.Fatalf("detalle tras reseña inesperado: %+v %v", detailAfter, err)
 	}
 }
+
+func (f *fakeStore) SetReservaPapeleraJugador(context.Context, uuid.UUID, uuid.UUID, bool) error {
+	return nil
+}
+
+func (f *fakeStore) LimpiarHistorialJugador(context.Context, uuid.UUID) (int, error) { return 0, nil }

@@ -23,6 +23,9 @@ export type ReservaOperativaDetalle = Omit<
     iluminacion: boolean;
   };
   cupon_id?: string;
+  adelanto_recibido: number;
+  responsable_llegada?: string;
+  responsable_cobro?: string;
   comprobantes: DuenoComprobanteInfo[];
   faltas_complejo?: number;
   alerta_faltas?: boolean;

@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/db"
 	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
 	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/auth"
 	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/complejos"
@@ -68,6 +69,8 @@ func openPase2APostgres(t *testing.T) (context.Context, *pgxpool.Pool) {
 		"000004_planes_cuotas_multicomplejo.up.sql",
 		"000005_cuotas_recepcion_contacto.up.sql",
 		"000006_multideporte_resenas_terminos.up.sql",
+		"000007_autogestion_pago_saas_sunat.up.sql",
+		"000008_papelera_jugador.up.sql",
 	} {
 		sql, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", file))
 		if err != nil {
@@ -398,6 +401,224 @@ func TestPase2APostgresReservaYRecepcion(t *testing.T) {
 		got.SaldosCobrados != 135 || got.SaldosPendientesPorCobrar != 75 || got.ReembolsosPendientesCount != 0 {
 		t.Fatalf("finanzas conciliadas inesperadas: %+v", got)
 	}
+
+	// Tres franjas libres compiten por los dos holds del mismo jugador.
+	type intento struct {
+		id  uuid.UUID
+		err error
+	}
+	intentos := make(chan intento, 3)
+	for i := range 3 {
+		go func() {
+			inicio := start.Add(time.Duration(i) * time.Hour)
+			out, err := repo.CreateHoldTx(ctx, CreateHoldTxInput{ComplejoID: venue, CanchaID: court,
+				JugadorID: player, Inicio: inicio, Fin: inicio.Add(time.Hour)})
+			intentos <- intento{out.Reserva.ID, err}
+		}()
+	}
+	var holds []uuid.UUID
+	for range 3 {
+		result := <-intentos
+		if result.err == nil {
+			holds = append(holds, result.id)
+		} else if !errors.Is(result.err, ErrTooManyActiveHolds) {
+			t.Fatal(result.err)
+		}
+	}
+	if len(holds) != 2 {
+		t.Fatalf("holds concurrentes admitidos: %d", len(holds))
+	}
+	if err := repo.SetReservaPapeleraJugador(ctx, player, holds[0], true); !errors.Is(err, ErrInvalidReservaState) {
+		t.Fatalf("ocultar hold activo: %v", err)
+	}
+	cancelHold := func(id uuid.UUID) {
+		t.Helper()
+		if _, err := repo.CancelReservaJugadorTx(ctx, player, id, "Prueba de abandono"); err != nil {
+			t.Fatal(err)
+		}
+		var avisos int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM notificaciones WHERE reserva_id=$1
+			AND usuario_id=$2 AND tipo='RESERVA_CANCELADA'`, id, owner).Scan(&avisos); err != nil || avisos != 0 {
+			t.Fatalf("avisos al dueño=%d error=%v", avisos, err)
+		}
+	}
+	for _, id := range holds {
+		cancelHold(id)
+	}
+	cancelHold(newBooking().Reserva.ID)
+	expired := newBooking().Reserva.ID
+	exec(`UPDATE reservas SET hold_expira_at=now()-interval '1 minute' WHERE id=$1`, expired)
+	if n, err := repo.ExpireStaleHolds(ctx, 10); err != nil || n != 1 {
+		t.Fatalf("vencimiento de hold: %d, %v", n, err)
+	}
+	if err := repo.SetReservaPapeleraJugador(ctx, other, holds[0], true); !errors.Is(err, ErrReservaForbidden) {
+		t.Fatalf("ocultar reserva ajena: %v", err)
+	}
+	if err := repo.SetReservaPapeleraJugador(ctx, player, holds[0], true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.LimpiarHistorialJugador(ctx, player); err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE reservas SET papelera_jugador_at=now()-interval '4 days' WHERE jugador_id=$1
+		AND papelera_jugador_at IS NOT NULL`, player)
+	exec(`INSERT INTO reservas_abandonadas_resumen VALUES ($1, CURRENT_DATE, 7, 3)`, venue)
+	// Una instantánea completa detecta pérdidas o alteraciones de cualquier fila,
+	// incluidos actores, importes y agregados anteriores a esta política.
+	snapshot := func() string {
+		t.Helper()
+		var value string
+		err := pool.QueryRow(ctx, `SELECT jsonb_build_array(
+			(SELECT jsonb_agg(r ORDER BY id) FROM reservas r),
+			(SELECT jsonb_agg(a ORDER BY id) FROM reserva_auditoria a),
+			(SELECT jsonb_agg(c ORDER BY id) FROM comprobantes_pago c),
+			(SELECT jsonb_agg(s ORDER BY complejo_id,dia) FROM reservas_abandonadas_resumen s))::text`).Scan(&value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	before := snapshot()
+	storage, err := db.NewLocalFileStorage(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 4)
+	for range cap(results) {
+		go func() { results <- repo.aplicarRetencion(ctx, storage, 2) }()
+	}
+	for range cap(results) {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.aplicarRetencion(ctx, storage, 2); err != nil {
+		t.Fatal(err)
+	}
+	if before != snapshot() {
+		t.Fatal("la retención alteró reservas, auditoría, comprobantes o contadores")
+	}
+	hist, _, err := repo.ListDuenoReservas(ctx, venue, DuenoReservasQueryParams{Historial: true, Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[uuid.UUID]DuenoReservaItem{}
+	for _, r := range hist {
+		seen[r.ID] = r
+	}
+	if seen[holds[0]].Estado != EstadoCancelada || seen[expired].Estado != EstadoExpirada || seen[onsite.Reserva.ID].Estado != EstadoCancelada ||
+		seen[web].SaldoPagadoAt == nil || seen[web].MontoAdelanto != 40 || seen[web].SaldoPendiente != 60 {
+		t.Fatal("historial del dueño incompleto")
+	}
+	items, _, _, err := repo.ListJugadorReservas(ctx, player, ListJugadorReservasFilter{Papelera: true, Limit: 100})
+	if err != nil || len(items) == 0 {
+		t.Fatalf("papelera: %v", err)
+	}
+	for _, item := range items {
+		if item.PapeleraAt == nil || item.PapeleraEliminaAt != nil {
+			t.Fatalf("plazo inesperado: %v", item.ID)
+		}
+	}
+	if _, total, _, err := repo.ListJugadorReservas(ctx, player, ListJugadorReservasFilter{Estado: EstadoCancelada, Limit: 100}); err != nil || total != 0 {
+		t.Fatalf("visibles antes de restaurar=%d error=%v", total, err)
+	}
+	for range 2 {
+		if err := repo.SetReservaPapeleraJugador(ctx, player, holds[0], false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, _, _, err = repo.ListJugadorReservas(ctx, player, ListJugadorReservasFilter{Estado: EstadoCancelada, Limit: 100})
+	if err != nil || len(items) != 1 || items[0].ID != holds[0] || items[0].Estado != EstadoCancelada {
+		t.Fatalf("restauración inesperada: %+v %v", items, err)
+	}
+	_, err = repo.CreateHoldTx(ctx, CreateHoldTxInput{ComplejoID: venue, CanchaID: court,
+		JugadorID: player, Inicio: start, Fin: start.Add(time.Hour)})
+	var cooldown *HoldCooldownError
+	if !errors.As(err, &cooldown) || cooldown.RetryAfter <= 0 || cooldown.RetryAfter > 15*time.Minute {
+		t.Fatalf("enfriamiento tras cuatro abandonos: %v", err)
+	}
+
+	t.Run("T43LlegadaCobroEHistorial", func(t *testing.T) {
+		// El flujo combinado anterior sigue admitiendo el saldo completo sin adelanto.
+		combined := closedBooking(126*time.Hour, false)
+		got, err := repo.CheckinReservaTx(ctx, venue, combined, owner, "EFECTIVO")
+		if err != nil || got.Estado != EstadoCompletada || got.SaldoPagadoAt == nil || got.ResponsableCobro == nil || got.SaldoPendiente != 100 || got.AdelantoRecibido != 0 {
+			t.Fatalf("llegada y cobro: %+v %v", got, err)
+		}
+		for _, estado := range []string{EstadoCancelada, EstadoExpirada, EstadoRechazada, EstadoNoShow} {
+			exec(`UPDATE reservas SET estado=$2 WHERE id=$1`, combined, estado)
+			if _, err := repo.CheckinReservaTx(ctx, venue, combined, owner, ""); !errors.Is(err, ErrInvalidReservaState) {
+				t.Fatalf("llegada en %s: %v", estado, err)
+			}
+		}
+		booking := closedBooking(120*time.Hour, false)
+		qr := uuid.NewString()
+		exec(`UPDATE reservas SET codigo_qr=$2,monto_adelanto=40,saldo_pendiente=60 WHERE id=$1`, booking, qr)
+		exec(`INSERT INTO comprobantes_pago (reserva_id,complejo_id,metodo_pago_id,estado_revision,monto_declarado,monto_conciliado)
+              VALUES ($1,$2,$3,'APROBADO',40,40),($1,$2,$3,'PENDIENTE',20,20)`, booking, venue, method)
+		foreign := uuid.New()
+		if _, err := repo.GetDuenoReservaByQR(ctx, foreign, qr); !errors.Is(err, ErrReservaNotFound) {
+			t.Fatalf("QR de otra sede: %v", err)
+		}
+		if _, err := repo.CheckinReservaTx(ctx, foreign, booking, staffID, ""); !errors.Is(err, ErrReservaNotFound) {
+			t.Fatalf("llegada de otra sede: %v", err)
+		}
+		if _, err := repo.CobrarSaldoTx(ctx, venue, booking, staffID, "YAPE"); !errors.Is(err, ErrInvalidReservaState) {
+			t.Fatalf("cobro antes de llegada: %v", err)
+		}
+		arrived, err := repo.CheckinReservaTx(ctx, venue, booking, staffID, "")
+		if err != nil || arrived.CheckinAt == nil || arrived.ResponsableLlegada == nil || arrived.SaldoPagadoAt != nil || arrived.MetodoPagoSaldo != nil || arrived.AdelantoRecibido != 40 {
+			t.Fatalf("llegada con saldo abierto: %+v %v", arrived, err)
+		}
+		if _, err := repo.CheckinReservaTx(ctx, venue, booking, staffID, "YAPE"); !errors.Is(err, ErrInvalidReservaState) {
+			t.Fatalf("llegada repetida: %v", err)
+		}
+		if err := repo.SetReservaPapeleraJugador(ctx, player, booking, true); err != nil {
+			t.Fatal(err)
+		}
+		verify := func(pendiente, cobrado float64) {
+			t.Helper()
+			agg, err := reportes.NewRepository(pool).GetPeriodoTotals(ctx, venue, now.Add(-121*time.Hour), now.Add(-119*time.Hour))
+			if err != nil || agg.Finanzas.AdelantosCobrados != 40 || agg.Finanzas.SaldosPendientesPorCobrar != pendiente || agg.Finanzas.SaldosCobrados != cobrado {
+				t.Fatalf("reporte: %+v %v", agg.Finanzas, err)
+			}
+		}
+		verify(60, 0)
+		if _, err := repo.CobrarSaldoTx(ctx, foreign, booking, staffID, "YAPE"); !errors.Is(err, ErrReservaNotFound) {
+			t.Fatalf("cobro de otra sede: %v", err)
+		}
+		post := func(body string) int {
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/recepcionista/reservas/"+booking.String()+"/cobrar-saldo", strings.NewReader(body)).WithContext(ctx)
+			req.Header.Set("Authorization", "Bearer staff")
+			w := httptest.NewRecorder()
+			staffRouter.ServeHTTP(w, req)
+			return w.Code
+		}
+		if code := post(`{}`); code != 400 {
+			t.Fatalf("método obligatorio: %d", code)
+		}
+		results := make(chan int, 4)
+		for range cap(results) {
+			go func() { results <- post(`{"metodo_pago_saldo":"YAPE"}`) }()
+		}
+		for range cap(results) {
+			if code := <-results; code != 200 {
+				t.Fatalf("reintento cobro: %d", code)
+			}
+		}
+		if code := post(`{"metodo_pago_saldo":"EFECTIVO"}`); code != 409 {
+			t.Fatalf("cambio de método: %d", code)
+		}
+		verify(0, 60)
+		actual, err := repo.GetDuenoReservaByQR(ctx, venue, qr)
+		if err != nil || actual.SaldoPagadoAt == nil || actual.ResponsableCobro == nil || actual.MetodoPagoSaldo == nil || *actual.MetodoPagoSaldo != "YAPE" || actual.CheckinAt == nil || !actual.CheckinAt.Equal(*arrived.CheckinAt) {
+			t.Fatalf("detalle final: %+v %v", actual, err)
+		}
+		var n int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM reserva_auditoria WHERE reserva_id=$1 AND accion='SALDO_COBRADO' AND actor_id=$2 AND actor_rol='RECEPCIONISTA'`, booking, staffID).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("auditoría de cobro: %d %v", n, err)
+		}
+	})
 
 }
 

@@ -782,8 +782,7 @@ func (r *PostgresRepository) GetDuenoReservaByQR(ctx context.Context, complejoID
 	return getDuenoReservaDetail(ctx, r.pool, complejoID, reservaID)
 }
 
-// CheckinReservaTx registra el check-in (COMPLETADA) conservando monto_adelanto y saldo_pendiente
-// intactos para la trazabilidad financiera de reportes y marcando saldo_pagado_at y metodo_pago_saldo.
+// CheckinReservaTx conserva los importes históricos y registra el cobro solo con método explícito.
 func (r *PostgresRepository) CheckinReservaTx(ctx context.Context, complejoID, reservaID, duenoUserID uuid.UUID, metodoPagoSaldo string) (DuenoReservaDetail, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -813,14 +812,9 @@ func (r *PostgresRepository) CheckinReservaTx(ctx context.Context, complejoID, r
 	auditMotivo := "Check-in registrado sin saldo pendiente"
 
 	if toCents(locked.SaldoPendiente) > 0 {
-		if metodoPagoSaldo == "" {
-			return DuenoReservaDetail{}, &ValidationError{
-				Message: "Datos de check-in inválidos",
-				Fields: map[string]string{
-					"metodo_pago_saldo": "metodo_pago_saldo es obligatorio cuando existe saldo pendiente por cobrar",
-				},
-			}
-		}
+		auditMotivo = "Llegada registrada con saldo pendiente"
+	}
+	if toCents(locked.SaldoPendiente) > 0 && metodoPagoSaldo != "" {
 		m := metodoPagoSaldo
 		metodoParam = &m
 		nowCopy := locked.DBNow
@@ -837,7 +831,7 @@ func (r *PostgresRepository) CheckinReservaTx(ctx context.Context, complejoID, r
 		    saldo_pagado_at = $6
 		WHERE id = $1
 		  AND complejo_id = $2
-		  AND estado = 'CONFIRMADA'`
+		  AND estado = 'CONFIRMADA' AND saldo_pagado_at IS NULL`
 
 	tag, err := tx.Exec(ctx, updateSQL, reservaID, complejoID, locked.DBNow, duenoUserID, metodoParam, saldoPagadoAt)
 	if err != nil {
@@ -875,6 +869,51 @@ func (r *PostgresRepository) CheckinReservaTx(ctx context.Context, complejoID, r
 	}
 
 	return detail, nil
+}
+
+// CobrarSaldoTx registra el importe histórico una sola vez después de la llegada.
+func (r *PostgresRepository) CobrarSaldoTx(ctx context.Context, complejoID, reservaID, actorID uuid.UUID, metodo string) (DuenoReservaDetail, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return DuenoReservaDetail{}, err
+	}
+	defer tx.Rollback(ctx)
+	locked, err := lockDuenoReservaTx(ctx, tx, complejoID, reservaID)
+	if err != nil {
+		return DuenoReservaDetail{}, err
+	}
+	detail, err := getDuenoReservaDetail(ctx, tx, complejoID, reservaID)
+	if err != nil {
+		return DuenoReservaDetail{}, err
+	}
+	if detail.Estado != EstadoCompletada || detail.CheckinAt == nil || detail.Origen == OrigenBloqueoMantenimiento || toCents(detail.SaldoPendiente) <= 0 {
+		return DuenoReservaDetail{}, ErrInvalidReservaState
+	}
+	if detail.SaldoPagadoAt != nil {
+		if detail.MetodoPagoSaldo != nil && *detail.MetodoPagoSaldo == metodo {
+			return detail, nil
+		}
+		return DuenoReservaDetail{}, ErrInvalidReservaState
+	}
+	if _, err = tx.Exec(ctx, `UPDATE reservas SET metodo_pago_saldo=$3, saldo_pagado_at=clock_timestamp() WHERE id=$1 AND complejo_id=$2`, reservaID, complejoID, metodo); err != nil {
+		return DuenoReservaDetail{}, err
+	}
+	if err = insertAuditoriaTx(ctx, tx, auditInsertParams{
+		ReservaID:      reservaID,
+		ComplejoID:     complejoID,
+		Accion:         "SALDO_COBRADO",
+		EstadoAnterior: strPtr(locked.Estado),
+		EstadoNuevo:    locked.Estado,
+		ActorID:        &actorID,
+		Motivo:         fmt.Sprintf("Saldo cobrado (%s, S/ %.2f)", metodo, locked.SaldoPendiente),
+	}); err != nil {
+		return DuenoReservaDetail{}, err
+	}
+	detail, err = getDuenoReservaDetail(ctx, tx, complejoID, reservaID)
+	if err != nil {
+		return DuenoReservaDetail{}, err
+	}
+	return detail, tx.Commit(ctx)
 }
 
 // MarkNoShowTx marca una reserva confirmada como NO_SHOW aplicando retención del adelanto (RF-15).
@@ -1088,8 +1127,12 @@ func (r *PostgresRepository) cancelReservaJugadorTx(ctx context.Context, jugador
 	if motivo != "" {
 		notifMsg += fmt.Sprintf(" Motivo: %s", motivo)
 	}
-	if err := insertNotificacionTx(ctx, tx, locked.DuenoID, &locked.ComplejoID, &reservaID, NotifReservaCancelada, "Reserva cancelada por jugador", notifMsg); err != nil {
-		return JugadorReservaDetail{}, err
+	// Un hold sin pagar nunca generó solicitud para el dueño: cancelarlo solo se audita (evita spam).
+	notificarDueno := locked.Estado != EstadoPendientePago
+	if notificarDueno {
+		if err := insertNotificacionTx(ctx, tx, locked.DuenoID, &locked.ComplejoID, &reservaID, NotifReservaCancelada, "Reserva cancelada por jugador", notifMsg); err != nil {
+			return JugadorReservaDetail{}, err
+		}
 	}
 
 	detail, _, err := getJugadorReservaDetailWithQuerier(ctx, tx, reservaID)
@@ -1097,7 +1140,9 @@ func (r *PostgresRepository) cancelReservaJugadorTx(ctx context.Context, jugador
 		return JugadorReservaDetail{}, err
 	}
 	detail.CodigoQR = nil
-	detail.DuenoNotificacionID = locked.DuenoID
+	if notificarDueno {
+		detail.DuenoNotificacionID = locked.DuenoID
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return JugadorReservaDetail{}, fmt.Errorf("error confirmando cancelación del jugador: %w", err)
@@ -1656,6 +1701,14 @@ func getDuenoReservaDetail(ctx context.Context, q dbQuerier, complejoID, reserva
 			r.por_validar_desde,
 			CASE WHEN r.estado IN ('CONFIRMADA', 'COMPLETADA') THEN r.codigo_qr ELSE NULL END,
 			r.checkin_at,
+            (SELECT u.nombre_completo FROM usuarios u WHERE u.id=r.checkin_por),
+            CASE WHEN r.saldo_pagado_at IS NOT NULL THEN COALESCE(
+                (SELECT u.nombre_completo FROM reserva_auditoria a JOIN usuarios u ON u.id=a.actor_id
+                 WHERE a.reserva_id=r.id AND a.accion='SALDO_COBRADO' ORDER BY a.created_at DESC LIMIT 1),
+                (SELECT u.nombre_completo FROM usuarios u WHERE u.id=r.checkin_por AND r.saldo_pagado_at=r.checkin_at)) END,
+            CASE WHEN r.origen='EXTERNA' THEN COALESCE(r.monto_adelanto_externo_cobrado,r.monto_adelanto)
+                 ELSE COALESCE((SELECT SUM(c.monto_conciliado) FROM comprobantes_pago c
+                                WHERE c.reserva_id=r.id AND c.complejo_id=r.complejo_id AND c.estado_revision='APROBADO'),0) END::float8,
 			r.cancelado_at,
 			r.motivo_cancelacion,
 			r.reembolso_pendiente,
@@ -1715,7 +1768,7 @@ func getDuenoReservaDetail(ctx context.Context, q dbQuerier, complejoID, reserva
 		&holdExpiraAt,
 		&porValidarDesde,
 		&out.CodigoQR,
-		&checkinAt,
+		&checkinAt, &out.ResponsableLlegada, &out.ResponsableCobro, &out.AdelantoRecibido,
 		&canceladoAt,
 		&out.MotivoCancelacion,
 		&out.ReembolsoPendiente,

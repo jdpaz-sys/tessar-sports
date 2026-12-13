@@ -156,6 +156,7 @@ export function listarMisReservas(
 ): Promise<JugadorReservasListResponse> {
   const params = new URLSearchParams();
   if (filtro.estado) params.set("estado", filtro.estado);
+  if (filtro.papelera) params.set("papelera", "1");
   if (typeof filtro.limit === "number") params.set("limit", String(filtro.limit));
   if (typeof filtro.offset === "number") params.set("offset", String(filtro.offset));
   const qs = params.toString();
@@ -167,6 +168,27 @@ export function listarMisReservas(
       signal,
     }
   );
+}
+
+/** Envía a la papelera (o restaura) una reserva terminal. No afecta el historial del complejo. */
+export function moverReservaPapelera(
+  reservaId: string,
+  enPapelera: boolean,
+  signal?: AbortSignal
+): Promise<void> {
+  return apiRequest<void>(
+    `/api/v1/jugador/reservas/${encodeURIComponent(reservaId.trim())}/${enPapelera ? "papelera" : "restaurar"}`,
+    { method: "POST", auth: true, signal }
+  );
+}
+
+/** Envía a la papelera todo el historial terminal visible del jugador. */
+export function limpiarHistorialReservas(signal?: AbortSignal): Promise<{ movidas: number }> {
+  return apiRequest<{ movidas: number }>("/api/v1/jugador/reservas/limpiar", {
+    method: "POST",
+    auth: true,
+    signal,
+  });
 }
 
 export function obtenerDetalleMiReserva(
@@ -278,6 +300,12 @@ const MENSAJES_POR_CODIGO: Record<string, string> = {
     "Esta reserva ya cuenta con una reseña verificada publicada.",
   CANCELLATION_WINDOW_EXPIRED:
     "Ya venció la ventana de anticipación para cancelar directamente, pero puedes avisar al complejo que no podrás asistir.",
+  RESERVA_NO_RESTAURABLE:
+    "El plazo de 3 días para restaurar esta reserva ya venció.",
+  TOO_MANY_ACTIVE_HOLDS:
+    "Ya tienes reservas pendientes de pago. Paga o cancela una antes de reservar otra.",
+  HOLD_COOLDOWN:
+    "Cancelaste o dejaste vencer varias reservas seguidas. Espera unos minutos para volver a reservar.",
   RATE_LIMIT_EXCEEDED:
     "Realizaste demasiadas solicitudes seguidas. Espera unos segundos e inténtalo nuevamente.",
 };

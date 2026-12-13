@@ -50,6 +50,8 @@ type Store interface {
 	RegisterComprobanteTx(ctx context.Context, params RegisterComprobanteParams) (UploadComprobanteResponse, error)
 
 	ListJugadorReservas(ctx context.Context, jugadorID uuid.UUID, filter ListJugadorReservasFilter) ([]JugadorReservaItem, int, time.Time, error)
+	SetReservaPapeleraJugador(ctx context.Context, jugadorID, reservaID uuid.UUID, enPapelera bool) error
+	LimpiarHistorialJugador(ctx context.Context, jugadorID uuid.UUID) (int, error)
 	GetJugadorReservaDetail(ctx context.Context, reservaID uuid.UUID) (JugadorReservaDetail, time.Time, error)
 	CreateResenaTx(ctx context.Context, in CreateResenaParams) (ResenaCreada, string, error)
 	GetComprobanteAccess(ctx context.Context, comprobanteID uuid.UUID) (ComprobanteAccessRecord, error)
@@ -62,6 +64,7 @@ type Store interface {
 	CreateBloqueoTx(ctx context.Context, in CreateBloqueoTxInput) (DuenoReservaDetail, error)
 	GetDuenoReservaDetail(ctx context.Context, complejoID, reservaID uuid.UUID) (DuenoReservaDetail, error)
 	GetDuenoReservaByQR(ctx context.Context, complejoID uuid.UUID, codigoQR string) (DuenoReservaDetail, error)
+	CobrarSaldoTx(ctx context.Context, complejoID, reservaID, actorID uuid.UUID, metodo string) (DuenoReservaDetail, error)
 	CheckinReservaTx(ctx context.Context, complejoID, reservaID, duenoUserID uuid.UUID, metodoPagoSaldo string) (DuenoReservaDetail, error)
 	MarkNoShowTx(ctx context.Context, complejoID, reservaID, duenoUserID uuid.UUID, motivo string) (DuenoReservaDetail, error)
 	CancelReservaJugadorTx(ctx context.Context, jugadorID, reservaID uuid.UUID, motivo string) (JugadorReservaDetail, error)
@@ -166,6 +169,10 @@ func (r *PostgresRepository) CreateHoldTx(ctx context.Context, in CreateHoldTxIn
 	dbNow := complejo.DBNow
 	if !isSuscripcionVigente(complejo, dbNow) {
 		return CreateHoldTxOutput{}, ErrComplejoNoDisponible
+	}
+
+	if err := verificarLimitesHoldTx(ctx, tx, in.JugadorID, dbNow); err != nil {
+		return CreateHoldTxOutput{}, err
 	}
 
 	cancha, err := getActiveCancha(ctx, tx, complejo.ID, in.CanchaID)
@@ -293,12 +300,12 @@ func (r *PostgresRepository) CreateHoldTx(ctx context.Context, in CreateHoldTxIn
 			created_at`
 
 	var (
-		reservaID               uuid.UUID
-		inicioDB, finDB         time.Time
-		terminosAceptadosAt     time.Time
-		terminosGlobalesSaved   *string
-		holdExpiraAt            *time.Time
-		createdAt               time.Time
+		reservaID             uuid.UUID
+		inicioDB, finDB       time.Time
+		terminosAceptadosAt   time.Time
+		terminosGlobalesSaved *string
+		holdExpiraAt          *time.Time
+		createdAt             time.Time
 	)
 
 	err = tx.QueryRow(ctx, insertReservaSQL,
@@ -386,22 +393,22 @@ func (r *PostgresRepository) CreateHoldTx(ctx context.Context, in CreateHoldTxIn
 	}
 
 	resumen := ReservaResumen{
-		ID:                  reservaID,
-		ComplejoID:          complejo.ID,
-		ComplejoNombre:      complejo.Nombre,
-		CanchaID:            cancha.ID,
-		CanchaNombre:        cancha.Nombre,
-		JugadorID:           in.JugadorID,
-		Origen:              OrigenApp,
-		Estado:              estado,
-		ModalidadPago:       pricing.ModalidadPago,
-		Inicio:              inicioDB.In(limaLocation),
-		Fin:                 finDB.In(limaLocation),
-		DuracionMin:         pricing.DuracionMin,
-		CuponID:             cuponID,
-		PrecioBase:          pricing.PrecioBase,
-		MontoDescuento:      pricing.MontoDescuento,
-		MontoTotal:          pricing.MontoTotal,
+		ID:                      reservaID,
+		ComplejoID:              complejo.ID,
+		ComplejoNombre:          complejo.Nombre,
+		CanchaID:                cancha.ID,
+		CanchaNombre:            cancha.Nombre,
+		JugadorID:               in.JugadorID,
+		Origen:                  OrigenApp,
+		Estado:                  estado,
+		ModalidadPago:           pricing.ModalidadPago,
+		Inicio:                  inicioDB.In(limaLocation),
+		Fin:                     finDB.In(limaLocation),
+		DuracionMin:             pricing.DuracionMin,
+		CuponID:                 cuponID,
+		PrecioBase:              pricing.PrecioBase,
+		MontoDescuento:          pricing.MontoDescuento,
+		MontoTotal:              pricing.MontoTotal,
 		MontoAdelanto:           pricing.MontoAdelanto,
 		SaldoPendiente:          pricing.SaldoPendiente,
 		TerminosAceptadosAt:     terminosAceptadosAt.In(limaLocation),
@@ -701,11 +708,12 @@ func (r *PostgresRepository) ListJugadorReservas(ctx context.Context, jugadorID 
 		SELECT COUNT(*), NOW()
 		FROM reservas
 		WHERE jugador_id = $1
-		  AND ($2::varchar IS NULL OR estado = $2)`
+		  AND ($2::varchar IS NULL OR estado = $2)
+		  AND (papelera_jugador_at IS NOT NULL) = $3`
 
 	var total int
 	var dbNow time.Time
-	if err := r.pool.QueryRow(ctx, countSQL, jugadorID, estadoParam).Scan(&total, &dbNow); err != nil {
+	if err := r.pool.QueryRow(ctx, countSQL, jugadorID, estadoParam, filter.Papelera).Scan(&total, &dbNow); err != nil {
 		return nil, 0, time.Time{}, fmt.Errorf("error contando reservas del jugador: %w", err)
 	}
 	if total == 0 {
@@ -732,16 +740,18 @@ func (r *PostgresRepository) ListJugadorReservas(ctx context.Context, jugadorID 
 			r.hold_expira_at,
 			r.por_validar_desde,
 			CASE WHEN r.estado IN ('CONFIRMADA', 'COMPLETADA') THEN r.codigo_qr ELSE NULL END,
-			r.created_at
+			r.created_at,
+			r.papelera_jugador_at
 		FROM reservas r
 		INNER JOIN complejos c ON c.id = r.complejo_id
 		INNER JOIN canchas ca ON ca.id = r.cancha_id
 		WHERE r.jugador_id = $1
 		  AND ($2::varchar IS NULL OR r.estado = $2)
-		ORDER BY r.created_at DESC, r.id DESC
+		  AND (r.papelera_jugador_at IS NOT NULL) = $5
+		ORDER BY COALESCE(r.papelera_jugador_at, r.created_at) DESC, r.id DESC
 		LIMIT $3 OFFSET $4`
 
-	rows, err := r.pool.Query(ctx, listSQL, jugadorID, estadoParam, filter.Limit, filter.Offset)
+	rows, err := r.pool.Query(ctx, listSQL, jugadorID, estadoParam, filter.Limit, filter.Offset, filter.Papelera)
 	if err != nil {
 		return nil, 0, time.Time{}, fmt.Errorf("error listando reservas del jugador: %w", err)
 	}
@@ -755,6 +765,7 @@ func (r *PostgresRepository) ListJugadorReservas(ctx context.Context, jugadorID 
 			holdExpiraAt    *time.Time
 			porValidarDesde *time.Time
 			createdAt       time.Time
+			papeleraAt      *time.Time
 		)
 		if err := rows.Scan(
 			&item.ID,
@@ -776,6 +787,7 @@ func (r *PostgresRepository) ListJugadorReservas(ctx context.Context, jugadorID 
 			&porValidarDesde,
 			&item.CodigoQR,
 			&createdAt,
+			&papeleraAt,
 		); err != nil {
 			return nil, 0, time.Time{}, fmt.Errorf("error escaneando reserva del jugador: %w", err)
 		}
@@ -784,6 +796,7 @@ func (r *PostgresRepository) ListJugadorReservas(ctx context.Context, jugadorID 
 		item.Fin = finDB.In(limaLocation)
 		item.DuracionMin = int(finDB.Sub(inicioDB) / time.Minute)
 		item.HoldExpiraAt = toLimaPtr(holdExpiraAt)
+		item.PapeleraAt = toLimaPtr(papeleraAt)
 		item.PorValidarDesde = toLimaPtr(porValidarDesde)
 		item.CreatedAt = createdAt.In(limaLocation)
 		items = append(items, item)

@@ -348,22 +348,22 @@ type CreateReservaRequest struct {
 
 // ReservaResumen contiene los datos principales de la reserva creada con Hold.
 type ReservaResumen struct {
-	ModalidadPago       string     `json:"modalidad_pago"`
-	ID                  uuid.UUID  `json:"id"`
-	ComplejoID          uuid.UUID  `json:"complejo_id"`
-	ComplejoNombre      string     `json:"complejo_nombre"`
-	CanchaID            uuid.UUID  `json:"cancha_id"`
-	CanchaNombre        string     `json:"cancha_nombre"`
-	JugadorID           uuid.UUID  `json:"jugador_id"`
-	Origen              string     `json:"origen"`
-	Estado              string     `json:"estado"`
-	Inicio              time.Time  `json:"inicio"`
-	Fin                 time.Time  `json:"fin"`
-	DuracionMin         int        `json:"duracion_min"`
-	CuponID             *uuid.UUID `json:"cupon_id,omitempty"`
-	PrecioBase          float64    `json:"precio_base"`
-	MontoDescuento      float64    `json:"monto_descuento"`
-	MontoTotal          float64    `json:"monto_total"`
+	ModalidadPago           string     `json:"modalidad_pago"`
+	ID                      uuid.UUID  `json:"id"`
+	ComplejoID              uuid.UUID  `json:"complejo_id"`
+	ComplejoNombre          string     `json:"complejo_nombre"`
+	CanchaID                uuid.UUID  `json:"cancha_id"`
+	CanchaNombre            string     `json:"cancha_nombre"`
+	JugadorID               uuid.UUID  `json:"jugador_id"`
+	Origen                  string     `json:"origen"`
+	Estado                  string     `json:"estado"`
+	Inicio                  time.Time  `json:"inicio"`
+	Fin                     time.Time  `json:"fin"`
+	DuracionMin             int        `json:"duracion_min"`
+	CuponID                 *uuid.UUID `json:"cupon_id,omitempty"`
+	PrecioBase              float64    `json:"precio_base"`
+	MontoDescuento          float64    `json:"monto_descuento"`
+	MontoTotal              float64    `json:"monto_total"`
 	MontoAdelanto           float64    `json:"monto_adelanto"`
 	SaldoPendiente          float64    `json:"saldo_pendiente"`
 	TerminosAceptadosAt     time.Time  `json:"terminos_aceptados_at"`
@@ -433,9 +433,10 @@ type EvidenciaStream struct {
 
 // ListJugadorReservasFilter filtra el listado paginado de reservas del jugador autenticado.
 type ListJugadorReservasFilter struct {
-	Estado string
-	Limit  int
-	Offset int
+	Estado   string
+	Papelera bool
+	Limit    int
+	Offset   int
 }
 
 // JugadorReservaItem resume una reserva en GET /api/v1/jugador/reservas.
@@ -461,6 +462,8 @@ type JugadorReservaItem struct {
 	PorValidarDesde       *time.Time `json:"por_validar_desde,omitempty"`
 	CodigoQR              *string    `json:"codigo_qr,omitempty"`
 	CreatedAt             time.Time  `json:"created_at"`
+	PapeleraAt            *time.Time `json:"papelera_at,omitempty"`
+	PapeleraEliminaAt     *time.Time `json:"papelera_elimina_at,omitempty"`
 }
 
 // JugadorReservasListResponse envuelve el listado paginado de reservas del jugador.
@@ -641,6 +644,9 @@ type DuenoReservasListResponse struct {
 
 // DuenoReservaDetail entrega la vista completa de una reserva para operaciones del dueño.
 type DuenoReservaDetail struct {
+	ResponsableLlegada     *string           `json:"responsable_llegada,omitempty"`
+	ResponsableCobro       *string           `json:"responsable_cobro,omitempty"`
+	AdelantoRecibido       float64           `json:"adelanto_recibido"`
 	FaltasComplejo         int               `json:"-"`
 	ID                     uuid.UUID         `json:"id"`
 	ComplejoID             uuid.UUID         `json:"complejo_id"`

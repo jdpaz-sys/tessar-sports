@@ -486,9 +486,10 @@ func (s *Service) ListJugadorReservas(ctx context.Context, jugadorID uuid.UUID, 
 	}
 
 	normalized := ListJugadorReservasFilter{
-		Estado: estado,
-		Limit:  limit,
-		Offset: filter.Offset,
+		Estado:   estado,
+		Papelera: filter.Papelera,
+		Limit:    limit,
+		Offset:   filter.Offset,
 	}
 
 	items, total, serverNow, err := s.repo.ListJugadorReservas(ctx, jugadorID, normalized)
@@ -675,4 +676,15 @@ func parseISO8601(raw string) (time.Time, error) {
 
 func detectAllowedImageMIME(data []byte) (mimeType string, ext string, ok bool) {
 	return db.DetectAllowedImageMIME(data)
+}
+
+// MoverReservaPapelera oculta (o restaura) una reserva terminal de la vista del jugador.
+// No afecta el historial del dueño.
+func (s *Service) MoverReservaPapelera(ctx context.Context, jugadorID, reservaID uuid.UUID, enPapelera bool) error {
+	return s.repo.SetReservaPapeleraJugador(ctx, jugadorID, reservaID, enPapelera)
+}
+
+// LimpiarHistorialJugador envía a la papelera todas las reservas terminales visibles del jugador.
+func (s *Service) LimpiarHistorialJugador(ctx context.Context, jugadorID uuid.UUID) (int, error) {
+	return s.repo.LimpiarHistorialJugador(ctx, jugadorID)
 }

@@ -29,7 +29,8 @@ func (h *Handler) RegisterRecepcionistaRoutes(r chi.Router) {
 	r.Get("/reservas/{reservaID}", h.handleGetDuenoReservaDetail)
 	r.Post("/reservas/{reservaID}/aprobar", h.handleAprobarComprobante)
 	r.Post("/reservas/{reservaID}/rechazar", h.handleRechazarComprobante)
-	r.Post("/reservas/{reservaID}/checkin", h.handleCheckinReserva)
+	r.Post("/reservas/{reservaID}/checkin", h.handleLlegadaOCobro(false))
+	r.Post("/reservas/{reservaID}/cobrar-saldo", h.handleLlegadaOCobro(true))
 	r.Post("/reservas/{reservaID}/no-show", h.handleMarkNoShow)
 	r.Post("/bloqueos", h.handleCreateBloqueo)
 }
@@ -245,30 +246,32 @@ func (h *Handler) handleGetDuenoReservaByQR(w http.ResponseWriter, r *http.Reque
 	writeReservaOperativa(w, r, http.StatusOK, res)
 }
 
-func (h *Handler) handleCheckinReserva(w http.ResponseWriter, r *http.Request) {
-	user, complejoID, ok := duenoActorFromRequest(w, r)
-	if !ok {
-		return
-	}
+func (h *Handler) handleLlegadaOCobro(soloCobro bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user, complejoID, ok := duenoActorFromRequest(w, r)
+		if !ok {
+			return
+		}
 
-	reservaID, ok := parseReservaIDParam(w, r)
-	if !ok {
-		return
-	}
+		reservaID, ok := parseReservaIDParam(w, r)
+		if !ok {
+			return
+		}
 
-	var req CheckinRequest
-	if err := apphttp.DecodeOptionalJSON(w, r, &req); err != nil {
-		apphttp.WriteError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
-		return
-	}
+		var req CheckinRequest
+		if err := apphttp.DecodeOptionalJSON(w, r, &req); err != nil {
+			apphttp.WriteError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+			return
+		}
 
-	res, err := h.service.CheckinReserva(r.Context(), complejoID, reservaID, user.UserID, req)
-	if err != nil {
-		h.writeServiceError(w, r, "dueno_checkin_reserva_error", err)
-		return
-	}
+		res, err := h.service.RegistrarLlegadaOCobro(r.Context(), complejoID, reservaID, user.UserID, req, soloCobro)
+		if err != nil {
+			h.writeServiceError(w, r, "operacion_llegada_cobro_error", err)
+			return
+		}
 
-	writeReservaOperativa(w, r, http.StatusOK, res)
+		writeReservaOperativa(w, r, http.StatusOK, res)
+	}
 }
 
 func (h *Handler) handleMarkNoShow(w http.ResponseWriter, r *http.Request) {
@@ -467,4 +470,38 @@ func writeReservaOperativa(w http.ResponseWriter, r *http.Request, status int, r
 		FaltasComplejo:     res.FaltasComplejo,
 		AlertaFaltas:       res.FaltasComplejo >= 4,
 	})
+}
+
+// handlePapeleraJugador mueve a la papelera (true) o restaura (false) una reserva del jugador.
+func (h *Handler) handlePapeleraJugador(enPapelera bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user, ok := apphttp.AuthUserFromContext(r.Context())
+		if !ok {
+			apphttp.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Autenticación requerida")
+			return
+		}
+		reservaID, ok := parseReservaIDParam(w, r)
+		if !ok {
+			return
+		}
+		if err := h.service.MoverReservaPapelera(r.Context(), user.UserID, reservaID, enPapelera); err != nil {
+			h.writeServiceError(w, r, "jugador_papelera_error", err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (h *Handler) handleLimpiarHistorialJugador(w http.ResponseWriter, r *http.Request) {
+	user, ok := apphttp.AuthUserFromContext(r.Context())
+	if !ok {
+		apphttp.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Autenticación requerida")
+		return
+	}
+	n, err := h.service.LimpiarHistorialJugador(r.Context(), user.UserID)
+	if err != nil {
+		h.writeServiceError(w, r, "jugador_limpiar_historial_error", err)
+		return
+	}
+	apphttp.WriteJSON(w, http.StatusOK, map[string]int{"movidas": n})
 }

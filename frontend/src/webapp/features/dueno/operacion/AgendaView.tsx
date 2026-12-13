@@ -26,7 +26,7 @@ function TurnoAgenda({ turno, dueno, abrir }: {
   const validar = turno.estado === "POR_VALIDAR";
   const confirmada = turno.estado === "CONFIRMADA";
   const completada = turno.estado === "COMPLETADA";
-  const saldo = !bloqueo && confirmada ? saldoPorCobrar(turno) : 0;
+  const saldo = !bloqueo && (confirmada || (completada && turno.checkin_at)) ? saldoPorCobrar(turno) : 0;
   const estado = bloqueo ? (confirmada ? "Bloqueo activo" : "Bloqueo liberado") : labelsEstadoReserva[turno.estado];
   const titulo = bloqueo ? turno.motivo_bloqueo || "Horario bloqueado"
     : turno.cliente_externo_nombre || turno.jugador_nombre || "Nombre sin registrar";
