@@ -177,7 +177,7 @@ func LoadConfig() (Config, error) {
 		errs = append(errs, "GEOCODER_BASE_URL debe ser una URL HTTP/HTTPS válida")
 	}
 
-	geocoderUserAgent := getEnvOrDefault("GEOCODER_USER_AGENT", "FutbolDigibytePeru/1.0")
+	geocoderUserAgent := getEnvOrDefault("GEOCODER_USER_AGENT", "TessarSports/1.0")
 	uploadDir := getEnvOrDefault("UPLOAD_DIR", "./uploads")
 
 	vapidPublicKey := strings.TrimSpace(os.Getenv("VAPID_PUBLIC_KEY"))

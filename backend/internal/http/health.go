@@ -61,7 +61,7 @@ func NewHealthHandler(pgPool *pgxpool.Pool, valkey *redis.Client, logger *slog.L
 
 		WriteRawJSON(w, statusCode, HealthResponse{
 			Status:    overall,
-			Service:   "futbol-digibyte-api",
+			Service:   "tessar-sports-api",
 			Checks:    checks,
 			Timestamp: time.Now().UTC().Format(time.RFC3339),
 		})

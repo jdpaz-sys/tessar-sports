@@ -1,6 +1,7 @@
 package apphttp
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -27,6 +28,28 @@ func TestTrustedClientIPIgnoresUntrustedForwarding(t *testing.T) {
 				t.Errorf("IP = %s, esperada %s", ip, tc.want)
 			}
 		})).ServeHTTP(httptest.NewRecorder(), r)
+	}
+}
+
+func TestHealthDegraded(t *testing.T) {
+	mux := NewRouter(RouterConfig{HealthHandler: NewHealthHandler(nil, nil, nil)})
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("HTTP = %d, esperado %d", w.Code, http.StatusServiceUnavailable)
+	}
+
+	var body HealthResponse
+	if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
+		t.Fatalf("respuesta de salud inválida: %v", err)
+	}
+	if body.Service != "tessar-sports-api" || body.Status != "degraded" {
+		t.Errorf("identidad o estado inesperados: %+v", body)
+	}
+	if body.Checks["postgres"] != "error" || body.Checks["valkey"] != "error" {
+		t.Errorf("estado inesperado de dependencias: %v", body.Checks)
 	}
 }
 

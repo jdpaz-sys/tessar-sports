@@ -74,11 +74,15 @@ func TestLoadConfigValid(t *testing.T) {
 	t.Setenv("JWT_SECRET", "0123456789abcdef0123456789abcdef")
 	t.Setenv("CREDENTIALS_ENCRYPTION_KEY", testValidEncKeyHex)
 	t.Setenv("PORT", "8081")
+	t.Setenv("GEOCODER_USER_AGENT", "")
 	t.Setenv("CORS_ALLOWED_ORIGINS", "http://localhost:3000, https://app.digibyte.pe")
 
 	cfg, err := LoadConfig()
 	if err != nil {
 		t.Fatalf("LoadConfig válido falló: %v", err)
+	}
+	if cfg.GeocoderUserAgent != "TessarSports/1.0" {
+		t.Errorf("GeocoderUserAgent = %q, esperado TessarSports/1.0", cfg.GeocoderUserAgent)
 	}
 	if cfg.Port != "8081" {
 		t.Errorf("Port = %q, esperado 8081", cfg.Port)
@@ -92,6 +96,19 @@ func TestLoadConfigValid(t *testing.T) {
 	if cfg.PushEnabled {
 		t.Errorf("PushEnabled debía ser false cuando faltan claves VAPID")
 	}
+
+	t.Run("User-Agent configurado", func(t *testing.T) {
+		const customUserAgent = "CustomGeocoderClient/2.0"
+		t.Setenv("GEOCODER_USER_AGENT", customUserAgent)
+
+		cfg, err := LoadConfig()
+		if err != nil {
+			t.Fatalf("LoadConfig falló con User-Agent configurado: %v", err)
+		}
+		if cfg.GeocoderUserAgent != customUserAgent {
+			t.Errorf("GeocoderUserAgent = %q, esperado %q", cfg.GeocoderUserAgent, customUserAgent)
+		}
+	})
 }
 
 func TestLoadConfigVAPIDAndCORSNormalization(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 
 const (
 	DefaultGeocoderBaseURL   = "https://nominatim.openstreetmap.org"
-	DefaultGeocoderUserAgent = "FutbolDigibytePeru/1.0"
+	DefaultGeocoderUserAgent = "TessarSports/1.0"
 	GeocoderHTTPTimeout      = 4 * time.Second
 
 	ReverseCacheTTL    = 24 * time.Hour

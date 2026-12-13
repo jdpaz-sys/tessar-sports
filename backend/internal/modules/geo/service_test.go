@@ -416,10 +416,9 @@ func TestReverseGeocode_ValkeyCacheMissAndHit_Rounding5Decimals(t *testing.T) {
 	store := newFakeGeoStore()
 
 	svc := geo.NewService(store, cache, geo.ServiceConfig{
-		GeocoderBaseURL:   "https://geocoder.test",
-		HTTPClient:        &http.Client{Transport: geocoderTransport},
-		GeocoderUserAgent: "FutbolDigibytePeru/1.0",
-		Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+		GeocoderBaseURL: "https://geocoder.test",
+		HTTPClient:      &http.Client{Transport: geocoderTransport},
+		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 
 	ctx := context.Background()
@@ -435,8 +434,8 @@ func TestReverseGeocode_ValkeyCacheMissAndHit_Rounding5Decimals(t *testing.T) {
 	if externalHits.Load() != 1 {
 		t.Fatalf("externalHits = %d, esperado 1", externalHits.Load())
 	}
-	if capturedUA != "FutbolDigibytePeru/1.0" {
-		t.Errorf("User-Agent enviado = %q, esperado FutbolDigibytePeru/1.0", capturedUA)
+	if capturedUA != "TessarSports/1.0" {
+		t.Errorf("User-Agent enviado = %q, esperado TessarSports/1.0", capturedUA)
 	}
 	if capturedLat != "-11.10670" || capturedLon != "-77.60880" {
 		t.Errorf("coordenadas enviadas al geocoder = (%s, %s), esperado (-11.10670, -77.60880)", capturedLat, capturedLon)
