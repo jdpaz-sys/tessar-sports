@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# Fútbol Digibyte Perú — Alta, Recuperación Idempotente y Respaldo Super Admin
+# Tessar Sports — Alta, Recuperación Idempotente y Respaldo Super Admin
 # Uso:
 #   ./scripts/admin-ensure.sh           -> Crea o recupera la cuenta SUPER_ADMIN
 #   ./scripts/admin-ensure.sh --backup  -> Respalda tablas críticas en backups/

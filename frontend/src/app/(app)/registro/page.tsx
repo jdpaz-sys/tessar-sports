@@ -7,7 +7,7 @@ import { SITE_CONFIG } from "@/shared/site-config";
 export const metadata: Metadata = {
   title: "Registro de Jugador",
   description:
-    "Crea tu cuenta de jugador para separar canchas sintéticas y recibir tu pase QR.",
+    "Crea tu cuenta de jugador para reservar canchas deportivas y recibir tu pase QR.",
 };
 
 export default function RegistroPage() {

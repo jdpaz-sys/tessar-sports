@@ -1199,7 +1199,7 @@ export function ClosingLaunchSection({
           </div>
 
           <div className="mt-6 text-xs text-white/45">
-            © 2026 {SITE_CONFIG.name} · Desarrollado por {SITE_CONFIG.organization}. Todos los derechos reservados.
+            © 2026 {SITE_CONFIG.name} · Un producto de {SITE_CONFIG.organization}
           </div>
         </footer>
       </div>

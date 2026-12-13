@@ -1,5 +1,7 @@
 # Síntesis Operativa de Requisitos — SRS v0.1
 
+> **Documento histórico.** Requisitos del SRS original. RN-11 y RN-14 describen propuestas históricas. La API implementa revisión manual y la migración 000003 impide registrar reembolso pendiente. Ver la [guía vigente del portal](../../frontend/src/webapp/README.md) para los accesos por rol.
+
 Fuente de verdad: `docs/srs/SRS - APK Móvil Fútbol - Digibyte Perú (v0.1).pdf` (SaaS B2B2C multi-inquilino con despliegue inicial en Huacho y escalable a otras ciudades).
 
 ## 1. Roles y 5 Pilares de Autogestión

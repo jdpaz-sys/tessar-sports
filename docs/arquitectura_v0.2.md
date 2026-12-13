@@ -1,5 +1,7 @@
 # Contrato Técnico de Arquitectura — Fútbol Digibyte Perú (v0.2)
 
+> **Documento histórico.** Diseño inicial. Caddy, S3/MinIO, MapLibre y webhooks figuran como objetivos. El Compose actual levanta PostgreSQL/PostGIS y Valkey. La web usa Leaflet y la API guarda archivos en disco. Ver la [guía vigente de Tessar Sports](../README.md).
+
 Contrato definitivo que traduce el SRS v0.1 en una arquitectura desacoplada, plana y operable en producción con bajo costo operativo.
 
 ## 1. Stack Tecnológico Acordado

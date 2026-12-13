@@ -1,5 +1,7 @@
 # Estado del Proyecto — Fútbol Digibyte Perú (v0.1)
 
+> **Documento histórico.** Bitácora del 27 de noviembre. Las fases y el «siguiente paso» de abajo corresponden a ese corte. El portal y los paneles ya existen. Ver la [guía vigente de Tessar Sports](../README.md).
+
 - **Fase actual:** **Fase 4A (Landing Page 100% cerrada)** en `develop` — **Backend 100% cerrado** (`v0.3-backend-100`). Lista para iniciar **Fase 4B** (WebApp operativa).
 - **Autor:** Juan David Paz Pastor (Digibyte Perú)
 - **Última actualización:** 2026-11-27

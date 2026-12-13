@@ -11,7 +11,7 @@ export const SITE_CONFIG = {
   organization: "Tessar Studio",
   regionLaunch: "Huacho y expandiéndose",
   description:
-    "Separa tu cancha sintética en segundos, paga tu adelanto con Yape o Plin y entra directo a jugar con tu pase QR.",
+    "Explora complejos deportivos, consulta horarios y reserva tu cancha. Si la sede solicita adelanto, paga directamente al complejo.",
   apiBaseUrl:
     process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api/v1",
   routes: {

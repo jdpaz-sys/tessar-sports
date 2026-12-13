@@ -1,7 +1,7 @@
 {
   "name": "Tessar Sports",
   "short_name": "Tessar Sports",
-  "description": "Reserva canchas sintéticas en tiempo real, congela tu horario al instante y valida tu ingreso con código QR.",
+  "description": "Explora instalaciones deportivas, consulta la disponibilidad de canchas y gestiona tus reservas.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -33,7 +33,7 @@ export const metadata: Metadata = {
     process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"
   ),
   title: {
-    default: `${SITE_CONFIG.name} — Reserva canchas sintéticas en segundos`,
+    default: `${SITE_CONFIG.name} — Reserva canchas deportivas`,
     template: `%s · ${SITE_CONFIG.name}`,
   },
   description: SITE_CONFIG.description,
