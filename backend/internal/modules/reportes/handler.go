@@ -9,7 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
 
-	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
+	apphttp "github.com/jdpaz-sys/tessar-sports/backend/internal/http"
 )
 
 // Handler expone los endpoints HTTP de reportes del dueño.

@@ -22,9 +22,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/auth"
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/suscripciones"
+	apphttp "github.com/jdpaz-sys/tessar-sports/backend/internal/http"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/modules/auth"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/modules/suscripciones"
 )
 
 type fakeRepo struct {

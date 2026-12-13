@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
+	apphttp "github.com/jdpaz-sys/tessar-sports/backend/internal/http"
 )
 
 // Handler expone los endpoints HTTP del módulo de autenticación bajo /api/v1/auth.

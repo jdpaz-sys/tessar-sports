@@ -25,10 +25,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/db"
-	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/complejos"
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/geo"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/db"
+	apphttp "github.com/jdpaz-sys/tessar-sports/backend/internal/http"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/modules/complejos"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/modules/geo"
 )
 
 const archivoMigracionB4 = "000007_autogestion_pago_saas_sunat"

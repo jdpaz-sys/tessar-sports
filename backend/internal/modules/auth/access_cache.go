@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
 
-	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
+	apphttp "github.com/jdpaz-sys/tessar-sports/backend/internal/http"
 )
 
 const accessStatePrefix = "auth:v2:user_state:"

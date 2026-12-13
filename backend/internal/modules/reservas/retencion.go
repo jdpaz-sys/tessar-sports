@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/db"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/db"
 )
 
 func (r *PostgresRepository) alertarValidacionDemorada(ctx context.Context, batch int) ([]PushMessage, error) {

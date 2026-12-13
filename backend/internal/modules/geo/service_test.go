@@ -24,8 +24,8 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/redis/go-redis/v9/maintnotifications"
 
-	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/geo"
+	apphttp "github.com/jdpaz-sys/tessar-sports/backend/internal/http"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/modules/geo"
 )
 
 // miniValkeyServer simula un servidor Valkey/Redis RESP2 en memoria

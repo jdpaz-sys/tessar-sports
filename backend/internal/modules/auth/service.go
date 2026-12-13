@@ -21,7 +21,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/crypto/argon2"
 
-	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
+	apphttp "github.com/jdpaz-sys/tessar-sports/backend/internal/http"
 )
 
 const (

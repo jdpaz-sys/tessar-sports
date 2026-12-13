@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
+	apphttp "github.com/jdpaz-sys/tessar-sports/backend/internal/http"
 )
 
 type recepcionista struct {

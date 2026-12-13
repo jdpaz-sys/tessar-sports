@@ -13,7 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/db"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/db"
 )
 
 const (

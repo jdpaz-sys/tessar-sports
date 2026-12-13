@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/db"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/db"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"

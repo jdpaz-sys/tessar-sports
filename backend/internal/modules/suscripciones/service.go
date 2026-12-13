@@ -15,7 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/auth"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/modules/auth"
 	"golang.org/x/sync/singleflight"
 )
 

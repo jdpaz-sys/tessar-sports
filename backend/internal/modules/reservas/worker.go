@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/db"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/db"
 )
 
 // PublicCacheInvalidator invalida de forma desacoplada la caché pública por slug en Valkey.

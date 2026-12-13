@@ -1,4 +1,4 @@
-module github.com/jdpaz-sys/futbol-digibyte-peru/backend
+module github.com/jdpaz-sys/tessar-sports/backend
 
 go 1.27.3
 

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
+	apphttp "github.com/jdpaz-sys/tessar-sports/backend/internal/http"
 )
 
 func (h *Handler) handleExportarResumen(w http.ResponseWriter, r *http.Request) {

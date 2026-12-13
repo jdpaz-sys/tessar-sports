@@ -19,12 +19,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/db"
-	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/auth"
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/complejos"
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/geo"
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/reportes"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/db"
+	apphttp "github.com/jdpaz-sys/tessar-sports/backend/internal/http"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/modules/auth"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/modules/complejos"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/modules/geo"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/modules/reportes"
 )
 
 func openPase2APostgres(t *testing.T) (context.Context, *pgxpool.Pool) {

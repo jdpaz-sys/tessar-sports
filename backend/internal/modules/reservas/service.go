@@ -15,9 +15,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/db"
-	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/auth"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/db"
+	apphttp "github.com/jdpaz-sys/tessar-sports/backend/internal/http"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/modules/auth"
 )
 
 var (

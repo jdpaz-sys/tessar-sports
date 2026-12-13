@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/db"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/db"
 )
 
 const solicitudJSON = `(to_jsonb(s) - 'comprobante_storage_key' - 'comprobante_sunat_pdf_key')

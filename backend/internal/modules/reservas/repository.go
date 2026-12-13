@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/modules/auth"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/modules/auth"
 )
 
 // CreateHoldTxInput encapsula los datos validados para crear un Hold atómico en PostgreSQL.

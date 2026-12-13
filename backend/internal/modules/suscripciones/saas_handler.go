@@ -18,8 +18,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/db"
-	apphttp "github.com/jdpaz-sys/futbol-digibyte-peru/backend/internal/http"
+	"github.com/jdpaz-sys/tessar-sports/backend/internal/db"
+	apphttp "github.com/jdpaz-sys/tessar-sports/backend/internal/http"
 )
 
 type errorSaaS struct {
