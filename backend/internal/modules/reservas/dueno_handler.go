@@ -54,11 +54,12 @@ func (h *Handler) listDuenoReservas(w http.ResponseWriter, r *http.Request, hist
 	fields := make(map[string]string)
 
 	filter := ListDuenoReservasFilter{
-		Historial:  historial,
-		FechaDesde: q.Get("fecha_desde"),
-		FechaHasta: q.Get("fecha_hasta"),
-		Estado:     q.Get("estado"),
-		Origen:     q.Get("origen"),
+		IncluirLlegadas: isRecepcionista(r) && q.Get("incluir_llegadas") == "true",
+		Historial:       historial,
+		FechaDesde:      q.Get("fecha_desde"),
+		FechaHasta:      q.Get("fecha_hasta"),
+		Estado:          q.Get("estado"),
+		Origen:          q.Get("origen"),
 	}
 
 	if rawCancha := strings.TrimSpace(q.Get("cancha_id")); rawCancha != "" {

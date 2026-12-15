@@ -53,7 +53,9 @@ function TurnoAgenda({ turno, dueno, abrir }: {
           {!bloqueo && <span className="rounded-full bg-white px-2 py-0.5 text-slate-700">{turno.origen === "EXTERNA" ? "Externa" : "App"}</span>}
         </span>
         {validar && <span className="block text-sm font-bold text-[#124696] underline">Revisar comprobante</span>}
-        {saldo > 0 && <span className="inline-block rounded-md bg-amber-100 px-2 py-1 text-xs font-bold tabular-nums text-amber-950">Por cobrar {formatSoles(saldo)}</span>}
+        {saldo > 0 && <span className="inline-block rounded-md bg-amber-100 px-2 py-1 text-xs font-bold tabular-nums text-amber-950">
+          {completada ? "Registrar cobro" : "Por cobrar"} {formatSoles(saldo)}
+        </span>}
       </button>
       {dueno && bloqueo && confirmada && (
         <div className="px-3 pb-3">
@@ -189,7 +191,6 @@ export function AgendaView() {
               <div className="px-1 py-2"><dt className="text-xs font-semibold">Bloqueos activos</dt><dd className="text-xl font-extrabold">{bloqueos.filter(({ estado }) => estado === "CONFIRMADA").length}</dd></div>
             </dl>
           )}
-          {!dueno && <p className="text-sm text-slate-700">La vista de recepción muestra reservas y bloqueos activos.</p>}
         </div>
       </header>
 

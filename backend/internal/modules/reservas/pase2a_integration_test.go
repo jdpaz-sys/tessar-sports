@@ -326,11 +326,23 @@ func TestPase2APostgresReservaYRecepcion(t *testing.T) {
 		t.Fatalf("altas concurrentes: %v", counts)
 	}
 	staffID := id(`SELECT usuario_id FROM recepcionistas_complejo WHERE complejo_id = $1 ORDER BY usuario_id LIMIT 1`, venue)
+	foreign := uuid.New()
+	reservasHandler := NewHandler(NewService(repo, nil, nil), nil, nil)
 	staffRouter := apphttp.NewRouter(apphttp.RouterConfig{
-		TokenParser: func(string) (apphttp.AuthUser, error) {
+		TokenParser: func(token string) (apphttp.AuthUser, error) {
+			switch token {
+			case "jugador":
+				return apphttp.AuthUser{UserID: player, Rol: apphttp.RoleJugador}, nil
+			case "otra-sede":
+				return apphttp.AuthUser{UserID: staffID, Rol: apphttp.RoleRecepcionista, ComplejoID: &foreign}, nil
+			case "owner":
+				return apphttp.AuthUser{UserID: owner, Rol: apphttp.RoleDueno, ComplejoID: &venue}, nil
+			}
 			return apphttp.AuthUser{UserID: staffID, Rol: apphttp.RoleRecepcionista, ComplejoID: &venue}, nil
 		},
-		MountRecepcionista: NewHandler(NewService(repo, nil, nil), nil, nil).RegisterRecepcionistaRoutes,
+		TenantChecker:      apphttp.NewPostgresTenantChecker(pool),
+		MountDueno:         reservasHandler.RegisterDuenoRoutes,
+		MountRecepcionista: reservasHandler.RegisterRecepcionistaRoutes,
 	})
 	mark := func(booking uuid.UUID) int {
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/recepcionista/reservas/"+booking.String()+"/no-show", nil).WithContext(ctx)
@@ -551,12 +563,33 @@ func TestPase2APostgresReservaYRecepcion(t *testing.T) {
 				t.Fatalf("llegada en %s: %v", estado, err)
 			}
 		}
-		booking := closedBooking(120*time.Hour, false)
+		courtReception := id(`INSERT INTO canchas (complejo_id, nombre, modalidad) VALUES ($1, 'Cancha recepción', '7v7') RETURNING id`, venue)
 		qr := uuid.NewString()
-		exec(`UPDATE reservas SET codigo_qr=$2,monto_adelanto=40,saldo_pendiente=60 WHERE id=$1`, booking, qr)
+		startReception := now.Add(15 * time.Minute).Truncate(time.Microsecond)
+		booking := id(`INSERT INTO reservas (complejo_id, cancha_id, jugador_id, origen, estado, rango_horario,
+			terminos_aceptados_at, precio_base, monto_total, monto_adelanto, saldo_pendiente, codigo_qr)
+			VALUES ($1,$2,$3,'APP','CONFIRMADA',tstzrange($4,$5,'[)'),NOW(),100,100,60,40,$6) RETURNING id`,
+			venue, courtReception, player, startReception, startReception.Add(time.Hour), qr)
 		exec(`INSERT INTO comprobantes_pago (reserva_id,complejo_id,metodo_pago_id,estado_revision,monto_declarado,monto_conciliado)
-              VALUES ($1,$2,$3,'APROBADO',40,40),($1,$2,$3,'PENDIENTE',20,20)`, booking, venue, method)
-		foreign := uuid.New()
+              VALUES ($1,$2,$3,'APROBADO',60,60),($1,$2,$3,'PENDIENTE',20,20)`, booking, venue, method)
+		const lista = "/api/v1/recepcionista/reservas"
+		detalle := lista + "/" + booking.String()
+		cobrar := detalle + "/cobrar-saldo"
+		request := func(method, path, token, body string) *httptest.ResponseRecorder {
+			req := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+			req.Header.Set("Authorization", "Bearer "+token)
+			w := httptest.NewRecorder()
+			staffRouter.ServeHTTP(w, req)
+			return w
+		}
+		readDetail := func(w *httptest.ResponseRecorder) DuenoReservaDetail {
+			t.Helper()
+			var env struct{ Data DuenoReservaDetail }
+			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &env) != nil {
+				t.Fatalf("detalle HTTP: %d %s", w.Code, w.Body.String())
+			}
+			return env.Data
+		}
 		if _, err := repo.GetDuenoReservaByQR(ctx, foreign, qr); !errors.Is(err, ErrReservaNotFound) {
 			t.Fatalf("QR de otra sede: %v", err)
 		}
@@ -566,9 +599,14 @@ func TestPase2APostgresReservaYRecepcion(t *testing.T) {
 		if _, err := repo.CobrarSaldoTx(ctx, venue, booking, staffID, "YAPE"); !errors.Is(err, ErrInvalidReservaState) {
 			t.Fatalf("cobro antes de llegada: %v", err)
 		}
-		arrived, err := repo.CheckinReservaTx(ctx, venue, booking, staffID, "")
-		if err != nil || arrived.CheckinAt == nil || arrived.ResponsableLlegada == nil || arrived.SaldoPagadoAt != nil || arrived.MetodoPagoSaldo != nil || arrived.AdelantoRecibido != 40 {
-			t.Fatalf("llegada con saldo abierto: %+v %v", arrived, err)
+		ficha := readDetail(request(http.MethodGet, lista+"/qr/"+qr, "staff", ""))
+		if ficha.SaldoPorCobrar != 40 || ficha.SaldoCobrado != 0 || ficha.MontoTotal != 100 || ficha.AdelantoRecibido != 60 {
+			t.Fatalf("QR antes de llegada: %+v", ficha)
+		}
+		arrived := readDetail(request(http.MethodPost, detalle+"/checkin", "staff", ""))
+		if arrived.CheckinAt == nil || arrived.ResponsableLlegada == nil || arrived.SaldoPagadoAt != nil ||
+			arrived.MetodoPagoSaldo != nil || arrived.AdelantoRecibido != 60 || arrived.SaldoPorCobrar != 40 || arrived.SaldoCobrado != 0 {
+			t.Fatalf("llegada con saldo abierto: %+v", arrived)
 		}
 		if _, err := repo.CheckinReservaTx(ctx, venue, booking, staffID, "YAPE"); !errors.Is(err, ErrInvalidReservaState) {
 			t.Fatalf("llegada repetida: %v", err)
@@ -578,41 +616,74 @@ func TestPase2APostgresReservaYRecepcion(t *testing.T) {
 		}
 		verify := func(pendiente, cobrado float64) {
 			t.Helper()
-			agg, err := reportes.NewRepository(pool).GetPeriodoTotals(ctx, venue, now.Add(-121*time.Hour), now.Add(-119*time.Hour))
-			if err != nil || agg.Finanzas.AdelantosCobrados != 40 || agg.Finanzas.SaldosPendientesPorCobrar != pendiente || agg.Finanzas.SaldosCobrados != cobrado {
+			agg, err := reportes.NewRepository(pool).GetPeriodoTotals(ctx, venue, startReception, startReception.Add(time.Microsecond))
+			if err != nil || agg.Finanzas.IngresosConfirmadosTotal != 60+cobrado || agg.Finanzas.AdelantosCobrados != 60 ||
+				agg.Finanzas.SaldosPendientesPorCobrar != pendiente || agg.Finanzas.SaldosCobrados != cobrado {
 				t.Fatalf("reporte: %+v %v", agg.Finanzas, err)
 			}
 		}
-		verify(60, 0)
-		if _, err := repo.CobrarSaldoTx(ctx, foreign, booking, staffID, "YAPE"); !errors.Is(err, ErrReservaNotFound) {
-			t.Fatalf("cobro de otra sede: %v", err)
+		verify(40, 0)
+		fecha := arrived.Inicio.Format(time.DateOnly)
+		agenda := lista + "?fecha_desde=" + fecha + "&fecha_hasta=" + fecha
+		for _, caso := range []struct {
+			path, token string
+			presente    bool
+		}{
+			{agenda, "staff", false},
+			{agenda + "&incluir_llegadas=true", "staff", true},
+			{agenda + "&incluir_llegadas=true", "otra-sede", false},
+		} {
+			w := request(http.MethodGet, caso.path, caso.token, "")
+			if w.Code != http.StatusOK || strings.Contains(w.Body.String(), booking.String()) != caso.presente {
+				t.Fatalf("agenda (%s, %s): %d %s", caso.path, caso.token, w.Code, w.Body.String())
+			}
+		}
+		if w := request(http.MethodGet, lista+"?incluir_llegadas=true", "staff", ""); w.Code != http.StatusBadRequest {
+			t.Fatalf("agenda sin fecha: %d %s", w.Code, w.Body.String())
+		}
+		recuperada := readDetail(request(http.MethodGet, detalle, "staff", ""))
+		if recuperada.CheckinAt == nil || !recuperada.CheckinAt.Equal(*arrived.CheckinAt) ||
+			recuperada.SaldoPagadoAt != nil || recuperada.SaldoPorCobrar != 40 {
+			t.Fatalf("recuperación por ID: %+v", recuperada)
+		}
+		for token, status := range map[string]int{"otra-sede": http.StatusNotFound, "jugador": http.StatusForbidden} {
+			if w := request(http.MethodGet, detalle, token, ""); w.Code != status {
+				t.Fatalf("detalle con %s: %d %s", token, w.Code, w.Body.String())
+			}
+			if w := request(http.MethodPost, cobrar, token, `{"metodo_pago_saldo":"EFECTIVO"}`); w.Code != status {
+				t.Fatalf("cobro con %s: %d %s", token, w.Code, w.Body.String())
+			}
+		}
+		var llegadas, cobros int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE accion='CHECKIN_COMPLETADO'),
+			count(*) FILTER (WHERE accion='SALDO_COBRADO') FROM reserva_auditoria WHERE reserva_id=$1`, booking).
+			Scan(&llegadas, &cobros); err != nil || llegadas != 1 || cobros != 0 {
+			t.Fatalf("auditoría antes de cobrar: llegadas=%d cobros=%d %v", llegadas, cobros, err)
 		}
 		post := func(body string) int {
-			req := httptest.NewRequest(http.MethodPost, "/api/v1/recepcionista/reservas/"+booking.String()+"/cobrar-saldo", strings.NewReader(body)).WithContext(ctx)
-			req.Header.Set("Authorization", "Bearer staff")
-			w := httptest.NewRecorder()
-			staffRouter.ServeHTTP(w, req)
-			return w.Code
+			return request(http.MethodPost, cobrar, "staff", body).Code
 		}
 		if code := post(`{}`); code != 400 {
 			t.Fatalf("método obligatorio: %d", code)
 		}
 		results := make(chan int, 4)
 		for range cap(results) {
-			go func() { results <- post(`{"metodo_pago_saldo":"YAPE"}`) }()
+			go func() { results <- post(`{"metodo_pago_saldo":"EFECTIVO"}`) }()
 		}
 		for range cap(results) {
 			if code := <-results; code != 200 {
 				t.Fatalf("reintento cobro: %d", code)
 			}
 		}
-		if code := post(`{"metodo_pago_saldo":"EFECTIVO"}`); code != 409 {
+		if code := post(`{"metodo_pago_saldo":"YAPE"}`); code != 409 {
 			t.Fatalf("cambio de método: %d", code)
 		}
-		verify(0, 60)
-		actual, err := repo.GetDuenoReservaByQR(ctx, venue, qr)
-		if err != nil || actual.SaldoPagadoAt == nil || actual.ResponsableCobro == nil || actual.MetodoPagoSaldo == nil || *actual.MetodoPagoSaldo != "YAPE" || actual.CheckinAt == nil || !actual.CheckinAt.Equal(*arrived.CheckinAt) {
-			t.Fatalf("detalle final: %+v %v", actual, err)
+		verify(0, 40)
+		actual := readDetail(request(http.MethodGet, "/api/v1/dueno/reservas/"+booking.String(), "owner", ""))
+		if actual.SaldoPagadoAt == nil || actual.ResponsableCobro == nil || actual.MetodoPagoSaldo == nil ||
+			*actual.MetodoPagoSaldo != "EFECTIVO" || actual.CheckinAt == nil || !actual.CheckinAt.Equal(*arrived.CheckinAt) ||
+			actual.SaldoPendiente != 40 || actual.SaldoPorCobrar != 0 || actual.SaldoCobrado != 40 || actual.AdelantoRecibido != 60 {
+			t.Fatalf("detalle final: %+v", actual)
 		}
 		var n int
 		if err := pool.QueryRow(ctx, `SELECT count(*) FROM reserva_auditoria WHERE reserva_id=$1 AND accion='SALDO_COBRADO' AND actor_id=$2 AND actor_rol='RECEPCIONISTA'`, booking, staffID).Scan(&n); err != nil || n != 1 {

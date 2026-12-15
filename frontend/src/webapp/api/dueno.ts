@@ -187,6 +187,7 @@ export function getDuenoFotos(signal?: AbortSignal): Promise<ComplejoFotoItem[]>
 }
 
 export interface ListDuenoReservasQuery {
+  incluir_llegadas?: boolean;
   fecha_desde?: string;
   fecha_hasta?: string;
   cancha_id?: string;
@@ -198,6 +199,9 @@ export interface ListDuenoReservasQuery {
 
 export function reservasQueryString(query: ListDuenoReservasQuery): string {
   const params = new URLSearchParams();
+  if (query.incluir_llegadas) {
+    params.set("incluir_llegadas", "true");
+  }
   if (query.fecha_desde) {
     params.set("fecha_desde", query.fecha_desde);
   }

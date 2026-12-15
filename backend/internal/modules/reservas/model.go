@@ -568,26 +568,28 @@ type CreateResenaParams struct {
 
 // ListDuenoReservasFilter filtra la agenda y bandeja de validación del complejo.
 type ListDuenoReservasFilter struct {
-	Historial  bool
-	FechaDesde string
-	FechaHasta string
-	CanchaID   *uuid.UUID
-	Estado     string
-	Origen     string
-	Limit      int
-	Offset     int
+	IncluirLlegadas bool
+	Historial       bool
+	FechaDesde      string
+	FechaHasta      string
+	CanchaID        *uuid.UUID
+	Estado          string
+	Origen          string
+	Limit           int
+	Offset          int
 }
 
 // DuenoReservasQueryParams contiene el rango ya normalizado en America/Lima para consulta SQL.
 type DuenoReservasQueryParams struct {
-	Historial bool
-	Desde     *time.Time
-	HastaEnd  *time.Time
-	CanchaID  *uuid.UUID
-	Estado    string
-	Origen    string
-	Limit     int
-	Offset    int
+	IncluirLlegadas bool
+	Historial       bool
+	Desde           *time.Time
+	HastaEnd        *time.Time
+	CanchaID        *uuid.UUID
+	Estado          string
+	Origen          string
+	Limit           int
+	Offset          int
 }
 
 // DuenoReservaItem resume una reserva en la agenda/bandeja de GET /api/v1/dueno/reservas.
@@ -644,6 +646,8 @@ type DuenoReservasListResponse struct {
 
 // DuenoReservaDetail entrega la vista completa de una reserva para operaciones del dueño.
 type DuenoReservaDetail struct {
+	SaldoCobrado           float64           `json:"saldo_cobrado"`
+	SaldoPorCobrar         float64           `json:"saldo_por_cobrar"`
 	ResponsableLlegada     *string           `json:"responsable_llegada,omitempty"`
 	ResponsableCobro       *string           `json:"responsable_cobro,omitempty"`
 	AdelantoRecibido       float64           `json:"adelanto_recibido"`
@@ -668,7 +672,7 @@ type DuenoReservaDetail struct {
 	MontoDescuento         float64           `json:"monto_descuento"`
 	MontoTotal             float64           `json:"monto_total"`
 	MontoAdelanto          float64           `json:"monto_adelanto"`
-	SaldoPendiente         float64           `json:"saldo_pendiente"`
+	SaldoPendiente         float64           `json:"saldo_pendiente"` // Importe pactado, incluso después del cobro.
 	MetodoPagoSaldo        *string           `json:"metodo_pago_saldo,omitempty"`
 	SaldoPagadoAt          *time.Time        `json:"saldo_pagado_at,omitempty"`
 	HoldExpiraAt           *time.Time        `json:"hold_expira_at,omitempty"`

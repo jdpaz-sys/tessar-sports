@@ -28,6 +28,8 @@ func (r *PostgresRepository) ListDuenoReservas(ctx context.Context, complejoID u
 	estados := "r.estado IN ('PENDIENTE_PAGO', 'POR_VALIDAR', 'CONFIRMADA') AND (r.estado <> 'PENDIENTE_PAGO' OR r.hold_expira_at > NOW())"
 	if params.Historial {
 		estados = "r.estado IN ('COMPLETADA', 'CANCELADA', 'NO_SHOW', 'EXPIRADA', 'RECHAZADA')"
+	} else if params.IncluirLlegadas {
+		estados = "(" + estados + " OR (r.estado = 'COMPLETADA' AND r.checkin_at IS NOT NULL AND r.origen <> 'BLOQUEO_MANTENIMIENTO'))"
 	}
 	countSQL := `
 		SELECT COUNT(*), NOW()
@@ -1806,6 +1808,13 @@ func getDuenoReservaDetail(ctx context.Context, q dbQuerier, complejoID, reserva
 		return DuenoReservaDetail{}, err
 	}
 	out.Comprobantes = comprobantes
+
+	if out.SaldoPagadoAt != nil {
+		out.SaldoCobrado = out.SaldoPendiente
+	} else if out.Origen != OrigenBloqueoMantenimiento &&
+		(out.Estado == EstadoConfirmada || (out.Estado == EstadoCompletada && out.CheckinAt != nil)) {
+		out.SaldoPorCobrar = out.SaldoPendiente
+	}
 
 	return out, nil
 }

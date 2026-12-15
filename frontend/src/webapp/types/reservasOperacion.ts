@@ -24,6 +24,8 @@ export type ReservaOperativaDetalle = Omit<
   };
   cupon_id?: string;
   adelanto_recibido: number;
+  saldo_cobrado: number;
+  saldo_por_cobrar: number;
   responsable_llegada?: string;
   responsable_cobro?: string;
   comprobantes: DuenoComprobanteInfo[];

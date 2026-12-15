@@ -26,7 +26,7 @@ export function listarCanchasAgenda(signal: AbortSignal) {
 
 export async function listarAgendaDiaria(fecha: string, signal: AbortSignal) {
   const prefijo = prefijoOperacion();
-  const query = { fecha_desde: fecha, fecha_hasta: fecha, limit: 100 };
+  const query = { fecha_desde: fecha, fecha_hasta: fecha, limit: 100, incluir_llegadas: prefijo === "/recepcionista" };
 
   async function listarDia(historial: boolean) {
     const items: ReservaOperativaItem[] = [];

@@ -410,7 +410,9 @@ export function ReservaDetallePanel({
   const horarioTexto = `${formatTimeLima(detalle.inicio)} – ${formatTimeLima(detalle.fin)}`;
   const modalidadTexto = formatModalidadLabel(detalle.cancha.modalidad);
   const superficieTexto = etiquetaSuperficie(detalle.cancha.superficie);
-  const saldoPorPagar = detalle.saldo_pagado_at ? 0 : detalle.saldo_pendiente;
+  const saldoPactado = detalle.saldo_pendiente;
+  const saldoCobrado = detalle.saldo_pagado_at ? saldoPactado : 0;
+  const saldoPorPagar = detalle.saldo_pagado_at ? 0 : saldoPactado;
   const codigoTicket = detalle.estado === "CONFIRMADA" || detalle.estado === "COMPLETADA"
     ? detalle.codigo_qr
     : undefined;
@@ -424,8 +426,9 @@ export function ReservaDetallePanel({
       : codigoTicket && detalle.monto_adelanto > 0 && adelantoValidado
         ? "Pago completo"
         : "Sin saldo en cancha";
-  const importeSaldo = detalle.saldo_pendiente > 0
-    ? formatSoles(detalle.saldo_pendiente)
+  const saldoMostrado = detalle.saldo_pagado_at ? saldoCobrado : saldoPorPagar;
+  const importeSaldo = saldoMostrado > 0
+    ? formatSoles(saldoMostrado)
     : null;
   const mapaUrl = urlMapaRuta(detalle.complejo.lat, detalle.complejo.lng);
   const whatsappUrl = urlWhatsappComplejo(detalle.complejo.telefono_contacto);
@@ -632,8 +635,11 @@ export function ReservaDetallePanel({
                     <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
                     {etiquetaSaldo}
                   </span>
-                  {importeSaldo && (
-                    <strong className="text-sm font-extrabold">{importeSaldo}</strong>
+                  {importeSaldo && <strong className="text-sm font-extrabold">{importeSaldo}</strong>}
+                  {detalle.saldo_pagado_at && (
+                    <p className="basis-full text-[11px] font-semibold text-slate-700">
+                      Saldo por pagar: {formatSoles(saldoPorPagar)}
+                    </p>
                   )}
                 </div>
               )}

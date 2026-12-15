@@ -58,6 +58,9 @@ func (s *Service) ListDuenoReservas(ctx context.Context, complejoID uuid.UUID, f
 	if desdePtr != nil && hastaEndPtr != nil && parsedDesde.After(parsedHasta) {
 		fields["fecha_hasta"] = "fecha_hasta debe ser mayor o igual a fecha_desde"
 	}
+	if filter.IncluirLlegadas && (desdePtr == nil || hastaEndPtr == nil || !parsedDesde.Equal(parsedHasta)) {
+		fields["fecha_hasta"] = "La consulta con llegadas requiere una sola fecha de agenda"
+	}
 
 	estado := strings.ToUpper(strings.TrimSpace(filter.Estado))
 	if estado != "" {
@@ -110,14 +113,15 @@ func (s *Service) ListDuenoReservas(ctx context.Context, complejoID uuid.UUID, f
 	}
 
 	items, total, err := s.repo.ListDuenoReservas(ctx, complejoID, DuenoReservasQueryParams{
-		Historial: filter.Historial,
-		Desde:     desdePtr,
-		HastaEnd:  hastaEndPtr,
-		CanchaID:  filter.CanchaID,
-		Estado:    estado,
-		Origen:    origen,
-		Limit:     limit,
-		Offset:    filter.Offset,
+		IncluirLlegadas: filter.IncluirLlegadas,
+		Historial:       filter.Historial,
+		Desde:           desdePtr,
+		HastaEnd:        hastaEndPtr,
+		CanchaID:        filter.CanchaID,
+		Estado:          estado,
+		Origen:          origen,
+		Limit:           limit,
+		Offset:          filter.Offset,
 	})
 	if err != nil {
 		return DuenoReservasListResponse{}, err

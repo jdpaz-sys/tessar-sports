@@ -8,7 +8,7 @@ import { METODOS_PAGO_SALDO, type MetodoPagoSaldo, type ReservaOperativaDetalle 
 import { useMutacionAgenda } from "./agendaUI";
 import {
   aviso, campo, ContactoReserva, DialogoOperativo, errorOperacion, formatearHorarioReserva,
-  labelsEstadoReserva, peligro, primario, saldoPorCobrar, secundario, verde,
+  labelsEstadoReserva, peligro, primario, secundario, verde,
 } from "./reservasUI";
 import { VisorComprobante } from "./VisorComprobante";
 
@@ -31,6 +31,7 @@ export function DetalleAgenda({ id, dueno, liberar, cerrar, completar, actualiza
 }) {
   const [reserva, setReserva] = useState<ReservaOperativaDetalle>();
   const [errorLectura, setErrorLectura] = useState("");
+  const [avisoCobro, setAvisoCobro] = useState("");
   const [revision, setRevision] = useState(0);
   const [confirmacion, setConfirmacion] = useState<Confirmacion>();
   const [metodo, setMetodo] = useState<MetodoPagoSaldo>();
@@ -56,7 +57,7 @@ export function DetalleAgenda({ id, dueno, liberar, cerrar, completar, actualiza
   }, []);
 
   const bloqueo = reserva?.origen === "BLOQUEO_MANTENIMIENTO";
-  const saldo = reserva ? saldoPorCobrar(reserva) : 0;
+  const saldo = reserva?.saldo_por_cobrar ?? 0;
   const comprobante = reserva?.comprobantes.find((item) => item.estado_revision === "PENDIENTE");
   const confirmada = reserva?.estado === "CONFIRMADA";
   const validacion = !bloqueo && reserva?.estado === "POR_VALIDAR";
@@ -74,9 +75,18 @@ export function DetalleAgenda({ id, dueno, liberar, cerrar, completar, actualiza
   function enviar(accion: AccionReserva, mensaje: string) {
     void ejecutar(
       (signal) => actualizarReservaOperativa(id, accion, signal),
-      () => completar(mensaje),
+      (actual) => {
+        if (accion.tipo === "cobrar-saldo") {
+          setReserva(actual);
+          setAvisoCobro(mensaje);
+          actualizar();
+        } else {
+          completar(mensaje);
+        }
+      },
       (err) => {
-        if (err instanceof ApiClientError && (err.status === 409 || err.status === 404)) {
+        if (err instanceof ApiClientError && (err.status === 409 || err.status === 404 ||
+          (accion.tipo === "cobrar-saldo" && (err.status >= 500 || err.isNetworkError)))) {
           actualizar();
           setReserva(undefined);
           setRevision((valor) => valor + 1);
@@ -111,9 +121,11 @@ export function DetalleAgenda({ id, dueno, liberar, cerrar, completar, actualiza
                 <dl className="grid grid-cols-2 gap-3 rounded-xl bg-slate-100 p-3 text-sm tabular-nums sm:grid-cols-3">
                   <div><dt>Total</dt><dd className="font-extrabold">{formatSoles(reserva.monto_total)}</dd></div>
                   <div><dt>Adelanto recibido</dt><dd className="font-extrabold">{formatSoles(reserva.adelanto_recibido)}</dd></div>
-                  <div className={saldo > 0 && (confirmada || validacion) ? "rounded-lg bg-amber-100 px-2" : ""}>
-                    <dt>{reserva.saldo_pagado_at ? "Saldo cobrado en cancha" : confirmada || puedeCobrar ? "Saldo pendiente" : "Saldo previsto"}</dt>
-                    <dd className="font-extrabold">{formatSoles(reserva.saldo_pagado_at ? reserva.saldo_pendiente : saldo)}</dd>
+                  <div><dt>Saldo pactado</dt><dd className="font-extrabold">{formatSoles(reserva.saldo_pendiente)}</dd></div>
+                  <div><dt>Saldo cobrado en cancha</dt><dd className="font-extrabold">{formatSoles(reserva.saldo_cobrado)}</dd></div>
+                  <div className={saldo > 0 ? "rounded-lg bg-amber-100 px-2" : ""}>
+                    <dt>Saldo por cobrar</dt>
+                    <dd className="font-extrabold">{formatSoles(saldo)}</dd>
                   </div>
                 </dl>
                 {reserva.saldo_pagado_at && (
@@ -138,6 +150,7 @@ export function DetalleAgenda({ id, dueno, liberar, cerrar, completar, actualiza
               </div>
             )}
             {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">{error}</p>}
+            {avisoCobro && <p role="status" className="rounded-xl bg-green-100 p-3 text-sm font-bold">{avisoCobro}</p>}
             {mostrarConfirmacion && opcion ? (
               <form className="space-y-3 border-t border-slate-200 pt-4" onSubmit={(event) => {
                 event.preventDefault();

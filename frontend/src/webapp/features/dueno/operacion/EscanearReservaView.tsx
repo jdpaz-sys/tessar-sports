@@ -1,15 +1,16 @@
 "use client";
 
-import { Camera, Check, Keyboard, ScanLine } from "lucide-react";
+import { Camera, Check, CircleHelp, Keyboard, ScanLine } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { actualizarReservaOperativa, buscarReservaPorQR, type AccionReserva } from "@/webapp/api/reservasOperacion";
+import { AGENDA_ROUTE } from "@/webapp/components/BottomNav";
 import { VALIDAR_ROUTE } from "@/webapp/features/auth/loginRedirect";
 import { formatDateTimeLima, formatSoles } from "@/webapp/lib/peruFormat";
 import { ApiClientError } from "@/webapp/types/api";
 import { METODOS_PAGO_SALDO, type MetodoPagoSaldo, type ReservaOperativaDetalle } from "@/webapp/types/reservasOperacion";
 import { CamaraQR } from "./CamaraQR";
-import { aviso, campo, ContactoReserva, DialogoOperativo, errorOperacion, formatearHorarioReserva, labelsEstadoReserva, peligro, primario, saldoPorCobrar, secundario, verde } from "./reservasUI";
+import { aviso, campo, ContactoReserva, DialogoOperativo, errorOperacion, formatearHorarioReserva, labelsEstadoReserva, peligro, primario, secundario, verde } from "./reservasUI";
 
 const etiquetasPago: Record<MetodoPagoSaldo, string> = {
   EFECTIVO: "Efectivo", YAPE: "Yape", PLIN: "Plin", TRANSFERENCIA: "Transferencia", TARJETA: "Tarjeta", OTRO: "Otro",
@@ -28,7 +29,9 @@ function FichaReserva({ reserva, bloqueo, consultar, ocupado, operar, error }: {
   const [ahora, setAhora] = useState(Date.now);
   const [metodo, setMetodo] = useState<MetodoPagoSaldo | "">("");
   const [confirmacion, setConfirmacion] = useState<"checkin" | "no-show">();
-  const saldo = saldoPorCobrar(reserva);
+  const [ayudaAbierta, setAyudaAbierta] = useState(false);
+  const idAyuda = useId();
+  const saldo = reserva.saldo_por_cobrar;
   const activa = reserva.estado === "CONFIRMADA" && reserva.origen !== "BLOQUEO_MANTENIMIENTO";
   const desdeCheckin = Date.parse(reserva.inicio) - MEDIA_HORA;
   const fin = Date.parse(reserva.fin);
@@ -59,6 +62,9 @@ function FichaReserva({ reserva, bloqueo, consultar, ocupado, operar, error }: {
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold">
             <span>Total {formatSoles(reserva.monto_total)}</span>
             <span>Adelanto validado {formatSoles(reserva.adelanto_recibido)}</span>
+            <span>Saldo pactado {formatSoles(reserva.saldo_pendiente)}</span>
+            <span>Saldo cobrado {formatSoles(reserva.saldo_cobrado)}</span>
+            {saldo === 0 && <span>Por cobrar {formatSoles(saldo)}</span>}
           </p>
         </div>
       )}
@@ -87,9 +93,12 @@ function FichaReserva({ reserva, bloqueo, consultar, ocupado, operar, error }: {
         {ocupado && !confirmacion && <p role="status" className="text-sm font-bold">Registrando llegada…</p>}
         {error && (!confirmacion || bloqueo) && <p role="alert" className={aviso}>{error}</p>}
         {!activa && reserva.checkin_at && saldo > 0 && (
-          <button type="button" className={primario} disabled={ocupado} onClick={() => bloqueo ? consultar() : setConfirmacion("checkin")}>
-            {bloqueo ? "Volver a consultar el estado" : "Registrar saldo cobrado"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={primario} disabled={ocupado} onClick={() => bloqueo ? consultar() : setConfirmacion("checkin")}>
+              {bloqueo ? "Volver a consultar el estado" : "Registrar saldo cobrado"}
+            </button>
+            {!ocupado && <Link href={AGENDA_ROUTE} className={secundario}>Buscar reserva en Agenda</Link>}
+          </div>
         )}
         {activa && (bloqueo ? (
           <button type="button" className={secundario} disabled={ocupado} onClick={consultar}>Volver a consultar el estado</button>
@@ -104,9 +113,32 @@ function FichaReserva({ reserva, bloqueo, consultar, ocupado, operar, error }: {
               }}>
                 <Check className="size-4" aria-hidden="true" /> {saldo > 0 ? "Registrar cobro y llegada" : "Registrar llegada"}
               </button>
-              {saldo > 0 && <button type="button" className={secundario} disabled={ocupado || ahora < desdeCheckin} onClick={() => operar({ tipo: "checkin" })}>Confirmar solo la llegada</button>}
+              {saldo > 0 && (
+                <>
+                  <button type="button" className={secundario} disabled={ocupado || ahora < desdeCheckin} onClick={() => operar({ tipo: "checkin" })}>Confirmar solo la llegada</button>
+                  <button type="button" className={`${secundario} min-w-11 shrink-0 rounded-full px-0`}
+                    aria-label="Ayuda sobre llegada y cobro" aria-expanded={ayudaAbierta} aria-controls={idAyuda}
+                    onClick={() => setAyudaAbierta((abierta) => !abierta)}>
+                    <CircleHelp className="size-5" aria-hidden="true" />
+                  </button>
+                </>
+              )}
               {enVentanaNoShow && <button type="button" className={peligro} disabled={ocupado} onClick={() => setConfirmacion("no-show")}>Marcar inasistencia</button>}
             </div>
+            {saldo > 0 && (
+              <div id={idAyuda} hidden={!ayudaAbierta} className="rounded-xl border border-slate-300 bg-slate-50 p-3 text-sm leading-relaxed">
+                <dl className="space-y-3">
+                  <div>
+                    <dt className="font-extrabold">Confirmar solo la llegada</dt>
+                    <dd>Registra que el jugador llegó al complejo. El saldo pendiente se mantiene y podrás registrar su cobro posteriormente.</dd>
+                  </div>
+                  <div>
+                    <dt className="font-extrabold">Registrar cobro y llegada</dt>
+                    <dd>Confirma la llegada y registra que el complejo recibió el saldo restante. Selecciona esta opción únicamente cuando el dinero haya sido recibido.</dd>
+                  </div>
+                </dl>
+              </div>
+            )}
           </div>
         ))}
       </div>
