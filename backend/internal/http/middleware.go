@@ -301,8 +301,9 @@ func RateLimitBy(limiter RateLimiter, scope string, limit int, window time.Durat
 			allowed, remaining, retryAfter, err := limiter.Allow(r.Context(), key, limit, window)
 			if err != nil {
 				logger.Warn("rate_limit_backend_error",
+					slog.String("request_id", chimw.GetReqID(r.Context())),
 					slog.String("scope", scope),
-					slog.String("error", err.Error()),
+					ErrorLogAttr(err),
 				)
 				WriteError(w, http.StatusServiceUnavailable, "RATE_LIMIT_UNAVAILABLE", "Control de cuota temporalmente no disponible")
 				return

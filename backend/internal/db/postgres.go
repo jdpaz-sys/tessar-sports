@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 func NewPostgresPool(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
 	poolCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 	if err != nil {
-		return nil, fmt.Errorf("error parseando DATABASE_URL: %w", err)
+		return nil, errors.New("DATABASE_URL inválida para PostgreSQL")
 	}
 
 	poolCfg.MaxConns = cfg.DBMaxConns

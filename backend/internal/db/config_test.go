@@ -10,6 +10,14 @@ import (
 
 const testValidEncKeyHex = "5a23456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
+func TestPostgresConfigErrorOmitsConnectionString(t *testing.T) {
+	const private = "VALOR_PRIVADO_DE_ENSAYO"
+	_, err := NewPostgresPool(t.Context(), Config{DatabaseURL: "postgres://localhost:not-a-port/db?application_name=" + private})
+	if err == nil || !strings.Contains(err.Error(), "DATABASE_URL") || strings.Contains(err.Error(), private) {
+		t.Fatal("una URL inválida debe indicar la variable sin imprimir su contenido")
+	}
+}
+
 func TestLoadConfigRejectsMissingRequiredVars(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
 	t.Setenv("VALKEY_PASSWORD", "")

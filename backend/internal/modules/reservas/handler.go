@@ -508,8 +508,7 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, even
 	default:
 		h.logger.Error(event,
 			slog.String("request_id", chimw.GetReqID(r.Context())),
-			slog.String("path", r.URL.Path),
-			slog.String("error", err.Error()),
+			apphttp.ErrorLogAttr(err),
 		)
 		apphttp.WriteError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Error interno del servidor")
 	}

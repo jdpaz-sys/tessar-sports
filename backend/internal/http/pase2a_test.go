@@ -1,15 +1,21 @@
 package apphttp
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 )
 
 func TestTrustedClientIPIgnoresUntrustedForwarding(t *testing.T) {
@@ -32,7 +38,18 @@ func TestTrustedClientIPIgnoresUntrustedForwarding(t *testing.T) {
 }
 
 func TestHealthDegraded(t *testing.T) {
-	mux := NewRouter(RouterConfig{HealthHandler: NewHealthHandler(nil, nil, nil)})
+	pool, err := pgxpool.New(t.Context(), "postgres://tester@localhost/test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Close()
+	valkey := redis.NewClient(&redis.Options{})
+	if err := valkey.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	mux := NewRouter(RouterConfig{Logger: logger, HealthHandler: NewHealthHandler(pool, valkey, logger)})
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
@@ -50,6 +67,68 @@ func TestHealthDegraded(t *testing.T) {
 	}
 	if body.Checks["postgres"] != "error" || body.Checks["valkey"] != "error" {
 		t.Errorf("estado inesperado de dependencias: %v", body.Checks)
+	}
+	id := w.Header().Get("X-Request-ID")
+	if _, err := uuid.Parse(id); err != nil || strings.Count(logs.String(), id) != 3 {
+		t.Fatal("el access log y los dos fallos de health deben compartir el ID de respuesta")
+	}
+	for _, event := range []string{"healthcheck_postgres_failed", "healthcheck_valkey_failed", "http_request"} {
+		if !strings.Contains(logs.String(), event) {
+			t.Errorf("falta evento de health %q", event)
+		}
+	}
+}
+
+func TestRequestLogOmitsSensitiveInputs(t *testing.T) {
+	const (
+		qr           = "QR_PRIVADO_DE_ENSAYO"
+		privateInput = "VALOR_PRIVADO_DE_ENSAYO"
+		pattern      = "/api/v1/recepcionista/reservas/qr/{codigoQR}"
+	)
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	router := NewRouter(RouterConfig{
+		Logger: logger,
+		TokenParser: func(string) (AuthUser, error) {
+			tenant := uuid.New()
+			return AuthUser{UserID: uuid.New(), Rol: RoleRecepcionista, ComplejoID: &tenant}, nil
+		},
+		MountRecepcionista: func(r chi.Router) {
+			r.Get("/reservas/qr/{codigoQR}", func(_ http.ResponseWriter, _ *http.Request) {
+				panic(privateInput)
+			})
+		},
+	})
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/recepcionista/reservas/qr/"+qr+"?dato="+privateInput, nil)
+	req.Header.Set("Authorization", "Bearer "+privateInput)
+	req.Header.Set("Cookie", "refresh_token="+privateInput)
+	req.Header.Set("X-Request-ID", privateInput)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	id := w.Header().Get("X-Request-ID")
+	if _, err := uuid.Parse(id); err != nil || w.Code != http.StatusInternalServerError {
+		t.Fatalf("se esperaba HTTP 500 con un ID generado por el servidor, HTTP %d", w.Code)
+	}
+	recorded := logs.String()
+	for _, want := range []string{pattern, "panic_recovered", "duration_ms", `"method":"GET"`, `"status":500`} {
+		if !strings.Contains(recorded, want) {
+			t.Errorf("falta %q en los logs", want)
+		}
+	}
+	if strings.Count(recorded, id) != 2 || strings.Contains(recorded, qr) ||
+		strings.Contains(recorded, privateInput) || strings.Contains(w.Body.String(), privateInput) {
+		t.Fatal("los fallos deben correlacionarse sin registrar valores privados")
+	}
+}
+
+func TestErrorLogAttrKeepsOnlySQLState(t *testing.T) {
+	const private = "DATO_PRIVADO_DE_ENSAYO"
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	logger.Error("db_failure", ErrorLogAttr(&pgconn.PgError{Code: "23505", Message: private, Detail: private}))
+	if out := logs.String(); !strings.Contains(out, `"sqlstate":"23505"`) || strings.Contains(out, private) {
+		t.Fatal("el evento debe registrar SQLSTATE sin los mensajes del driver")
 	}
 }
 

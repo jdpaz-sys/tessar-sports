@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
+	"github.com/google/uuid"
 )
 
 const (
@@ -79,7 +80,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 		return slices.Contains(cfg.CORSAllowedOrigins, origin) && origin != "*" || cfg.Development && developmentOrigin(origin)
 	}
 
-	r.Use(chimw.RequestID)
+	r.Use(serverRequestID)
 	r.Use(TrustedClientIP(cfg.TrustedProxyCIDRs))
 	r.Use(requestLogger(logger))
 	r.Use(jsonRecoverer(logger))
@@ -272,6 +273,15 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
+func serverRequestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := uuid.NewString()
+		w.Header().Set(chimw.RequestIDHeader, id)
+		ctx := context.WithValue(r.Context(), chimw.RequestIDKey, id)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
 func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -285,10 +295,14 @@ func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 				status = http.StatusOK
 			}
 
+			path := chi.RouteContext(r.Context()).RoutePattern()
+			if path == "" {
+				path = "unmatched"
+			}
 			logger.Info("http_request",
 				slog.String("request_id", chimw.GetReqID(r.Context())),
 				slog.String("method", r.Method),
-				slog.String("path", r.URL.Path),
+				slog.String("path", path),
 				slog.Int("status", status),
 				slog.Int("bytes", ww.BytesWritten()),
 				slog.Float64("duration_ms", float64(time.Since(start).Microseconds())/1000.0),
@@ -307,7 +321,7 @@ func jsonRecoverer(logger *slog.Logger) func(http.Handler) http.Handler {
 					}
 					logger.Error("panic_recovered",
 						slog.String("request_id", chimw.GetReqID(r.Context())),
-						slog.Any("panic", rec),
+						slog.String("panic_type", fmt.Sprintf("%T", rec)),
 						slog.String("stack", string(debug.Stack())),
 					)
 					WriteError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Error interno del servidor")

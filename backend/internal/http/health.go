@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -38,7 +39,7 @@ func NewHealthHandler(pgPool *pgxpool.Pool, valkey *redis.Client, logger *slog.L
 			checks["postgres"] = "error"
 			healthy = false
 		} else if err := pgPool.Ping(ctx); err != nil {
-			logger.Error("healthcheck_postgres_failed", slog.String("error", err.Error()))
+			logger.Error("healthcheck_postgres_failed", slog.String("request_id", chimw.GetReqID(r.Context())), ErrorLogAttr(err))
 			checks["postgres"] = "error"
 			healthy = false
 		}
@@ -47,7 +48,7 @@ func NewHealthHandler(pgPool *pgxpool.Pool, valkey *redis.Client, logger *slog.L
 			checks["valkey"] = "error"
 			healthy = false
 		} else if err := valkey.Ping(ctx).Err(); err != nil {
-			logger.Error("healthcheck_valkey_failed", slog.String("error", err.Error()))
+			logger.Error("healthcheck_valkey_failed", slog.String("request_id", chimw.GetReqID(r.Context())), ErrorLogAttr(err))
 			checks["valkey"] = "error"
 			healthy = false
 		}
