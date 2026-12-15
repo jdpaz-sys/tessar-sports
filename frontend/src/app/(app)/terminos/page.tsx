@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { publicPageMetadata } from "@/shared/site-seo";
 import { LegalDocumentView } from "@/webapp/features/publico/LegalDocumentView";
 
 export const metadata: Metadata = {
+  ...publicPageMetadata("/terminos"),
   title: { absolute: "Términos y Condiciones de Uso | Tessar Sports" },
   description:
     "Condiciones generales de uso de Tessar Sports: rol tecnológico, pago directo al complejo deportivo, validación del administrador y política de no devolución conforme a la Ley N.° 29571.",

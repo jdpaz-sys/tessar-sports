@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { SITE_CONFIG } from "./src/shared/site-config";
+import { indexableSiteOrigin } from "./src/shared/site-seo";
 
 const isProduction = process.env.NODE_ENV === "production";
 const apiUrl = new URL(SITE_CONFIG.apiBaseUrl);
@@ -48,6 +49,9 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          ...(!indexableSiteOrigin
+            ? [{ key: "X-Robots-Tag", value: "noindex, nofollow" }]
+            : []),
           {
             key: "Permissions-Policy",
             value: "geolocation=(self), camera=(self), microphone=(), payment=(), usb=()",

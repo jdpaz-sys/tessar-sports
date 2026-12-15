@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { publicPageMetadata } from "@/shared/site-seo";
 import { LegalDocumentView } from "@/webapp/features/publico/LegalDocumentView";
 
 export const metadata: Metadata = {
+  ...publicPageMetadata("/privacidad"),
   title: { absolute: "Política de Privacidad (Ley N.° 29733) | Tessar Sports" },
   description:
     "Política de Privacidad y Tratamiento de Datos Personales de Tessar Sports conforme a la Ley N.° 29733 y su Reglamento D.S. N.° 016-2024-JUS.",

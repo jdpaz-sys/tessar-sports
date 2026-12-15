@@ -5,6 +5,7 @@ import {
   Manrope,
 } from "next/font/google";
 import { SITE_CONFIG } from "@/shared/site-config";
+import { indexableSiteOrigin } from "@/shared/site-seo";
 import "./globals.css";
 
 const bricolageDisplay = Bricolage_Grotesque({
@@ -29,9 +30,8 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"
-  ),
+  metadataBase: indexableSiteOrigin,
+  robots: { index: false, follow: false },
   title: {
     default: `${SITE_CONFIG.name} — Reserva canchas deportivas`,
     template: `%s · ${SITE_CONFIG.name}`,
@@ -70,14 +70,17 @@ export const metadata: Metadata = {
     siteName: SITE_CONFIG.name,
     locale: "es_PE",
     type: "website",
-    images: [
+    images: indexableSiteOrigin ? [
       {
         url: SITE_CONFIG.media.heroDesktopPoster,
         width: 1920,
         height: 1080,
         alt: SITE_CONFIG.name,
       },
-    ],
+    ] : undefined,
+  },
+  twitter: {
+    card: indexableSiteOrigin ? "summary_large_image" : "summary",
   },
 };
 

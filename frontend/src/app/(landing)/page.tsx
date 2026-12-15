@@ -1,6 +1,9 @@
 import { preload } from "react-dom";
 import { LandingStage } from "@/landing/components/LandingStage";
 import { SITE_CONFIG } from "@/shared/site-config";
+import { publicPageMetadata } from "@/shared/site-seo";
+
+export const metadata = publicPageMetadata("/");
 
 export default function LandingHomePage() {
   /* Precarga adaptativa del poster WebP (-final) según viewport; desktop usa hero-cancha-desktop-final.mp4 (+faststart) */

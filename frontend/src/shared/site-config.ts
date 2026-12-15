@@ -1,9 +1,6 @@
 /**
  * Configuración central compartida entre el espacio (landing) y el espacio (app).
- * Edita COMMERCIAL_WHATSAPP_PHONE para actualizar el contacto B2B de dueños de complejos.
  */
-
-export const COMMERCIAL_WHATSAPP_PHONE = "51999999999";
 
 export const SITE_CONFIG = {
   name: "Tessar Sports",
@@ -11,7 +8,7 @@ export const SITE_CONFIG = {
   organization: "Tessar Studio",
   regionLaunch: "Huacho y expandiéndose",
   description:
-    "Explora complejos deportivos, consulta horarios y reserva tu cancha. Si la sede solicita adelanto, paga directamente al complejo.",
+    "Explora complejos deportivos, consulta horarios y reserva tu cancha con Tessar Sports, un producto de Tessar Studio. Si la sede solicita adelanto, paga directamente al complejo.",
   apiBaseUrl:
     process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api/v1",
   routes: {
@@ -31,15 +28,4 @@ export const SITE_CONFIG = {
     ballMobileMp4: "/media/balon-desarme-mobile-final.mp4",
     ballMobilePoster: "/media/balon-poster-mobile-final.webp",
   },
-  commercialWhatsapp: {
-    phone: COMMERCIAL_WHATSAPP_PHONE,
-    defaultMessage:
-      "Hola equipo de Tessar Sports, administro un complejo deportivo y deseo información para afiliar mis canchas.",
-  },
 } as const;
-
-export function getCommercialWhatsAppUrl(customMessage?: string): string {
-  const message =
-    customMessage ?? SITE_CONFIG.commercialWhatsapp.defaultMessage;
-  return `https://wa.me/${SITE_CONFIG.commercialWhatsapp.phone}?text=${encodeURIComponent(message)}`;
-}
