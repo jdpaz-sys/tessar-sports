@@ -38,6 +38,20 @@ export type MetodoPagoSaldo = (typeof METODOS_PAGO_SALDO)[number];
 
 export type CanchaAgenda = { id: string; nombre: string; activa: boolean };
 
+export type DiaCalendarioAgenda = {
+  fecha: string;
+  activas: number;
+  historial: number;
+  atencion: number;
+  bloqueos: number;
+};
+
+export type ResumenCalendarioAgenda = {
+  dias: DiaCalendarioAgenda[];
+  siguiente_fecha: string | null;
+  proximo_turno: { fecha: string; inicio: string; cancha: string } | null;
+};
+
 export type RangoAgenda = { cancha_id: string; inicio: string; fin: string };
 
 export type CrearReservaExterna = RangoAgenda & {

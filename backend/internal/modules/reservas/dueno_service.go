@@ -344,9 +344,9 @@ func (s *Service) RegistrarLlegadaOCobro(ctx context.Context, complejoID, reserv
 	if soloCobro || metodo != "" {
 		if _, ok := validMetodosPagoSaldo[metodo]; !ok {
 			return DuenoReservaDetail{}, &ValidationError{
-				Message: "Método de pago del saldo inválido",
+				Message: "Selecciona un método de pago válido para el cobro en cancha.",
 				Fields: map[string]string{
-					"metodo_pago_saldo": "metodo_pago_saldo inválido (permitidos: EFECTIVO, YAPE, PLIN, TRANSFERENCIA, TARJETA, OTRO)",
+					"metodo_pago_saldo": "Métodos disponibles: efectivo, Yape, Plin, transferencia, tarjeta u otro.",
 				},
 			}
 		}

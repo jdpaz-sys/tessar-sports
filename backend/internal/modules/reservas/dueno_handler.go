@@ -15,6 +15,7 @@ import (
 // (ya protegidas por RequireAuth + RequireRole("DUENO") + RequireTenant).
 func (h *Handler) RegisterDuenoRoutes(dueno chi.Router) {
 	h.RegisterRecepcionistaRoutes(dueno)
+	dueno.Get("/reservas/calendario", h.handleCalendarioAgenda)
 	dueno.Get("/reservas/historial", h.handleListHistorial)
 	dueno.Post("/reservas/{reservaID}/cancelar", h.handleCancelReservaDueno)
 	dueno.Post("/reservas/{reservaID}/reembolso-resuelto", h.handleMarkReembolsoResuelto)

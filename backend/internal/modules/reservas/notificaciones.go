@@ -20,7 +20,20 @@ import (
 // ---------- Contratos API: Notificaciones in-app y Web Push (Decisión 6) ----------
 
 // ListNotificacionesFilter controla la paginación y filtrado por no leídas.
+type notificacionScope struct {
+	ComplejoID *uuid.UUID
+	Dueno      bool
+}
+
+type notificacionCursor struct {
+	CreatedAt time.Time
+	ID        uuid.UUID
+}
+
 type ListNotificacionesFilter struct {
+	notificacionScope
+	Archivadas   bool
+	Antes        *notificacionCursor
 	SoloNoLeidas bool
 	Limit        int
 	Offset       int
@@ -28,24 +41,28 @@ type ListNotificacionesFilter struct {
 
 // NotificacionItem representa una notificación in-app del usuario autenticado.
 type NotificacionItem struct {
-	ID         uuid.UUID  `json:"id"`
-	ComplejoID *uuid.UUID `json:"complejo_id,omitempty"`
-	ReservaID  *uuid.UUID `json:"reserva_id,omitempty"`
-	Tipo       string     `json:"tipo"`
-	Titulo     string     `json:"titulo"`
-	Mensaje    string     `json:"mensaje"`
-	Leida      bool       `json:"leida"`
-	LeidaAt    *time.Time `json:"leida_at,omitempty"`
-	CreatedAt  time.Time  `json:"created_at"`
+	ID          uuid.UUID  `json:"id"`
+	ComplejoID  *uuid.UUID `json:"complejo_id,omitempty"`
+	ReservaID   *uuid.UUID `json:"reserva_id,omitempty"`
+	Tipo        string     `json:"tipo"`
+	Titulo      string     `json:"titulo"`
+	Mensaje     string     `json:"mensaje"`
+	Leida       bool       `json:"leida"`
+	LeidaAt     *time.Time `json:"leida_at,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	ArchivadaAt *time.Time `json:"archivada_at,omitempty"`
 }
 
 // NotificacionesListResponse envuelve la bandeja de notificaciones junto al conteo de no leídas.
 type NotificacionesListResponse struct {
-	Items         []NotificacionItem `json:"items"`
-	Total         int                `json:"total"`
-	TotalNoLeidas int                `json:"total_no_leidas"`
-	Limit         int                `json:"limit"`
-	Offset        int                `json:"offset"`
+	Items              []NotificacionItem `json:"items"`
+	Total              int                `json:"total"`
+	TotalNoLeidas      int                `json:"total_no_leidas"`
+	Limit              int                `json:"limit"`
+	Offset             int                `json:"offset"`
+	Siguiente          string             `json:"siguiente,omitempty"`
+	Corte              time.Time          `json:"corte"`
+	TotalLeidasActivas int                `json:"total_leidas_activas"`
 }
 
 // LeerTodasNotificacionesResponse reporta cuántas notificaciones se marcaron como leídas.
@@ -93,124 +110,136 @@ type DeletePushSubscriptionResponse struct {
 
 // ---------- Repositorio PostgreSQL ----------
 
-// ListNotificaciones consulta la bandeja del usuario autenticado y su contador total_no_leidas.
+// notificacionScopeSQL se aplica a cada lectura y mutación. Los avisos de una sede
+// transferida dejan de estar disponibles para su dueño anterior.
+const notificacionScopeSQL = `
+	usuario_id = $1
+	AND ($2::uuid IS NULL OR complejo_id = $2)
+	AND (NOT $3::boolean OR complejo_id IS NULL OR complejo_id IN (
+		SELECT id FROM complejos WHERE dueno_id = $1
+	))`
+
+const notificacionColumns = "id, complejo_id, reserva_id, tipo, titulo, mensaje, leida_at, created_at, archivada_at"
+
+func scanNotificacion(row pgx.Row) (NotificacionItem, error) {
+	var item NotificacionItem
+	err := row.Scan(&item.ID, &item.ComplejoID, &item.ReservaID, &item.Tipo,
+		&item.Titulo, &item.Mensaje, &item.LeidaAt, &item.CreatedAt, &item.ArchivadaAt)
+	if item.Tipo == NotifComprobantePorValidar && strings.Contains(item.Mensaje, ", op. ") {
+		item.Mensaje = "Se recibió un comprobante de adelanto. Abre la reserva para consultar su estado."
+	}
+	if item.Tipo == NotifReservaNoShow && item.Titulo == "Reserva marcada como No-Show" {
+		item.Titulo = "Inasistencia registrada"
+	}
+	item.Leida = item.LeidaAt != nil
+	item.LeidaAt = toLimaPtr(item.LeidaAt)
+	item.ArchivadaAt = toLimaPtr(item.ArchivadaAt)
+	item.CreatedAt = item.CreatedAt.In(limaLocation)
+	return item, err
+}
+
 func (r *PostgresRepository) ListNotificaciones(ctx context.Context, usuarioID uuid.UUID, filter ListNotificacionesFilter) (NotificacionesListResponse, error) {
-	const countsSQL = `
-		SELECT
-			COUNT(*) FILTER (WHERE $2::boolean = false OR leida_at IS NULL)::int AS total_filtrado,
-			COUNT(*) FILTER (WHERE leida_at IS NULL)::int AS total_no_leidas
-		FROM notificaciones
-		WHERE usuario_id = $1`
-
-	var total, totalNoLeidas int
-	if err := r.pool.QueryRow(ctx, countsSQL, usuarioID, filter.SoloNoLeidas).Scan(&total, &totalNoLeidas); err != nil {
-		return NotificacionesListResponse{}, fmt.Errorf("error contando notificaciones: %w", err)
-	}
-
 	resp := NotificacionesListResponse{
-		Items:         []NotificacionItem{},
-		Total:         total,
-		TotalNoLeidas: totalNoLeidas,
-		Limit:         filter.Limit,
-		Offset:        filter.Offset,
-	}
-	if total == 0 {
-		return resp, nil
+		Items: make([]NotificacionItem, 0, filter.Limit), Limit: filter.Limit, Offset: filter.Offset,
 	}
 
-	const listSQL = `
-		SELECT id, complejo_id, reserva_id, tipo, titulo, mensaje, leida_at, created_at
-		FROM notificaciones
-		WHERE usuario_id = $1
-		  AND ($2::boolean = false OR leida_at IS NULL)
-		ORDER BY created_at DESC, id DESC
-		LIMIT $3 OFFSET $4`
-
-	rows, err := r.pool.Query(ctx, listSQL, usuarioID, filter.SoloNoLeidas, filter.Limit, filter.Offset)
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
-		return NotificacionesListResponse{}, fmt.Errorf("error listando notificaciones: %w", err)
+		return resp, err
+	}
+	defer tx.Rollback(ctx)
+
+	// La vista, el contador y el corte de las acciones masivas comparten el mismo snapshot.
+	const vista = "(archivada_at IS NOT NULL) = $4 AND (NOT $5::boolean OR leida_at IS NULL)"
+	const counts = `
+		SELECT COUNT(*) FILTER (WHERE ` + vista + `),
+		       COUNT(*) FILTER (WHERE archivada_at IS NULL AND leida_at IS NULL),
+		       COUNT(*) FILTER (WHERE archivada_at IS NULL AND leida_at IS NOT NULL),
+		       statement_timestamp()
+		FROM notificaciones WHERE ` + notificacionScopeSQL
+	if err := tx.QueryRow(ctx, counts, usuarioID, filter.ComplejoID, filter.Dueno,
+		filter.Archivadas, filter.SoloNoLeidas).Scan(&resp.Total, &resp.TotalNoLeidas, &resp.TotalLeidasActivas, &resp.Corte); err != nil {
+		return resp, fmt.Errorf("contando notificaciones: %w", err)
+	}
+	if resp.Total == 0 {
+		return resp, tx.Commit(ctx)
+	}
+
+	const list = `SELECT ` + notificacionColumns + ` FROM notificaciones
+		WHERE ` + notificacionScopeSQL + ` AND ` + vista + `
+		  AND ($6::timestamptz IS NULL OR (created_at, id) < ($6, $7::uuid))
+		ORDER BY created_at DESC, id DESC LIMIT $8 OFFSET $9`
+	var fecha *time.Time
+	var id uuid.UUID
+	if filter.Antes != nil {
+		fecha, id = &filter.Antes.CreatedAt, filter.Antes.ID
+	}
+	rows, err := tx.Query(ctx, list, usuarioID, filter.ComplejoID, filter.Dueno, filter.Archivadas,
+		filter.SoloNoLeidas, fecha, id, filter.Limit+1, filter.Offset)
+	if err != nil {
+		return resp, fmt.Errorf("listando notificaciones: %w", err)
 	}
 	defer rows.Close()
-
-	items := make([]NotificacionItem, 0, filter.Limit)
 	for rows.Next() {
-		var (
-			item      NotificacionItem
-			leidaAt   *time.Time
-			createdAt time.Time
-		)
-		if err := rows.Scan(
-			&item.ID,
-			&item.ComplejoID,
-			&item.ReservaID,
-			&item.Tipo,
-			&item.Titulo,
-			&item.Mensaje,
-			&leidaAt,
-			&createdAt,
-		); err != nil {
-			return NotificacionesListResponse{}, fmt.Errorf("error escaneando notificación: %w", err)
+		item, err := scanNotificacion(rows)
+		if err != nil {
+			return resp, err
 		}
-		item.Leida = leidaAt != nil
-		item.LeidaAt = toLimaPtr(leidaAt)
-		item.CreatedAt = createdAt.In(limaLocation)
-		items = append(items, item)
+		if len(resp.Items) == filter.Limit {
+			last := resp.Items[len(resp.Items)-1]
+			resp.Siguiente = last.CreatedAt.UTC().Format(time.RFC3339Nano) + "/" + last.ID.String()
+			break
+		}
+		resp.Items = append(resp.Items, item)
 	}
+	rows.Close()
 	if err := rows.Err(); err != nil {
-		return NotificacionesListResponse{}, fmt.Errorf("error iterando notificaciones: %w", err)
+		return resp, err
 	}
-
-	resp.Items = items
-	return resp, nil
+	return resp, tx.Commit(ctx)
 }
 
-// MarkNotificacionLeida marca una notificación como leída únicamente si pertenece al usuario autenticado.
-func (r *PostgresRepository) MarkNotificacionLeida(ctx context.Context, usuarioID, notificacionID uuid.UUID) (NotificacionItem, error) {
-	const sql = `
-		UPDATE notificaciones
-		SET leida_at = COALESCE(leida_at, NOW())
-		WHERE id = $1 AND usuario_id = $2
-		RETURNING id, complejo_id, reserva_id, tipo, titulo, mensaje, leida_at, created_at`
+type notificacionAccion string
 
-	var (
-		item      NotificacionItem
-		leidaAt   *time.Time
-		createdAt time.Time
-	)
-	if err := r.pool.QueryRow(ctx, sql, notificacionID, usuarioID).Scan(
-		&item.ID,
-		&item.ComplejoID,
-		&item.ReservaID,
-		&item.Tipo,
-		&item.Titulo,
-		&item.Mensaje,
-		&leidaAt,
-		&createdAt,
-	); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return NotificacionItem{}, ErrNotificacionNotFound
-		}
-		return NotificacionItem{}, fmt.Errorf("error marcando notificación como leída: %w", err)
+const (
+	notificacionLeer      notificacionAccion = "leer"
+	notificacionArchivar  notificacionAccion = "archivar"
+	notificacionRestaurar notificacionAccion = "restaurar"
+)
+
+const updateNotificacionSQL = `UPDATE notificaciones SET
+	leida_at = CASE WHEN $5 = 'leer' THEN COALESCE(leida_at, clock_timestamp()) ELSE leida_at END,
+	archivada_at = CASE $5 WHEN 'archivar' THEN COALESCE(archivada_at, clock_timestamp())
+	                      WHEN 'restaurar' THEN NULL ELSE archivada_at END`
+
+func (r *PostgresRepository) UpdateNotificacion(ctx context.Context, usuarioID, notificacionID uuid.UUID, scope notificacionScope, accion notificacionAccion) (NotificacionItem, error) {
+	const query = updateNotificacionSQL + ` WHERE ` + notificacionScopeSQL + ` AND id = $4 RETURNING ` + notificacionColumns
+	item, err := scanNotificacion(r.pool.QueryRow(ctx, query, usuarioID, scope.ComplejoID, scope.Dueno, notificacionID, accion))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return NotificacionItem{}, ErrNotificacionNotFound
 	}
-
-	item.Leida = leidaAt != nil
-	item.LeidaAt = toLimaPtr(leidaAt)
-	item.CreatedAt = createdAt.In(limaLocation)
-	return item, nil
+	return item, err
 }
 
-// MarkAllNotificacionesLeidas marca como leídas todas las notificaciones pendientes del usuario.
-func (r *PostgresRepository) MarkAllNotificacionesLeidas(ctx context.Context, usuarioID uuid.UUID) (int64, error) {
-	const sql = `
-		UPDATE notificaciones
-		SET leida_at = NOW()
-		WHERE usuario_id = $1 AND leida_at IS NULL`
+// UpdateNotificacionesSeleccionadas aplica una sola operación sobre los IDs autorizados.
+func (r *PostgresRepository) UpdateNotificacionesSeleccionadas(ctx context.Context, usuarioID uuid.UUID, ids []uuid.UUID, scope notificacionScope, accion notificacionAccion) (int64, error) {
+	const query = `WITH seleccion AS MATERIALIZED (
+		SELECT id FROM notificaciones WHERE ` + notificacionScopeSQL + ` AND id = ANY($4::uuid[])
+		ORDER BY id FOR UPDATE
+	) ` + updateNotificacionSQL + ` WHERE id IN (SELECT id FROM seleccion)`
+	tag, err := r.pool.Exec(ctx, query, usuarioID, scope.ComplejoID, scope.Dueno, ids, accion)
+	return tag.RowsAffected(), err
+}
 
-	tag, err := r.pool.Exec(ctx, sql, usuarioID)
-	if err != nil {
-		return 0, fmt.Errorf("error marcando notificaciones como leídas: %w", err)
-	}
-	return tag.RowsAffected(), nil
+func (r *PostgresRepository) UpdateNotificacionesActivas(ctx context.Context, usuarioID uuid.UUID, scope notificacionScope, accion notificacionAccion, corte *time.Time) (int64, error) {
+	const query = `UPDATE notificaciones SET
+		leida_at = CASE WHEN $4 = 'leer' THEN clock_timestamp() ELSE leida_at END,
+		archivada_at = CASE WHEN $4 = 'archivar' THEN clock_timestamp() ELSE archivada_at END
+		WHERE ` + notificacionScopeSQL + ` AND archivada_at IS NULL
+		  AND ($5::timestamptz IS NULL OR created_at <= $5)
+		  AND (($4 = 'leer' AND leida_at IS NULL) OR ($4 = 'archivar' AND leida_at <= $5))`
+	tag, err := r.pool.Exec(ctx, query, usuarioID, scope.ComplejoID, scope.Dueno, accion, corte)
+	return tag.RowsAffected(), err
 }
 
 // UpsertPushSubscription inserta o actualiza una suscripción Web Push por su endpoint único.
@@ -333,25 +362,8 @@ func (s *Service) ListNotificaciones(ctx context.Context, usuarioID uuid.UUID, f
 		}
 	}
 
-	return s.repo.ListNotificaciones(ctx, usuarioID, ListNotificacionesFilter{
-		SoloNoLeidas: filter.SoloNoLeidas,
-		Limit:        limit,
-		Offset:       filter.Offset,
-	})
-}
-
-// MarkNotificacionLeida marca una notificación individual como leída para el usuario autenticado.
-func (s *Service) MarkNotificacionLeida(ctx context.Context, usuarioID, notificacionID uuid.UUID) (NotificacionItem, error) {
-	return s.repo.MarkNotificacionLeida(ctx, usuarioID, notificacionID)
-}
-
-// MarkAllNotificacionesLeidas marca todas las notificaciones pendientes del usuario autenticado.
-func (s *Service) MarkAllNotificacionesLeidas(ctx context.Context, usuarioID uuid.UUID) (LeerTodasNotificacionesResponse, error) {
-	count, err := s.repo.MarkAllNotificacionesLeidas(ctx, usuarioID)
-	if err != nil {
-		return LeerTodasNotificacionesResponse{}, err
-	}
-	return LeerTodasNotificacionesResponse{MarcadasLeidas: count}, nil
+	filter.Limit = limit
+	return s.repo.ListNotificaciones(ctx, usuarioID, filter)
 }
 
 // UpsertPushSubscription valida claves VAPID/W3C y registra/actualiza la suscripción Web Push.
@@ -424,23 +436,64 @@ func (s *Service) DeletePushSubscription(ctx context.Context, usuarioID uuid.UUI
 
 // ---------- Handlers HTTP ----------
 
-func (h *Handler) handleListNotificaciones(w http.ResponseWriter, r *http.Request) {
+// El dueño mantiene el acceso de lectura general preexistente, pero toda acción masiva
+// debe indicar una sede. Para jugadores y administradores el alcance es su propia cuenta.
+func scopeNotificaciones(w http.ResponseWriter, r *http.Request, masiva bool) (apphttp.AuthUser, notificacionScope, bool) {
 	user, ok := apphttp.AuthUserFromContext(r.Context())
+	scope := notificacionScope{Dueno: user.Rol == apphttp.RoleDueno}
 	if !ok {
 		apphttp.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Autenticación requerida")
+		return user, scope, false
+	}
+	if raw := r.URL.Query().Get("complejo_id"); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil || id == uuid.Nil {
+			apphttp.WriteValidationError(w, "Sede inválida", map[string]string{"complejo_id": "Selecciona una sede válida"})
+			return user, scope, false
+		}
+		scope.ComplejoID = &id
+	} else if masiva && scope.Dueno {
+		apphttp.WriteError(w, http.StatusBadRequest, "TENANT_REQUIRED", "Selecciona la sede para aplicar esta acción")
+		return user, scope, false
+	}
+	return user, scope, true
+}
+
+func (h *Handler) handleListNotificaciones(w http.ResponseWriter, r *http.Request) {
+	user, scope, ok := scopeNotificaciones(w, r, false)
+	if !ok {
 		return
 	}
-
+	w.Header().Set("Cache-Control", "private, no-store")
 	q := r.URL.Query()
 	fields := make(map[string]string)
-	var filter ListNotificacionesFilter
+	filter := ListNotificacionesFilter{notificacionScope: scope}
+	switch q.Get("vista") {
+	case "", "todas":
+	case "archivadas":
+		filter.Archivadas = true
+	case "sin_leer":
+		filter.SoloNoLeidas = true
+	default:
+		fields["vista"] = "Selecciona una vista válida"
+	}
+	if raw := q.Get("antes"); raw != "" {
+		fecha, idText, _ := strings.Cut(raw, "/")
+		at, fechaErr := time.Parse(time.RFC3339Nano, fecha)
+		id, idErr := uuid.Parse(idText)
+		if fechaErr != nil || idErr != nil || id == uuid.Nil || q.Get("offset") != "" {
+			fields["antes"] = "Cursor de notificaciones inválido"
+		} else {
+			filter.Antes = &notificacionCursor{CreatedAt: at, ID: id}
+		}
+	}
 
 	if rawSolo := strings.TrimSpace(q.Get("solo_no_leidas")); rawSolo != "" {
 		parsed, err := strconv.ParseBool(rawSolo)
 		if err != nil {
 			fields["solo_no_leidas"] = "solo_no_leidas debe ser true o false"
 		} else {
-			filter.SoloNoLeidas = parsed
+			filter.SoloNoLeidas = filter.SoloNoLeidas || parsed
 		}
 	}
 
@@ -476,42 +529,101 @@ func (h *Handler) handleListNotificaciones(w http.ResponseWriter, r *http.Reques
 	apphttp.WriteJSON(w, http.StatusOK, res)
 }
 
-func (h *Handler) handleMarkNotificacionLeida(w http.ResponseWriter, r *http.Request) {
-	user, ok := apphttp.AuthUserFromContext(r.Context())
-	if !ok {
-		apphttp.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Autenticación requerida")
-		return
+func (h *Handler) handleUpdateNotificacion(accion notificacionAccion) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user, scope, ok := scopeNotificaciones(w, r, false)
+		if !ok {
+			return
+		}
+		id, err := uuid.Parse(chi.URLParam(r, "notificacionID"))
+		if err != nil || id == uuid.Nil {
+			apphttp.WriteError(w, http.StatusBadRequest, "INVALID_ID", "Identificador de notificación inválido")
+			return
+		}
+		res, err := h.service.repo.UpdateNotificacion(r.Context(), user.UserID, id, scope, accion)
+		if err != nil {
+			h.writeServiceError(w, r, "update_notificacion_error", err)
+			return
+		}
+		apphttp.WriteJSON(w, http.StatusOK, res)
 	}
-
-	notificacionID, err := uuid.Parse(strings.TrimSpace(chi.URLParam(r, "notificacionID")))
-	if err != nil || notificacionID == uuid.Nil {
-		apphttp.WriteError(w, http.StatusBadRequest, "INVALID_ID", "Identificador de notificación inválido")
-		return
-	}
-
-	res, err := h.service.MarkNotificacionLeida(r.Context(), user.UserID, notificacionID)
-	if err != nil {
-		h.writeServiceError(w, r, "mark_notificacion_leida_error", err)
-		return
-	}
-
-	apphttp.WriteJSON(w, http.StatusOK, res)
 }
 
-func (h *Handler) handleMarkAllNotificacionesLeidas(w http.ResponseWriter, r *http.Request) {
-	user, ok := apphttp.AuthUserFromContext(r.Context())
+func (h *Handler) handleUpdateNotificacionesSeleccionadas(w http.ResponseWriter, r *http.Request) {
+	user, scope, ok := scopeNotificaciones(w, r, true)
 	if !ok {
-		apphttp.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Autenticación requerida")
 		return
 	}
-
-	res, err := h.service.MarkAllNotificacionesLeidas(r.Context(), user.UserID)
+	var req struct {
+		IDs    []uuid.UUID        `json:"ids"`
+		Accion notificacionAccion `json:"accion"`
+	}
+	if err := apphttp.DecodeJSON(w, r, &req); err != nil {
+		apphttp.WriteError(w, http.StatusBadRequest, "INVALID_JSON", "Selección de avisos inválida")
+		return
+	}
+	switch req.Accion {
+	case notificacionLeer, notificacionArchivar, notificacionRestaurar:
+	default:
+		apphttp.WriteValidationError(w, "Acción inválida", map[string]string{"accion": "Elige qué hacer con los avisos seleccionados"})
+		return
+	}
+	seen := make(map[uuid.UUID]struct{}, len(req.IDs))
+	ids := req.IDs[:0]
+	for _, id := range req.IDs {
+		if id == uuid.Nil {
+			apphttp.WriteValidationError(w, "Selección de avisos inválida", map[string]string{"ids": "Hay un aviso con identificador inválido"})
+			return
+		}
+		if _, ok := seen[id]; !ok {
+			ids = append(ids, id)
+			seen[id] = struct{}{}
+		}
+	}
+	if len(ids) == 0 {
+		apphttp.WriteValidationError(w, "Selecciona al menos un aviso", map[string]string{"ids": "La selección está vacía"})
+		return
+	}
+	n, err := h.service.repo.UpdateNotificacionesSeleccionadas(r.Context(), user.UserID, ids, scope, req.Accion)
 	if err != nil {
-		h.writeServiceError(w, r, "mark_all_notificaciones_leidas_error", err)
+		h.writeServiceError(w, r, "update_notificaciones_seleccionadas_error", err)
 		return
 	}
+	// Los IDs inexistentes y ajenos tienen el mismo resultado y no se revelan.
+	apphttp.WriteJSON(w, http.StatusOK, struct {
+		Procesadas int64 `json:"procesadas"`
+		Omitidas   int64 `json:"omitidas"`
+	}{Procesadas: n, Omitidas: int64(len(ids)) - n})
+}
 
-	apphttp.WriteJSON(w, http.StatusOK, res)
+func (h *Handler) handleUpdateNotificacionesActivas(accion notificacionAccion) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user, scope, ok := scopeNotificaciones(w, r, true)
+		if !ok {
+			return
+		}
+		var corte *time.Time
+		if raw := r.URL.Query().Get("corte"); raw != "" || accion == notificacionArchivar {
+			value, err := time.Parse(time.RFC3339Nano, raw)
+			if err != nil {
+				apphttp.WriteValidationError(w, "Actualiza la bandeja y vuelve a intentarlo", map[string]string{"corte": "Corte de bandeja inválido"})
+				return
+			}
+			corte = &value
+		}
+		n, err := h.service.repo.UpdateNotificacionesActivas(r.Context(), user.UserID, scope, accion, corte)
+		if err != nil {
+			h.writeServiceError(w, r, "update_notificaciones_activas_error", err)
+			return
+		}
+		if accion == notificacionLeer {
+			apphttp.WriteJSON(w, http.StatusOK, LeerTodasNotificacionesResponse{MarcadasLeidas: n})
+		} else {
+			apphttp.WriteJSON(w, http.StatusOK, struct {
+				Archivadas int64 `json:"archivadas"`
+			}{Archivadas: n})
+		}
+	}
 }
 
 func (h *Handler) handleUpsertPushSubscription(w http.ResponseWriter, r *http.Request) {

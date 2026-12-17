@@ -63,6 +63,8 @@ const (
 	AccionReprogramadaJugador     = "RESERVA_REPROGRAMADA_JUGADOR"
 	AccionReprogramadaDueno       = "RESERVA_REPROGRAMADA_DUENO"
 
+	NotifLlegadaRegistrada     = "LLEGADA_REGISTRADA"
+	NotifCobroEnCancha         = "COBRO_EN_CANCHA_REGISTRADO"
 	NotifComprobantePorValidar = "COMPROBANTE_POR_VALIDAR"
 	NotifReservaConfirmada     = "RESERVA_CONFIRMADA"
 	NotifComprobanteRechazado  = "COMPROBANTE_RECHAZADO"

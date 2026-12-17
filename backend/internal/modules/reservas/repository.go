@@ -58,6 +58,7 @@ type Store interface {
 
 	// Fase 3B — Operación diaria del dueño, cancelaciones y reprogramaciones
 	ListDuenoReservas(ctx context.Context, complejoID uuid.UUID, params DuenoReservasQueryParams) ([]DuenoReservaItem, int, error)
+	CalendarioAgenda(ctx context.Context, complejoID uuid.UUID, canchaID *uuid.UUID, desde, hasta, ahora time.Time) (CalendarioAgenda, error)
 	AprobarComprobanteTx(ctx context.Context, complejoID, reservaID, duenoUserID uuid.UUID, codigoQR string) (DuenoReservaDetail, error)
 	RechazarComprobanteTx(ctx context.Context, complejoID, reservaID, duenoUserID uuid.UUID, motivo string) (DuenoReservaDetail, error)
 	CreateExternaTx(ctx context.Context, in CreateExternaTxInput) (DuenoReservaDetail, error)
@@ -75,8 +76,9 @@ type Store interface {
 
 	// Fase 3B — Notificaciones in-app y suscripciones Web Push (Decisión 6)
 	ListNotificaciones(ctx context.Context, usuarioID uuid.UUID, filter ListNotificacionesFilter) (NotificacionesListResponse, error)
-	MarkNotificacionLeida(ctx context.Context, usuarioID, notificacionID uuid.UUID) (NotificacionItem, error)
-	MarkAllNotificacionesLeidas(ctx context.Context, usuarioID uuid.UUID) (int64, error)
+	UpdateNotificacion(ctx context.Context, usuarioID, notificacionID uuid.UUID, scope notificacionScope, accion notificacionAccion) (NotificacionItem, error)
+	UpdateNotificacionesSeleccionadas(ctx context.Context, usuarioID uuid.UUID, ids []uuid.UUID, scope notificacionScope, accion notificacionAccion) (int64, error)
+	UpdateNotificacionesActivas(ctx context.Context, usuarioID uuid.UUID, scope notificacionScope, accion notificacionAccion, corte *time.Time) (int64, error)
 	UpsertPushSubscription(ctx context.Context, usuarioID uuid.UUID, in UpsertPushSubscriptionInput) (PushSubscriptionResponse, error)
 	DeactivatePushSubscription(ctx context.Context, usuarioID uuid.UUID, endpoint string) error
 
@@ -640,31 +642,17 @@ func (r *PostgresRepository) RegisterComprobanteTx(ctx context.Context, params R
 
 	inicioLima := inicioDB.In(limaLocation)
 	finLima := finDB.In(limaLocation)
-	notifTitulo := "Nuevo comprobante por validar"
 	notifMensaje := fmt.Sprintf(
-		"Un jugador registró un comprobante (%s, op. %s) por S/ %.2f para %s el %s de %s a %s.",
-		metodoTipo,
-		params.CodigoOperacion,
+		"Se recibió un comprobante de adelanto por S/ %.2f para %s, el %s de %s a %s.",
 		params.MontoDeclarado,
 		canchaNombre,
-		inicioLima.Format("2006-01-02"),
+		inicioLima.Format("02/01"),
 		inicioLima.Format("15:04"),
 		finLima.Format("15:04"),
 	)
-
-	const insertNotifSQL = `
-		INSERT INTO notificaciones (usuario_id, complejo_id, reserva_id, tipo, titulo, mensaje)
-		VALUES ($1, $2, $3, $4, $5, $6)`
-
-	if _, err := tx.Exec(ctx, insertNotifSQL,
-		duenoID,
-		complejoID,
-		params.ReservaID,
-		NotifComprobantePorValidar,
-		notifTitulo,
-		notifMensaje,
-	); err != nil {
-		return UploadComprobanteResponse{}, fmt.Errorf("error creando notificación para dueño: %w", err)
+	if err := insertNotificacionTx(ctx, tx, duenoID, &complejoID, &params.ReservaID,
+		NotifComprobantePorValidar, "Comprobante por validar", notifMensaje); err != nil {
+		return UploadComprobanteResponse{}, err
 	}
 
 	if err := tx.Commit(ctx); err != nil {

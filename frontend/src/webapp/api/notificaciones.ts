@@ -1,70 +1,25 @@
-import {
-  getCachedData,
-  invalidateCache,
-  setCachedData,
-} from "@/webapp/api/cache";
+import { invalidateCache } from "@/webapp/api/cache";
 import { apiRequest } from "@/webapp/api/client";
-import {
-  esRutaRelativaSegura,
-  esUuidValido,
-  rutaMisReservas,
-} from "@/webapp/api/jugador";
-import { getSession, getSessionScope } from "@/webapp/api/storage";
+import { esUuidValido, rutaDetalleReserva } from "@/webapp/api/jugador";
+import { getSessionScope } from "@/webapp/api/storage";
 import { ApiClientError } from "@/webapp/types/api";
 import type { UserRole } from "@/webapp/types/auth";
 import type {
-  LeerTodasNotificacionesResponse,
+  AccionBandeja,
+  AccionNotificacion,
   ListNotificacionesParams,
   NotificacionesListResponse,
   NotificacionItem,
 } from "@/webapp/types/notificaciones";
 
-export const NOTIFICACIONES_CACHE_PREFIX = "notificaciones:bandeja:";
-export const NOTIFICACIONES_DEFAULT_LIMIT = 20;
-export const NOTIFICACIONES_MAX_LIMIT = 50;
-
-export function buildNotificacionesCacheKey(userId: string): string {
-  return `${NOTIFICACIONES_CACHE_PREFIX}${userId}`;
-}
-
-/**
- * En el router Go (`backend/internal/http/router.go`), `/api/v1/notificaciones`
- * está protegido con `RequireRole(SUPER_ADMIN, DUENO, JUGADOR)`.
- */
-export function soportaBandejaNotificacionesApi(
-  rol: UserRole | null | undefined
-): boolean {
+export function soportaBandejaNotificacionesApi(rol: UserRole): boolean {
   return rol === "JUGADOR" || rol === "DUENO" || rol === "SUPER_ADMIN";
 }
 
-function crearBandejaVacia(
-  limit = NOTIFICACIONES_DEFAULT_LIMIT,
-  offset = 0
-): NotificacionesListResponse {
-  return {
-    items: [],
-    total: 0,
-    total_no_leidas: 0,
-    limit,
-    offset,
-  };
-}
-
-function normalizarLimit(limit?: number): number {
-  if (typeof limit !== "number" || !Number.isFinite(limit)) {
-    return NOTIFICACIONES_DEFAULT_LIMIT;
-  }
-  return Math.min(
-    NOTIFICACIONES_MAX_LIMIT,
-    Math.max(1, Math.trunc(limit))
-  );
-}
-
-function normalizarOffset(offset?: number): number {
-  if (typeof offset !== "number" || !Number.isFinite(offset)) {
-    return 0;
-  }
-  return Math.max(0, Math.trunc(offset));
+function consultaNotificaciones(complejoId?: string) {
+  const query = new URLSearchParams();
+  if (complejoId) query.set("complejo_id", complejoId);
+  return query;
 }
 
 interface InFlightListEntry {
@@ -74,74 +29,45 @@ interface InFlightListEntry {
 }
 
 const inFlightLists = new Map<string, InFlightListEntry>();
+let revision = 0;
+
+export function invalidarBandeja(cacheKey: string) {
+  revision += 1;
+  invalidateCache(`${cacheKey}lista:`);
+}
 
 export function listarNotificaciones(
-  params: ListNotificacionesParams = {},
-  signal?: AbortSignal
+  params: ListNotificacionesParams,
+  signal: AbortSignal
 ): Promise<NotificacionesListResponse> {
-  const limit = normalizarLimit(params.limit);
-  const offset = normalizarOffset(params.offset);
-  const soloNoLeidas = Boolean(params.solo_no_leidas);
-
-  if (signal?.aborted) {
-    return Promise.reject(
-      new DOMException("Solicitud cancelada.", "AbortError")
-    );
+  if (signal.aborted) {
+    return Promise.reject(new DOMException("Solicitud cancelada.", "AbortError"));
   }
 
-  const session = getSession();
-  if (
-    !session?.accessToken ||
-    !session.user?.activo ||
-    !soportaBandejaNotificacionesApi(session.user.rol)
-  ) {
-    return Promise.resolve(crearBandejaVacia(limit, offset));
-  }
-
-  const scope = getSessionScope();
-  const dedupeKey = `${scope}:${session.user.id}:${soloNoLeidas ? "1" : "0"}:${limit}:${offset}`;
+  const query = consultaNotificaciones(params.complejoId);
+  query.set("vista", params.vista);
+  if (params.antes) query.set("antes", params.antes);
+  const dedupeKey = `${getSessionScope()}:${revision}:${query}`;
 
   let entry = inFlightLists.get(dedupeKey);
   if (!entry) {
     const controller = new AbortController();
-    const query = new URLSearchParams({
-      limit: String(limit),
-      offset: String(offset),
-    });
-    if (soloNoLeidas) {
-      query.set("solo_no_leidas", "true");
-    }
-
-    const promise = apiRequest<NotificacionesListResponse>(
-      `/notificaciones?${query.toString()}`,
-      {
-        method: "GET",
-        auth: true,
-        signal: controller.signal,
+    const promise = apiRequest<NotificacionesListResponse>(`/notificaciones?${query}`, {
+      signal: controller.signal,
+    }).then((res) => {
+      // Versiones anteriores ignoran la sede solicitada y devuelven la bandeja de la cuenta.
+      if (!res?.corte) {
+        throw new ApiClientError({
+          status: 409, code: "NOTIFICACIONES_API_ANTERIOR",
+          message: "Actualiza la API para consultar la bandeja de esta sede.",
+        });
       }
-    )
-      .then((res) => ({
-        items: Array.isArray(res.items) ? res.items : [],
-        total: typeof res.total === "number" ? Math.max(0, res.total) : 0,
-        total_no_leidas:
-          typeof res.total_no_leidas === "number"
-            ? Math.max(0, res.total_no_leidas)
-            : 0,
-        limit: typeof res.limit === "number" ? res.limit : limit,
-        offset: typeof res.offset === "number" ? res.offset : offset,
-      }))
-      .catch((err: unknown) => {
-        if (
-          err instanceof ApiClientError &&
-          (err.status === 401 || err.status === 403)
-        ) {
-          return crearBandejaVacia(limit, offset);
-        }
-        throw err;
-      })
-      .finally(() => {
+      return res;
+    }).finally(() => {
+      if (inFlightLists.get(dedupeKey)?.controller === controller) {
         inFlightLists.delete(dedupeKey);
-      });
+      }
+    });
 
     entry = { controller, subscribers: 0, promise };
     inFlightLists.set(dedupeKey, entry);
@@ -149,12 +75,6 @@ export function listarNotificaciones(
 
   const currentEntry = entry;
   currentEntry.subscribers += 1;
-
-  if (!signal) {
-    return currentEntry.promise.finally(() => {
-      currentEntry.subscribers = Math.max(0, currentEntry.subscribers - 1);
-    });
-  }
 
   return new Promise<NotificacionesListResponse>((resolve, reject) => {
     let settled = false;
@@ -190,184 +110,71 @@ export function listarNotificaciones(
   });
 }
 
-export async function marcarNotificacionLeida(
-  notificacionId: string,
-  signal?: AbortSignal
-): Promise<NotificacionItem | null> {
-  if (!esUuidValido(notificacionId)) {
-    return null;
-  }
-
-  const session = getSession();
-  if (
-    !session?.accessToken ||
-    !session.user?.activo ||
-    !soportaBandejaNotificacionesApi(session.user.rol)
-  ) {
-    return null;
-  }
-
-  const userId = session.user.id;
-  const cacheKey = buildNotificacionesCacheKey(userId);
-  const prev = getCachedData<NotificacionesListResponse>(cacheKey);
-  const nowIso = new Date().toISOString();
-
-  if (prev) {
-    const target = prev.items.find((item) => item.id === notificacionId.trim());
-    if (target && !target.leida) {
-      setCachedData<NotificacionesListResponse>(cacheKey, {
-        ...prev,
-        total_no_leidas: Math.max(0, prev.total_no_leidas - 1),
-        items: prev.items.map((item) =>
-          item.id === target.id
-            ? { ...item, leida: true, leida_at: item.leida_at ?? nowIso }
-            : item
-        ),
-      });
-    }
-  }
-
-  try {
-    const updated = await apiRequest<NotificacionItem>(
-      `/notificaciones/${encodeURIComponent(notificacionId.trim())}/leer`,
-      {
-        method: "PATCH",
-        auth: true,
-        signal,
-      }
-    );
-    return updated;
-  } catch (err: unknown) {
-    if (
-      err instanceof ApiClientError &&
-      (err.status === 401 || err.status === 403 || err.status === 404)
-    ) {
-      return null;
-    }
-    invalidateCache(cacheKey);
-    throw err;
-  }
+export function actualizarNotificacion(
+  id: string,
+  accion: AccionNotificacion,
+  complejoId: string | undefined,
+  signal: AbortSignal,
+) {
+  const query = consultaNotificaciones(complejoId);
+  return apiRequest<NotificacionItem>(
+    `/notificaciones/${encodeURIComponent(id)}/${accion}?${query}`,
+    { method: "PATCH", signal },
+  );
 }
 
-export async function marcarTodasNotificacionesLeidas(
-  signal?: AbortSignal
-): Promise<LeerTodasNotificacionesResponse> {
-  const session = getSession();
-  if (
-    !session?.accessToken ||
-    !session.user?.activo ||
-    !soportaBandejaNotificacionesApi(session.user.rol)
-  ) {
-    return { marcadas_leidas: 0 };
-  }
-
-  const userId = session.user.id;
-  const cacheKey = buildNotificacionesCacheKey(userId);
-  const prev = getCachedData<NotificacionesListResponse>(cacheKey);
-  const nowIso = new Date().toISOString();
-
-  if (prev && prev.total_no_leidas > 0) {
-    setCachedData<NotificacionesListResponse>(cacheKey, {
-      ...prev,
-      total_no_leidas: 0,
-      items: prev.items.map((item) =>
-        item.leida ? item : { ...item, leida: true, leida_at: nowIso }
-      ),
-    });
-  }
-
-  try {
-    return await apiRequest<LeerTodasNotificacionesResponse>(
-      "/notificaciones/leer-todas",
-      {
-        method: "POST",
-        auth: true,
-        signal,
-      }
-    );
-  } catch (err: unknown) {
-    if (
-      err instanceof ApiClientError &&
-      (err.status === 401 || err.status === 403)
-    ) {
-      return { marcadas_leidas: 0 };
-    }
-    invalidateCache(cacheKey);
-    throw err;
-  }
+export function actualizarNotificacionesSeleccionadas(
+  ids: string[],
+  accion: AccionNotificacion,
+  complejoId: string | undefined,
+  signal: AbortSignal,
+) {
+  const query = consultaNotificaciones(complejoId);
+  return apiRequest<{ procesadas: number; omitidas: number }>(
+    `/notificaciones/seleccion?${query}`,
+    { method: "POST", body: { ids, accion }, signal },
+  );
 }
 
-/**
- * Resuelve la ruta interna relativa y segura de navegación al pulsar una notificación.
- * Garantiza `startsWith("/") && !startsWith("//")` y caracteres de control prohibidos.
- */
+export function actualizarBandeja(
+  accion: AccionBandeja,
+  corte: string,
+  complejoId: string | undefined,
+  signal: AbortSignal,
+) {
+  const query = consultaNotificaciones(complejoId);
+  query.set("corte", corte);
+  return apiRequest<{ marcadas_leidas?: number; archivadas?: number }>(
+    `/notificaciones/${accion}?${query}`,
+    { method: "POST", signal },
+  );
+}
+
 export function resolverDestinoNotificacion(
-  item: Pick<NotificacionItem, "tipo" | "reserva_id" | "complejo_id">,
-  rol: UserRole
-): string | null {
-  const tipo = String(item.tipo ?? "").trim().toUpperCase();
-  let candidata = "";
-
-  switch (rol) {
-    case "JUGADOR": {
-      candidata = esUuidValido(item.reserva_id)
-        ? rutaMisReservas(item.reserva_id)
-        : "/mis-reservas";
-      break;
-    }
-    case "DUENO": {
-      if (
-        tipo === "COMPROBANTE_POR_VALIDAR" ||
-        tipo === "RESERVA_POR_VALIDAR" ||
-        tipo === "RESERVA_SLA_VALIDACION"
-      ) {
-        candidata = "/dueno/validar";
-      } else if (
-        tipo === "SUSCRIPCION_VENCIDA" ||
-        tipo === "SUSCRIPCION_POR_VENCER" ||
-        tipo.includes("SUSCRIPCION") ||
-        tipo.includes("SAAS") ||
-        tipo.includes("PLAN")
-      ) {
-        candidata = "/dueno/plan";
-      } else if (
-        tipo === "RESERVA_CANCELADA" ||
-        tipo === "RESERVA_REPROGRAMADA" ||
-        tipo === "RESERVA_CONFIRMADA" ||
-        tipo === "RESERVA_NO_SHOW" ||
-        tipo === "RECORDATORIO_PARTIDO" ||
-        esUuidValido(item.reserva_id)
-      ) {
-        candidata = "/dueno/agenda";
-      } else {
-        candidata = "/dueno";
+  item: NotificacionItem,
+  rol: UserRole,
+): { href: string; label: string } | null {
+  if (esUuidValido(item.reserva_id)) {
+    if (rol === "JUGADOR") return { href: rutaDetalleReserva(item.reserva_id), label: "Ver reserva" };
+    if (rol === "DUENO") {
+      const tipoReserva = item.tipo.toUpperCase();
+      if (tipoReserva.includes("POR_VALIDAR") || tipoReserva.includes("SLA_VALIDACION")) {
+        return { href: `/dueno/validar?reserva=${encodeURIComponent(item.reserva_id)}`, label: "Validar pago" };
       }
-      break;
-    }
-    case "RECEPCIONISTA": {
-      candidata =
-        tipo === "RESERVA_CANCELADA" || tipo === "RESERVA_REPROGRAMADA"
-          ? "/dueno/agenda"
-          : "/dueno/validar";
-      break;
-    }
-    case "SUPER_ADMIN": {
-      if (tipo.includes("COMPLEJO")) {
-        candidata = "/admin/complejos";
-      } else if (tipo.includes("PLAN") && !tipo.includes("PAGO")) {
-        candidata = "/admin/planes";
-      } else if (
-        tipo.includes("SAAS") ||
-        tipo.includes("SUSCRIPCION") ||
-        tipo.includes("PAGO")
-      ) {
-        candidata = "/admin/pagos-saas";
-      } else {
-        candidata = "/admin/pagos-saas";
-      }
-      break;
+      return { href: `/dueno/agenda?reserva=${encodeURIComponent(item.reserva_id)}`, label: "Ver turno" };
     }
   }
 
-  return candidata && esRutaRelativaSegura(candidata) ? candidata : null;
+  const tipo = item.tipo.toUpperCase();
+  if (rol === "DUENO" && (tipo.includes("SUSCRIPCION") || tipo.includes("SAAS") || tipo.includes("PLAN"))) {
+    return { href: "/dueno/plan", label: "Ver plan" };
+  }
+  if (rol === "SUPER_ADMIN") {
+    if (tipo.includes("COMPLEJO")) return { href: "/admin/complejos", label: "Ver complejos" };
+    if (tipo.includes("PLAN") && !tipo.includes("PAGO")) return { href: "/admin/planes", label: "Ver planes" };
+    if (tipo.includes("SAAS") || tipo.includes("SUSCRIPCION") || tipo.includes("PAGO")) {
+      return { href: "/admin/pagos-saas", label: "Ver pagos" };
+    }
+  }
+  return null;
 }

@@ -861,6 +861,19 @@ func (r *PostgresRepository) CheckinReservaTx(ctx context.Context, complejoID, r
 		return DuenoReservaDetail{}, err
 	}
 
+	if locked.JugadorID != nil {
+		mensaje := "La sede registró tu llegada."
+		if saldoPagadoAt != nil {
+			mensaje = fmt.Sprintf("La sede registró tu llegada y un cobro en cancha de S/ %.2f.", locked.SaldoPendiente)
+		} else if toCents(locked.SaldoPendiente) > 0 {
+			mensaje = fmt.Sprintf("La sede registró tu llegada. Pendiente de pago: S/ %.2f.", locked.SaldoPendiente)
+		}
+		if err := insertNotificacionTx(ctx, tx, *locked.JugadorID, &complejoID, &reservaID,
+			NotifLlegadaRegistrada, "Llegada registrada", mensaje); err != nil {
+			return DuenoReservaDetail{}, err
+		}
+	}
+
 	detail, err := getDuenoReservaDetail(ctx, tx, complejoID, reservaID)
 	if err != nil {
 		return DuenoReservaDetail{}, err
@@ -910,6 +923,13 @@ func (r *PostgresRepository) CobrarSaldoTx(ctx context.Context, complejoID, rese
 		Motivo:         fmt.Sprintf("Saldo cobrado (%s, S/ %.2f)", metodo, locked.SaldoPendiente),
 	}); err != nil {
 		return DuenoReservaDetail{}, err
+	}
+	if locked.JugadorID != nil {
+		mensaje := fmt.Sprintf("La sede registró un cobro en cancha de S/ %.2f para tu reserva.", locked.SaldoPendiente)
+		if err := insertNotificacionTx(ctx, tx, *locked.JugadorID, &complejoID, &reservaID,
+			NotifCobroEnCancha, "Cobro en cancha registrado", mensaje); err != nil {
+			return DuenoReservaDetail{}, err
+		}
 	}
 	detail, err = getDuenoReservaDetail(ctx, tx, complejoID, reservaID)
 	if err != nil {
@@ -1018,7 +1038,7 @@ func (r *PostgresRepository) MarkNoShowTx(ctx context.Context, complejoID, reser
 			iniLima.Format("15:04"),
 			finLima.Format("15:04"),
 		)
-		if err := insertNotificacionTx(ctx, tx, *locked.JugadorID, &complejoID, &reservaID, NotifReservaNoShow, "Reserva marcada como No-Show", msg); err != nil {
+		if err := insertNotificacionTx(ctx, tx, *locked.JugadorID, &complejoID, &reservaID, NotifReservaNoShow, "Inasistencia registrada", msg); err != nil {
 			return DuenoReservaDetail{}, err
 		}
 	}
@@ -1517,7 +1537,7 @@ func executeReprogramTx(ctx context.Context, tx pgx.Tx, in ReprogramarTxInput) e
 	if in.IsDueno {
 		if locked.JugadorID != nil {
 			msg := fmt.Sprintf(
-				"%s reprogramó tu reserva para %s el %s de %s a %s. Nuevo saldo pendiente: S/ %.2f.",
+				"%s reprogramó tu reserva para %s el %s de %s a %s. Pendiente de pago en cancha: S/ %.2f.",
 				locked.ComplejoNombre,
 				targetCancha.Nombre,
 				newIniLima.Format("2006-01-02"),
@@ -1531,7 +1551,7 @@ func executeReprogramTx(ctx context.Context, tx pgx.Tx, in ReprogramarTxInput) e
 		}
 	} else {
 		msg := fmt.Sprintf(
-			"Un jugador reprogramó su reserva a %s el %s de %s a %s. Nuevo saldo pendiente: S/ %.2f.",
+			"Un jugador reprogramó su reserva a %s el %s de %s a %s. Pendiente de cobro en cancha: S/ %.2f.",
 			targetCancha.Nombre,
 			newIniLima.Format("2006-01-02"),
 			newIniLima.Format("15:04"),
@@ -2084,8 +2104,8 @@ func insertAuditoriaTx(ctx context.Context, tx pgx.Tx, p auditInsertParams) erro
 
 func insertNotificacionTx(ctx context.Context, tx pgx.Tx, usuarioID uuid.UUID, complejoID, reservaID *uuid.UUID, tipo, titulo, mensaje string) error {
 	const sql = `
-		INSERT INTO notificaciones (usuario_id, complejo_id, reserva_id, tipo, titulo, mensaje)
-		VALUES ($1, $2, $3, $4, $5, $6)`
+		INSERT INTO notificaciones (usuario_id, complejo_id, reserva_id, tipo, titulo, mensaje, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp())`
 
 	if _, err := tx.Exec(ctx, sql, usuarioID, complejoID, reservaID, tipo, titulo, mensaje); err != nil {
 		return fmt.Errorf("error creando notificación (%s): %w", tipo, err)

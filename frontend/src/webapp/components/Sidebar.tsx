@@ -22,7 +22,6 @@ interface SidebarProps {
   onOpenCommandPalette?: () => void;
   onOpenShortcuts?: () => void;
   activeComplejoId?: string;
-  onSelectComplejo?: (complejoId: string) => void;
 }
 
 function getRoleBadgeLabel(rol: string | undefined): string {
@@ -64,7 +63,6 @@ export function Sidebar({
   onOpenCommandPalette,
   onOpenShortcuts,
   activeComplejoId,
-  onSelectComplejo,
 }: SidebarProps) {
   const { user, isAuthenticated, signOut } = useAuth();
   const router = useRouter();
@@ -147,7 +145,7 @@ export function Sidebar({
           variant={isDark ? "dark" : "light"}
           onlyRoles={["SUPER_ADMIN", "DUENO", "RECEPCIONISTA"]}
           activeComplejoId={activeComplejoId}
-          onSelectComplejo={onSelectComplejo}
+          sedeNombre={subtitle}
         />
       </div>
 

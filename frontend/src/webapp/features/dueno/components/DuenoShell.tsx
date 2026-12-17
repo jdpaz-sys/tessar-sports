@@ -18,6 +18,10 @@ import {
   getDuenoComplejo,
   getDuenoSolicitudesPorValidar,
 } from "@/webapp/api/dueno";
+import {
+  obtenerResumenPorValidarRecepcion,
+  recepcionPorValidarCacheKey,
+} from "@/webapp/api/reservasOperacion";
 import { getSessionScope } from "@/webapp/api/storage";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
 import {
@@ -59,7 +63,7 @@ function isDuenoMoreRoute(pathname: string): boolean {
 
 function resolveRecepcionScreenTitle(pathname: string): string {
   if (pathname === VALIDAR_ROUTE) return "Validar pagos";
-  if (pathname === ESCANEAR_ROUTE) return "Escáner QR";
+  if (pathname === ESCANEAR_ROUTE) return "Recepción QR";
   if (pathname === AGENDA_ROUTE) return "Agenda diaria";
   if (pathname === "/cuenta") return "Mi cuenta";
   return "Recepción";
@@ -355,7 +359,7 @@ function PanelShell({
       resolveMobileNavItems({
         rol: user?.rol ?? null,
         isAuthenticated,
-        pendientesValidar: owner ? pendientes : 0,
+        pendientesValidar: pendientes,
         onOpenMore: owner ? () => setMoreSheetOpen(true) : undefined,
         moreActive: owner && (moreSheetOpen || isDuenoMoreRoute(pathname)),
         moreExpanded: moreSheetOpen,
@@ -413,7 +417,7 @@ function PanelShell({
             <NotificacionesBell
               onlyRoles={["DUENO", "RECEPCIONISTA"]}
               activeComplejoId={owner ? sedeActivaId : undefined}
-              onSelectComplejo={owner ? onSelectSede : undefined}
+              sedeNombre={owner ? subtitle : undefined}
             />
             <MobileCommandTrigger onClick={cmd.openPalette} />
           </div>
@@ -430,7 +434,6 @@ function PanelShell({
         onOpenCommandPalette={cmd.openPalette}
         onOpenShortcuts={cmd.openShortcuts}
         activeComplejoId={owner ? sedeActivaId : undefined}
-        onSelectComplejo={owner ? onSelectSede : undefined}
       />
 
       {/* Contenedor principal con safe area inferior nativa */}
@@ -479,6 +482,24 @@ function PanelShell({
   );
 }
 
+function RecepcionShellInner({
+  subtitle,
+  children,
+}: {
+  subtitle: string;
+  children: React.ReactNode;
+}) {
+  const { data: porValidarData } = useSwrResource(
+    recepcionPorValidarCacheKey(),
+    obtenerResumenPorValidarRecepcion
+  );
+  return (
+    <PanelShell subtitle={subtitle} pendientes={porValidarData?.total ?? 0}>
+      {children}
+    </PanelShell>
+  );
+}
+
 export function DuenoShell({ children }: DuenoShellProps) {
   const pathname = usePathname();
   const { user } = useAuth();
@@ -488,11 +509,12 @@ export function DuenoShell({ children }: DuenoShellProps) {
       return null;
     }
     return (
-      <PanelShell subtitle={user.complejo_nombre || "Recepción"}>
-        <div key={`${user.id}:${scope}:${user.complejo_id ?? ""}`}>
-          {children}
-        </div>
-      </PanelShell>
+      <RecepcionShellInner
+        key={`${user.id}:${scope}:${user.complejo_id ?? ""}`}
+        subtitle={user.complejo_nombre || "Recepción"}
+      >
+        {children}
+      </RecepcionShellInner>
     );
   }
   if (user?.rol !== "DUENO") return null;

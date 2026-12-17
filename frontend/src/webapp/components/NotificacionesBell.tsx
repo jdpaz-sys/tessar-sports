@@ -1,775 +1,538 @@
 "use client";
 
 import {
-  AlertCircle,
-  ArrowRight,
-  Bell,
-  CalendarDays,
-  CheckCheck,
-  CheckCircle2,
-  Clock,
-  CreditCard,
-  Loader2,
-  RefreshCw,
+  Archive, ArrowRight, Bell, CalendarDays, Check, CheckCheck, ChevronDown,
+  CircleAlert, ClipboardCheck, CreditCard, Ellipsis, RefreshCw, Undo2,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { esRutaRelativaSegura, esUuidValido } from "@/webapp/api/jugador";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { esUuidValido } from "@/webapp/api/jugador";
+import { getCachedData, isCacheFresh, setCachedData, subscribeCache } from "@/webapp/api/cache";
 import {
-  buildNotificacionesCacheKey,
-  listarNotificaciones,
-  marcarNotificacionLeida,
-  marcarTodasNotificacionesLeidas,
-  NOTIFICACIONES_DEFAULT_LIMIT,
-  resolverDestinoNotificacion,
-  soportaBandejaNotificacionesApi,
+  actualizarBandeja, actualizarNotificacion, actualizarNotificacionesSeleccionadas, invalidarBandeja, listarNotificaciones,
+  resolverDestinoNotificacion, soportaBandejaNotificacionesApi,
 } from "@/webapp/api/notificaciones";
+import { getSessionScope } from "@/webapp/api/storage";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
 import { MobileSheet } from "@/webapp/components/MobileSheet";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
 import { VALIDAR_ROUTE } from "@/webapp/features/auth/loginRedirect";
-import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
-import {
-  formatDateTimeLima,
-  formatTimeLima,
-  getTodayIsoDateLima,
-} from "@/webapp/lib/peruFormat";
-import { isAbortError } from "@/webapp/types/api";
+import { formatTimeLima, getTodayIsoDateLima } from "@/webapp/lib/peruFormat";
+import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import type { UserRole } from "@/webapp/types/auth";
-import type { NotificacionItem } from "@/webapp/types/notificaciones";
+import type { AccionBandeja, AccionNotificacion, NotificacionItem, VistaNotificaciones } from "@/webapp/types/notificaciones";
 
-export interface NotificacionesBellProps {
+interface NotificacionesBellProps {
   variant?: "light" | "dark";
   onlyRoles?: readonly UserRole[];
   activeComplejoId?: string;
-  onSelectComplejo?: (complejoId: string) => void;
+  sedeNombre?: string;
 }
 
-type FiltroBandeja = "todas" | "no_leidas";
+const vistas: Record<VistaNotificaciones, string> = {
+  sin_leer: "Sin leer",
+  todas: "Todas",
+  archivadas: "Archivadas",
+};
 
-function formatTimestampNotificacionLima(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) {
-    return "";
-  }
-  const hoyLima = getTodayIsoDateLima();
-  const diaItemLima = getTodayIsoDateLima(parsed);
-  if (diaItemLima === hoyLima) {
-    const hora = formatTimeLima(iso);
-    return hora ? `Hoy · ${hora}` : formatDateTimeLima(iso);
-  }
-  return formatDateTimeLima(iso);
-}
+const acciones = {
+  leer: { texto: "Marcar como leída", exito: "Marcada como leída.", Icon: Check },
+  archivar: { texto: "Archivar", exito: "Notificación archivada.", Icon: Archive },
+  restaurar: { texto: "Restaurar a la bandeja", exito: "Notificación restaurada.", Icon: Undo2 },
+};
 
-function resolveNotificacionVisual(tipoRaw: string): {
-  Icon: typeof Bell;
-  boxClass: string;
-} {
-  const tipo = tipoRaw.trim().toUpperCase();
+const vacios = {
+  sin_leer: ["Estás al día", "Los avisos nuevos aparecerán aquí."],
+  todas: ["Tu bandeja está vacía", "Aquí verás los avisos de tu actividad."],
+  archivadas: ["Aún no hay avisos archivados", "Puedes recuperar los avisos que archives desde esta vista."],
+};
 
-  if (tipo === "RESERVA_CONFIRMADA") {
-    return {
-      Icon: CheckCircle2,
-      boxClass: "bg-[#DCFCE7] text-[#16A34A]",
-    };
-  }
+const fechaGrupo = new Intl.DateTimeFormat("es-PE", {
+  timeZone: "America/Lima", day: "numeric", month: "long", year: "numeric",
+});
+const foco = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#124696]";
+const boton = `inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-[#124696] hover:bg-blue-50 disabled:opacity-50 ${foco}`;
 
-  if (
-    tipo === "COMPROBANTE_POR_VALIDAR" ||
-    tipo === "RESERVA_POR_VALIDAR" ||
-    tipo === "RESERVA_SLA_VALIDACION" ||
-    tipo === "SUSCRIPCION_POR_VENCER"
-  ) {
-    return {
-      Icon: Clock,
-      boxClass: "bg-amber-50 text-[#F59E0B] ring-1 ring-amber-200/80",
-    };
-  }
-
-  if (
-    tipo === "COMPROBANTE_RECHAZADO" ||
-    tipo === "SUSCRIPCION_VENCIDA" ||
-    tipo === "RESERVA_NO_SHOW" ||
-    tipo === "FALTAS_UMBRAL"
-  ) {
-    return {
-      Icon: AlertCircle,
-      boxClass: "bg-red-50 text-red-600 ring-1 ring-red-200/70",
-    };
-  }
-
-  if (tipo.includes("SAAS") || tipo.includes("PLAN")) {
-    return {
-      Icon: CreditCard,
-      boxClass: "bg-[#EFF6FF] text-[#124696]",
-    };
-  }
-
-  return {
-    Icon: CalendarDays,
-    boxClass: "bg-[#EFF6FF] text-[#124696]",
-  };
-}
-
-function emptyCopyByRole(
-  rol: UserRole,
-  soloNoLeidas: boolean
-): { title: string; description: string } {
-  if (soloNoLeidas) {
-    return {
-      title: "Estás al día",
-      description:
-        "No tienes notificaciones pendientes por leer en este momento.",
-    };
-  }
-
-  switch (rol) {
-    case "JUGADOR":
-      return {
-        title: "Tu bandeja está tranquila",
-        description:
-          "Aquí aparecerán las confirmaciones de tus reservas, pases QR y recordatorios antes de cada partido.",
-      };
-    case "DUENO":
-      return {
-        title: "Sin alertas nuevas por ahora",
-        description:
-          "Aquí recibirás avisos de comprobantes por validar, reprogramaciones y estado de tu suscripción.",
-      };
-    case "SUPER_ADMIN":
-      return {
-        title: "Sin notificaciones pendientes",
-        description:
-          "Los avisos administrativos de complejos y suscripciones aparecerán en esta bandeja.",
-      };
-    case "RECEPCIONISTA":
-      return {
-        title: "Operación en vivo desde recepción",
-        description:
-          "Las nuevas solicitudes de pago y pases QR del complejo se gestionan directamente desde Validar pagos y Agenda diaria.",
-      };
+function iconoNotificacion(tipo: string) {
+  switch (tipo) {
+    case "COMPROBANTE_POR_VALIDAR":
+    case "RESERVA_POR_VALIDAR":
+    case "RESERVA_SLA_VALIDACION":
+      return ClipboardCheck;
+    case "RESERVA_CONFIRMADA":
+    case "LLEGADA_REGISTRADA":
+      return Check;
+    case "COBRO_EN_CANCHA_REGISTRADO":
+    case "SUSCRIPCION_VENCIDA":
+    case "SUSCRIPCION_POR_VENCER":
+      return CreditCard;
+    default:
+      return CalendarDays;
   }
 }
 
-export function NotificacionesBell({
-  variant = "light",
-  onlyRoles,
-  activeComplejoId,
-  onSelectComplejo,
-}: NotificacionesBellProps) {
+function agruparPorDia(items: NotificacionItem[]) {
+  const hoy = getTodayIsoDateLima();
+  const ayer = getTodayIsoDateLima(new Date(Date.now() - 86_400_000));
+  const grupos = new Map<string, { titulo: string; items: NotificacionItem[] }>();
+  for (const item of items) {
+    const fecha = new Date(item.created_at);
+    const dia = getTodayIsoDateLima(fecha);
+    const grupo = grupos.get(dia);
+    if (grupo) grupo.items.push(item);
+    else grupos.set(dia, { titulo: dia === hoy ? "Hoy" : dia === ayer ? "Ayer" : fechaGrupo.format(fecha), items: [item] });
+  }
+  return grupos;
+}
+
+export function NotificacionesBell({ variant = "light", onlyRoles, activeComplejoId, sedeNombre }: NotificacionesBellProps) {
   const { user, status } = useAuth();
-  const router = useRouter();
-  const acquireAction = useSubmitLock();
+  if (status !== "authenticated" || !user?.activo || (onlyRoles && !onlyRoles.includes(user.rol))) return null;
 
+  const esRecepcion = user.rol === "RECEPCIONISTA";
+  if (!esRecepcion && !soportaBandejaNotificacionesApi(user.rol)) return null;
+  if (user.rol === "DUENO" && !esUuidValido(activeComplejoId)) return null;
+
+  const scope = getSessionScope();
+  const baseKey = `notificaciones:bandeja:${scope}:${user.id}:${user.rol}:${activeComplejoId ?? "cuenta"}:`;
+  return (
+    <Bandeja key={baseKey} baseKey={baseKey} scope={scope} rol={user.rol}
+      complejoId={activeComplejoId} sedeNombre={sedeNombre} variant={variant} />
+  );
+}
+
+function Bandeja({ baseKey, scope, rol, complejoId, sedeNombre, variant }: {
+  baseKey: string;
+  scope: number;
+  rol: UserRole;
+  complejoId?: string;
+  sedeNombre?: string;
+  variant: "light" | "dark";
+}) {
+  const habilitada = soportaBandejaNotificacionesApi(rol);
   const [open, setOpen] = useState(false);
-  const [filtro, setFiltro] = useState<FiltroBandeja>("todas");
-  const [extraPages, setExtraPages] = useState<{
-    key: string;
-    items: NotificacionItem[];
-    total: number;
-  }>({ key: "", items: [], total: 0 });
-  const [noLeidasView, setNoLeidasView] = useState<{
-    loaded: boolean;
-    loading: boolean;
-    error: string | null;
-    items: NotificacionItem[];
-    total: number;
-    offset: number;
-  }>({
-    loaded: false,
-    loading: false,
-    error: null,
-    items: [],
-    total: 0,
-    offset: 0,
-  });
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [markingAll, setMarkingAll] = useState(false);
-  const [busyItemId, setBusyItemId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [vista, setVista] = useState<VistaNotificaciones>("sin_leer");
+  const [menu, setMenu] = useState<string>();
+  const [confirmarArchivo, setConfirmarArchivo] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [seleccion, setSeleccion] = useState<ReadonlySet<string>>(() => new Set());
+  const [mensaje, setMensaje] = useState("");
+  const [errorAccion, setErrorAccion] = useState("");
+  const [extras, setExtras] = useState<{ key: string; items: NotificacionItem[]; siguiente?: string }>();
+  const [cargandoMas, setCargandoMas] = useState(false);
+  const accionRef = useRef<AbortController | null>(null);
+  const paginaRef = useRef<AbortController | null>(null);
+  const controlVista = useRef<HTMLButtonElement>(null);
 
-  const loadMoreAbortRef = useRef<AbortController | null>(null);
-  const unreadFilterAbortRef = useRef<AbortController | null>(null);
-  const lastFocusRefreshRef = useRef<number>(0);
-
-  const isAllowedRole =
-    Boolean(user) &&
-    (!onlyRoles || (user !== null && onlyRoles.includes(user.rol)));
-  const isReadyAuthenticated =
-    status === "authenticated" && Boolean(user?.activo) && isAllowedRole;
-  const supportsApi =
-    isReadyAuthenticated && soportaBandejaNotificacionesApi(user?.rol);
-
-  const cacheKey = user
-    ? buildNotificacionesCacheKey(user.id)
-    : "notificaciones:bandeja:anon";
-
-  const fetchInitialPage = useCallback(
-    (signal: AbortSignal) =>
-      listarNotificaciones(
-        { limit: NOTIFICACIONES_DEFAULT_LIMIT, offset: 0 },
-        signal
-      ),
-    []
-  );
-
-  const bandejaSwr = useSwrResource(cacheKey, fetchInitialPage, {
-    enabled: supportsApi,
-  });
-
-  const revalidateBandeja = bandejaSwr.revalidate;
-
-  useEffect(() => {
-    return () => {
-      loadMoreAbortRef.current?.abort();
-      unreadFilterAbortRef.current?.abort();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!supportsApi) return;
-
-    const onVisibilityOrFocus = () => {
-      if (document.visibilityState !== "visible") return;
-      const now = Date.now();
-      if (now - lastFocusRefreshRef.current < 30_000) return;
-      lastFocusRefreshRef.current = now;
-      void revalidateBandeja();
-    };
-
-    window.addEventListener("focus", onVisibilityOrFocus);
-    document.addEventListener("visibilitychange", onVisibilityOrFocus);
-    return () => {
-      window.removeEventListener("focus", onVisibilityOrFocus);
-      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
-    };
-  }, [supportsApi, revalidateBandeja]);
-
-  const cargarFiltroNoLeidas = useCallback(async (offset = 0) => {
-    unreadFilterAbortRef.current?.abort();
-    const controller = new AbortController();
-    unreadFilterAbortRef.current = controller;
-
-    setNoLeidasView((prev) => ({
-      ...prev,
-      loading: true,
-      error: null,
-    }));
-
-    try {
-      const res = await listarNotificaciones(
-        {
-          solo_no_leidas: true,
-          limit: NOTIFICACIONES_DEFAULT_LIMIT,
-          offset,
-        },
-        controller.signal
-      );
-      if (controller.signal.aborted) return;
-      setNoLeidasView((prev) => ({
-        loaded: true,
-        loading: false,
-        error: null,
-        items:
-          offset === 0
-            ? res.items
-            : [
-                ...prev.items,
-                ...res.items.filter(
-                  (cand) => !prev.items.some((p) => p.id === cand.id)
-                ),
-              ],
-        total: res.total,
-        offset,
-      }));
-    } catch (err: unknown) {
-      if (controller.signal.aborted || isAbortError(err)) return;
-      setNoLeidasView((prev) => ({
-        ...prev,
-        loaded: true,
-        loading: false,
-        error: "No pudimos actualizar las notificaciones sin leer.",
-      }));
-    }
-  }, []);
-
-  const baseItems = useMemo(
-    () => bandejaSwr.data?.items ?? [],
-    [bandejaSwr.data?.items]
-  );
-  const baseTotal = bandejaSwr.data?.total ?? 0;
-  const totalNoLeidas = supportsApi
-    ? (bandejaSwr.data?.total_no_leidas ?? 0)
-    : 0;
-
-  const extraKey = `${cacheKey}:${baseItems[0]?.id ?? "empty"}:${baseTotal}`;
-  const validExtras = useMemo(
-    () => (extraPages.key === extraKey ? extraPages.items : []),
-    [extraKey, extraPages.items, extraPages.key]
-  );
-
-  const mergedAllItems = useMemo(() => {
-    if (validExtras.length === 0) return baseItems;
-    const seen = new Set(baseItems.map((i) => i.id));
-    const combined = [...baseItems];
-    for (const item of validExtras) {
-      if (!seen.has(item.id)) {
-        seen.add(item.id);
-        combined.push(item);
+  const contadorKey = `${baseKey}contador`;
+  const suscribir = useCallback((listener: () => void) => subscribeCache(contadorKey, listener), [contadorKey]);
+  const leerContador = useCallback(() => getCachedData<{ total: number; corte: string }>(contadorKey), [contadorKey]);
+  const contador = useSyncExternalStore(suscribir, leerContador, () => undefined)?.total ?? 0;
+  const vistaConsulta = open ? vista : "sin_leer";
+  const pageKey = `${baseKey}lista:${vistaConsulta}`;
+  const fetcher = useCallback(async (signal: AbortSignal) => {
+    const res = await listarNotificaciones({ vista: vistaConsulta, complejoId }, signal);
+    signal.throwIfAborted();
+    if (scope === getSessionScope()) {
+      const actual = getCachedData<{ corte: string }>(contadorKey);
+      if (!actual || Date.parse(res.corte) >= Date.parse(actual.corte)) {
+        setCachedData(contadorKey, { total: res.total_no_leidas, corte: res.corte });
       }
     }
-    return combined;
-  }, [baseItems, validExtras]);
+    return res;
+  }, [complejoId, contadorKey, scope, vistaConsulta]);
+  const { data, error, isLoading, isValidating, revalidate } = useSwrResource(pageKey, fetcher, { enabled: habilitada });
 
-  const visibleItems =
-    filtro === "no_leidas" ? noLeidasView.items : mergedAllItems;
-  const visibleTotal = filtro === "no_leidas" ? noLeidasView.total : baseTotal;
-  const hasMore = supportsApi && visibleItems.length < visibleTotal;
-  const isInitialLoading =
-    supportsApi &&
-    (filtro === "no_leidas"
-      ? noLeidasView.loading && !noLeidasView.loaded
-      : bandejaSwr.isLoading);
+  useEffect(() => () => {
+    accionRef.current?.abort();
+    paginaRef.current?.abort();
+  }, []);
 
-  if (!isReadyAuthenticated || !user) {
-    return null;
+  useEffect(() => {
+    if (!habilitada || open) return;
+    const refrescarAlVolver = () => {
+      if (document.visibilityState === "visible" && !isCacheFresh(pageKey, 30_000)) {
+        void revalidate();
+      }
+    };
+    window.addEventListener("focus", refrescarAlVolver);
+    document.addEventListener("visibilitychange", refrescarAlVolver);
+    return () => {
+      window.removeEventListener("focus", refrescarAlVolver);
+      document.removeEventListener("visibilitychange", refrescarAlVolver);
+    };
+  }, [habilitada, open, pageKey, revalidate]);
+
+  const extraKey = `${pageKey}:${data?.corte}`;
+  const paginaExtra = extras?.key === extraKey ? extras : undefined;
+  const apiAnterior = error?.code === "NOTIFICACIONES_API_ANTERIOR";
+  const items = apiAnterior ? [] : paginaExtra ? [...(data?.items ?? []), ...paginaExtra.items] : (data?.items ?? []);
+  const siguiente = apiAnterior ? undefined : paginaExtra ? paginaExtra.siguiente : data?.siguiente;
+  const cargadasSeleccionadas = items.filter(({ id }) => seleccion.has(id)).length;
+  const todasCargadas = items.length > 0 && cargadasSeleccionadas === items.length;
+  const seleccionando = seleccion.size > 0;
+
+  function marcarSeleccion(ids: string[], marcar: boolean) {
+    setSeleccion((anterior) => {
+      const siguiente = new Set(anterior);
+      for (const id of ids) {
+        if (marcar) siguiente.add(id);
+        else siguiente.delete(id);
+      }
+      return siguiente;
+    });
+    setMenu(undefined);
+    setConfirmarArchivo(false);
+    setErrorAccion("");
+    setMensaje("");
   }
 
-  const isDark = variant === "dark";
+  function reiniciarVista() {
+    paginaRef.current?.abort();
+    paginaRef.current = null;
+    setCargandoMas(false);
+    setExtras(undefined);
+    setMenu(undefined);
+    setConfirmarArchivo(false);
+    setErrorAccion("");
+    setMensaje("");
+  }
 
-  const handleOpenDrawer = () => {
-    setActionError(null);
+  function abrir() {
+    reiniciarVista();
+    setVista("sin_leer");
+    setSeleccion(new Set());
     setOpen(true);
-    if (supportsApi) {
-      void revalidateBandeja();
-      if (filtro === "no_leidas") {
-        void cargarFiltroNoLeidas(0);
-      }
-    }
-  };
+    if (habilitada && !isValidating && !isCacheFresh(pageKey, 10_000)) void revalidate();
+  }
 
-  const handleCloseDrawer = () => {
-    if (markingAll) return;
+  function cerrar() {
+    if (accionRef.current) return;
+    reiniciarVista();
+    setSeleccion(new Set());
     setOpen(false);
-    setActionError(null);
-  };
+  }
 
-  const handleSwitchFiltro = (next: FiltroBandeja) => {
-    setFiltro(next);
-    setActionError(null);
-    if (next === "no_leidas" && supportsApi) {
-      void cargarFiltroNoLeidas(0);
-    }
-  };
-
-  const handleRefreshManual = () => {
-    if (!supportsApi) return;
-    setActionError(null);
-    void revalidateBandeja();
-    if (filtro === "no_leidas") {
-      void cargarFiltroNoLeidas(0);
-    }
-  };
-
-  const handleLoadMore = async () => {
-    if (!supportsApi || loadingMore || !hasMore) return;
-
-    if (filtro === "no_leidas") {
-      setLoadingMore(true);
-      try {
-        await cargarFiltroNoLeidas(noLeidasView.items.length);
-      } finally {
-        setLoadingMore(false);
-      }
-      return;
-    }
-
-    loadMoreAbortRef.current?.abort();
+  async function cargarMas() {
+    if (!siguiente || paginaRef.current || accionRef.current) return;
     const controller = new AbortController();
-    loadMoreAbortRef.current = controller;
-
-    setLoadingMore(true);
-    setActionError(null);
-
+    paginaRef.current = controller;
+    setCargandoMas(true);
+    setErrorAccion("");
     try {
-      const nextRes = await listarNotificaciones(
-        {
-          limit: NOTIFICACIONES_DEFAULT_LIMIT,
-          offset: mergedAllItems.length,
-        },
-        controller.signal
-      );
-      if (controller.signal.aborted) return;
-
-      setExtraPages((prev) => {
-        const currentExtras = prev.key === extraKey ? prev.items : [];
-        return {
-          key: extraKey,
-          items: [...currentExtras, ...nextRes.items],
-          total: nextRes.total,
-        };
+      const res = await listarNotificaciones({ vista, complejoId, antes: siguiente }, controller.signal);
+      if (controller.signal.aborted || scope !== getSessionScope()) return;
+      const conocidos = new Set(items.map((item) => item.id));
+      setExtras({
+        key: extraKey,
+        items: [...(paginaExtra?.items ?? []), ...res.items.filter((item) => !conocidos.has(item.id))],
+        siguiente: res.siguiente,
       });
-    } catch (err: unknown) {
-      if (controller.signal.aborted || isAbortError(err)) return;
-      setActionError("No pudimos cargar notificaciones anteriores.");
+    } catch (err) {
+      if (!controller.signal.aborted && !isAbortError(err)) setErrorAccion("No pudimos cargar más avisos. Inténtalo de nuevo.");
     } finally {
-      if (!controller.signal.aborted) {
-        setLoadingMore(false);
+      if (paginaRef.current === controller) {
+        paginaRef.current = null;
+        setCargandoMas(false);
       }
     }
-  };
+  }
 
-  const handleMarkAllRead = async () => {
-    if (!supportsApi || totalNoLeidas <= 0) return;
-    const release = acquireAction();
-    if (!release) return;
-
-    setMarkingAll(true);
-    setActionError(null);
-
+  async function ejecutar(tarea: (signal: AbortSignal) => Promise<string>) {
+    if (accionRef.current || scope !== getSessionScope()) return;
+    paginaRef.current?.abort();
+    paginaRef.current = null;
+    setCargandoMas(false);
+    setMenu(undefined);
+    setConfirmarArchivo(false);
+    setErrorAccion("");
+    setMensaje("");
+    const controller = new AbortController();
+    accionRef.current = controller;
+    setOcupado(true);
+    controlVista.current?.focus({ preventScroll: true });
     try {
-      await marcarTodasNotificacionesLeidas();
-      setExtraPages((prev) => ({
-        ...prev,
-        items: prev.items.map((item) =>
-          item.leida ? item : { ...item, leida: true }
-        ),
-      }));
-      setNoLeidasView((prev) => ({
-        ...prev,
-        items: [],
-        total: 0,
-      }));
-      void revalidateBandeja();
-    } catch (err: unknown) {
-      if (!isAbortError(err)) {
-        setActionError("No se pudieron marcar todas como leídas. Intenta nuevamente.");
+      const exito = await tarea(controller.signal);
+      if (!controller.signal.aborted && scope === getSessionScope()) setMensaje(exito);
+    } catch (err) {
+      if (!controller.signal.aborted && !isAbortError(err)) {
+        if (err instanceof ApiClientError && err.code === "NOT_FOUND") {
+          setErrorAccion("No pudimos guardar el cambio. La API no ofrece esta acción. Actualiza la API e inténtalo de nuevo.");
+        } else if (err instanceof ApiClientError && err.code === "NOTIFICACION_NOT_FOUND") {
+          setErrorAccion("Ese aviso ya no está disponible en esta bandeja.");
+        } else {
+          setErrorAccion("No pudimos guardar el cambio. Inténtalo de nuevo.");
+        }
       }
     } finally {
-      release();
-      setMarkingAll(false);
-    }
-  };
-
-  const handleClickNotificacion = async (item: NotificacionItem) => {
-    if (busyItemId) return;
-    setActionError(null);
-
-    if (!item.leida && supportsApi) {
-      setBusyItemId(item.id);
-      setExtraPages((prev) => ({
-        ...prev,
-        items: prev.items.map((cand) =>
-          cand.id === item.id ? { ...cand, leida: true } : cand
-        ),
-      }));
-      setNoLeidasView((prev) => ({
-        ...prev,
-        items: prev.items.filter((cand) => cand.id !== item.id),
-        total: Math.max(0, prev.total - 1),
-      }));
-
-      try {
-        await marcarNotificacionLeida(item.id);
-      } catch {
-        // Si falla la red, no bloqueamos la navegación del usuario a su destino operativo.
-      } finally {
-        setBusyItemId(null);
+      if (!controller.signal.aborted && scope === getSessionScope()) {
+        invalidarBandeja(baseKey);
+        accionRef.current = null;
+        setOcupado(false);
       }
     }
+  }
 
-    if (
-      user.rol === "DUENO" &&
-      onSelectComplejo &&
-      esUuidValido(item.complejo_id) &&
-      item.complejo_id !== activeComplejoId
-    ) {
-      onSelectComplejo(item.complejo_id);
-    }
+  function cambiarSeleccion(accion: AccionNotificacion) {
+    const ids = [...seleccion];
+    if (ids.length === 0 || apiAnterior) return;
+    void ejecutar(async (signal) => {
+      const { procesadas, omitidas } = await actualizarNotificacionesSeleccionadas(ids, accion, complejoId, signal);
+      if (signal.aborted || scope !== getSessionScope()) return "";
+      setSeleccion(new Set());
+      if (omitidas > 0) {
+        setErrorAccion(omitidas === 1 ? "1 aviso ya no está disponible en esta bandeja." : `${omitidas} avisos ya no están disponibles en esta bandeja.`);
+      }
+      if (procesadas === 0) return "";
+      if (procesadas === 1) return acciones[accion].exito;
+      if (accion === "leer") return `${procesadas} avisos marcados como leídos.`;
+      return accion === "archivar" ? `${procesadas} avisos archivados.` : `${procesadas} avisos restaurados.`;
+    });
+  }
 
-    const destino = resolverDestinoNotificacion(item, user.rol);
-    setOpen(false);
-    if (destino && esRutaRelativaSegura(destino)) {
-      router.push(destino);
-    }
-  };
+  function cambiarItem(item: NotificacionItem, accion: AccionNotificacion) {
+    void ejecutar(async (signal) => {
+      await actualizarNotificacion(item.id, accion, complejoId, signal);
+      return acciones[accion].exito;
+    });
+  }
 
-  const emptyCopy = emptyCopyByRole(user.rol, filtro === "no_leidas");
-  const ariaLabelBell =
-    totalNoLeidas > 0
-      ? `Notificaciones, ${totalNoLeidas} sin leer`
-      : "Notificaciones";
+  function leerAlNavegar(item: NotificacionItem) {
+    if (item.leida || scope !== getSessionScope()) return;
+    // El destino se abre de inmediato. Una lectura fallida sigue pendiente en el servidor.
+    void actualizarNotificacion(item.id, "leer", complejoId, AbortSignal.timeout(5_000))
+      .catch(() => undefined)
+      .finally(() => {
+        if (scope === getSessionScope()) invalidarBandeja(baseKey);
+      });
+  }
+
+  function cambiarBandeja(accion: AccionBandeja) {
+    if (!data?.corte || isValidating) return;
+    void ejecutar(async (signal) => {
+      const res = await actualizarBandeja(accion, data.corte, complejoId, signal);
+      const total = res.marcadas_leidas ?? res.archivadas ?? 0;
+      if (total === 0) return "La bandeja ya está al día.";
+      if (accion === "leer-todas") return total === 1 ? "1 notificación marcada como leída." : `${total} notificaciones marcadas como leídas.`;
+      return total === 1 ? "1 notificación archivada." : `${total} notificaciones archivadas.`;
+    });
+  }
+
+  const ariaBell = contador ? `Notificaciones, ${contador} sin leer` : "Notificaciones";
+  const limite = complejoId ? "de esta sede" : "de tu cuenta";
+  const [tituloVacio, textoVacio] = vacios[vista];
+  const puedeLeer = !apiAnterior && vista !== "archivadas" && contador > 0;
+  const puedeArchivar = !apiAnterior && vista === "todas" && Boolean(data?.total_leidas_activas);
+  const accionArchivo = vista === "archivadas" ? "restaurar" : "archivar";
+  const IconoArchivo = acciones[accionArchivo].Icon;
 
   return (
     <>
-      <button
-        type="button"
-        onClick={handleOpenDrawer}
-        aria-label={ariaLabelBell}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        title={ariaLabelBell}
-        className={`relative inline-flex shrink-0 touch-manipulation items-center justify-center transition-[background-color,border-color,color,transform] duration-150 ease-out select-none active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-[#124696]/40 focus-visible:outline-none motion-reduce:transform-none ${
-          isDark
-            ? "min-h-10 min-w-10 rounded-xl border border-white/15 bg-white/[0.06] text-slate-200 hover:border-white/30 hover:bg-white/[0.12] hover:text-white"
-            : "min-h-11 min-w-11 rounded-full border border-slate-200/90 bg-white text-[#0B2239] hover:border-[#124696]/40 hover:bg-[#F8FAFC]"
-        }`}
-      >
-        <Bell className="h-4.5 w-4.5" aria-hidden="true" />
-        {totalNoLeidas > 0 && (
-          <span
-            aria-hidden="true"
-            className={`tabular-nums absolute -top-1 -right-1 inline-flex h-[19px] min-w-[19px] items-center justify-center rounded-full px-1 text-[10px] leading-none font-extrabold ring-2 ${
-              isDark
-                ? "bg-[#F59E0B] text-[#0B2239] ring-[#0B2239]"
-                : "bg-[#124696] text-white ring-white"
-            }`}
-          >
-            {totalNoLeidas > 99 ? "99+" : totalNoLeidas}
+      <button type="button" onClick={abrir} aria-label={ariaBell} title={ariaBell} aria-haspopup="dialog" aria-expanded={open}
+        className={`relative inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border transition-colors ${foco} ${variant === "dark"
+          ? "border-white/15 bg-white/5 text-slate-100 hover:bg-white/15"
+          : "border-slate-200 bg-white text-[#0B2239] hover:bg-slate-50"}`}>
+        <Bell className="size-[18px]" aria-hidden="true" />
+        {contador > 0 && (
+          <span aria-hidden="true" className={`absolute -top-1 -right-1 min-w-5 rounded-full bg-[#124696] px-1 py-0.5 text-center text-[11px] leading-none font-bold text-white ring-2 ${variant === "dark" ? "ring-[#0B2239]" : "ring-white"}`}>
+            {contador > 99 ? "99+" : contador}
           </span>
         )}
       </button>
 
-      <MobileSheet
-        open={open}
-        onClose={handleCloseDrawer}
-        busy={markingAll}
-        title="Notificaciones"
-        subtitle="Avisos operativos · Hora de Perú"
-        desktopMaxWidthClass="md:max-w-md"
-        headerExtra={
-          totalNoLeidas > 0 ? (
-            <span className="tabular-nums inline-flex shrink-0 items-center rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-xs font-extrabold text-[#124696]">
-              {totalNoLeidas} {totalNoLeidas === 1 ? "nueva" : "nuevas"}
-            </span>
-          ) : undefined
-        }
-      >
-        <div className="flex flex-col">
-          {supportsApi && (
-            <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-[#F8FAFC]/95 px-4 py-2.5 backdrop-blur-xs sm:px-5">
-              <div
-                role="tablist"
-                aria-label="Filtrar notificaciones"
-                className="inline-flex rounded-xl border border-slate-200/90 bg-white p-0.5"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={filtro === "todas"}
-                  onClick={() => handleSwitchFiltro("todas")}
-                  className={`min-h-8 rounded-lg px-3 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#124696] ${
-                    filtro === "todas"
-                      ? "bg-[#0B2239] text-white"
-                      : "text-slate-600 hover:text-[#0B2239]"
-                  }`}
-                >
-                  Todas
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={filtro === "no_leidas"}
-                  onClick={() => handleSwitchFiltro("no_leidas")}
-                  className={`tabular-nums min-h-8 rounded-lg px-3 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#124696] ${
-                    filtro === "no_leidas"
-                      ? "bg-[#0B2239] text-white"
-                      : "text-slate-600 hover:text-[#0B2239]"
-                  }`}
-                >
-                  Sin leer{totalNoLeidas > 0 ? ` (${totalNoLeidas})` : ""}
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                {totalNoLeidas > 0 && (
-                  <button
-                    type="button"
-                    disabled={markingAll}
-                    onClick={() => {
-                      void handleMarkAllRead();
+      <MobileSheet open={open} onClose={cerrar} busy={ocupado} trapFocus title="Notificaciones"
+        subtitle={complejoId ? (sedeNombre || "Sede activa") : undefined}
+        desktopMaxWidthClass="md:max-w-[29rem]"
+        headerExtra={contador > 0 ? <span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-semibold text-[#124696]">{contador} sin leer</span> : undefined}>
+        {!habilitada ? (
+          <div className="space-y-2 px-6 py-10 text-center">
+            <p className="font-semibold">Avisos de recepción</p>
+            <p className="text-sm text-slate-600">Consulta los comprobantes por revisar en Validar pagos.</p>
+            <Link href={VALIDAR_ROUTE} className={boton} onNavigate={cerrar}>Ir a Validar pagos <ArrowRight size={16} aria-hidden="true" /></Link>
+          </div>
+        ) : (
+          <>
+            <div className="sticky top-0 z-10 space-y-2 border-b border-slate-200 bg-white px-4 pt-3 pb-2 sm:px-5">
+              <div role="group" aria-label="Vista de notificaciones" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+                {(Object.keys(vistas) as VistaNotificaciones[]).map((opcion) => (
+                  <button key={opcion} ref={opcion === vista ? controlVista : undefined} type="button"
+                    aria-pressed={vista === opcion} aria-label={opcion === "todas" ? "Todas las activas" : undefined}
+                    disabled={ocupado} onClick={() => {
+                      if (vista === opcion) return;
+                      reiniciarVista();
+                      setSeleccion(new Set());
+                      setVista(opcion);
                     }}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2.5 text-xs font-bold text-[#124696] transition-colors hover:border-[#124696]/40 hover:bg-[#EFF6FF]/60 focus-visible:outline-2 focus-visible:outline-[#124696] disabled:opacity-55"
-                  >
-                    {markingAll ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    <span>Marcar todas como leídas</span>
+                    className={`min-h-11 rounded-lg px-1 text-sm transition-colors ${foco} ${opcion === vista
+                      ? "bg-white font-bold text-[#0B2239] shadow-sm ring-1 ring-slate-200"
+                      : "font-medium text-slate-600 hover:text-[#0B2239]"}`}>
+                    {vistas[opcion]}
                   </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleRefreshManual}
-                  disabled={bandejaSwr.isValidating || noLeidasView.loading}
-                  aria-label="Actualizar notificaciones"
-                  title="Actualizar notificaciones"
-                  className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#0B2239] focus-visible:outline-2 focus-visible:outline-[#124696] disabled:opacity-50"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${
-                      bandejaSwr.isValidating || noLeidasView.loading
-                        ? "animate-spin text-[#124696]"
-                        : ""
-                    }`}
-                    aria-hidden="true"
-                  />
-                </button>
+                ))}
               </div>
-            </div>
-          )}
-
-          {(actionError ||
-            (filtro === "no_leidas" ? noLeidasView.error : bandejaSwr.error?.message)) && (
-            <div
-              role="alert"
-              className="mx-4 mt-3 flex items-start justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-600 sm:mx-5"
-            >
-              <span>
-                {actionError ??
-                  (filtro === "no_leidas"
-                    ? noLeidasView.error
-                    : bandejaSwr.error?.message)}
-              </span>
-              <button
-                type="button"
-                onClick={handleRefreshManual}
-                className="shrink-0 font-bold underline"
-              >
-                Reintentar
-              </button>
-            </div>
-          )}
-
-          {isInitialLoading ? (
-            <div aria-busy="true" className="space-y-2.5 p-4 sm:p-5">
-              {[0, 1, 2].map((idx) => (
-                <div
-                  key={idx}
-                  className="h-20 animate-pulse rounded-2xl border border-slate-200/80 bg-[#F8FAFC]"
-                />
-              ))}
-            </div>
-          ) : visibleItems.length === 0 ? (
-            <div className="flex flex-col items-center px-6 py-12 text-center">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-200/80 bg-[#F8FAFC] text-[#124696]">
-                <Bell className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <p className="mt-3.5 text-base font-bold text-[#0B2239]">
-                {emptyCopy.title}
-              </p>
-              <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-slate-600 sm:text-sm">
-                {emptyCopy.description}
-              </p>
-              {user.rol === "RECEPCIONISTA" && (
-                <Link
-                  href={VALIDAR_ROUTE}
-                  onClick={() => setOpen(false)}
-                  className="mt-4 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[#0B2239] px-4 text-xs font-bold text-white hover:bg-[#124696] focus-visible:outline-2 focus-visible:outline-[#124696]"
-                >
-                  <span>Ir a Validar pagos</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
+              <div className="flex items-center justify-between gap-1">
+                {items.length > 0 ? (
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-1 text-xs font-semibold text-slate-700 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 sm:text-sm">
+                    <input type="checkbox" checked={todasCargadas} disabled={ocupado}
+                      ref={(input) => { if (input) input.indeterminate = !todasCargadas && cargadasSeleccionadas > 0; }}
+                      aria-label={`Seleccionar avisos cargados (${items.length})`}
+                      className={`size-[18px] shrink-0 accent-[#124696] ${foco}`}
+                      onChange={(event) => marcarSeleccion(items.map(({ id }) => id), event.currentTarget.checked)} />
+                    Seleccionar cargadas ({items.length})
+                  </label>
+                ) : <span />}
+                <div className="flex shrink-0 items-center">
+                  {!seleccionando && (puedeLeer || puedeArchivar) && (
+                    <button type="button" className={boton} aria-expanded={menu === "bandeja"}
+                      disabled={ocupado || isValidating} onClick={() => { setConfirmarArchivo(false); setMenu(menu === "bandeja" ? undefined : "bandeja"); }}>
+                      Organizar <ChevronDown size={15} aria-hidden="true" />
+                    </button>
+                  )}
+                  <button type="button" className={`${boton} min-w-11 px-0`} disabled={isValidating || ocupado}
+                    aria-label="Actualizar notificaciones" title="Actualizar"
+                    onClick={() => { reiniciarVista(); void revalidate(); }}>
+                    <RefreshCw size={17} aria-hidden="true" className={isValidating ? "motion-safe:animate-spin" : undefined} />
+                  </button>
+                </div>
+              </div>
+              {seleccionando && !apiAnterior && (
+                <div role="group" aria-label="Acciones para avisos seleccionados"
+                  className="rounded-xl border border-blue-100 bg-blue-50 px-2">
+                  <div className="flex items-center justify-between gap-2 pl-2">
+                    <p className="text-sm font-semibold text-[#0B2239]" role="status">
+                      {seleccion.size === 1 ? "1 aviso seleccionado" : `${seleccion.size} avisos seleccionados`}
+                    </p>
+                    <button type="button" className={boton} disabled={ocupado} onClick={() => marcarSeleccion([...seleccion], false)}>
+                      Limpiar
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1 border-t border-blue-100">
+                    <button type="button" className={`${boton} hover:bg-white`} disabled={ocupado} onClick={() => cambiarSeleccion("leer")}>
+                      <CheckCheck size={17} aria-hidden="true" /> Marcar como leídas
+                    </button>
+                    <button type="button" className={`${boton} hover:bg-white`} disabled={ocupado} onClick={() => cambiarSeleccion(accionArchivo)}>
+                      <IconoArchivo size={17} aria-hidden="true" /> {accionArchivo === "archivar" ? "Archivar" : "Restaurar"}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {menu === "bandeja" && (
+                <div className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-2">
+                  {confirmarArchivo ? (
+                    <>
+                      <p className="px-2 py-1 text-sm text-slate-700">Mueve los avisos leídos {limite} a Archivadas. Puedes recuperarlos allí.</p>
+                      <div className="flex flex-wrap gap-1">
+                        <button type="button" className={boton} onClick={() => cambiarBandeja("archivar-leidas")}>Confirmar archivo</button>
+                        <button type="button" className={boton} onClick={() => setConfirmarArchivo(false)}>Volver</button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {puedeLeer && <button type="button" className={boton} onClick={() => cambiarBandeja("leer-todas")}><CheckCheck size={17} aria-hidden="true" /> Marcar todas como leídas</button>}
+                      {puedeArchivar && <button type="button" className={boton} onClick={() => setConfirmarArchivo(true)}><Archive size={17} aria-hidden="true" /> Archivar leídas</button>}
+                      <p className="px-3 pb-1 text-xs text-slate-600">Se aplica a los avisos activos {limite}.</p>
+                    </>
+                  )}
+                </div>
               )}
             </div>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {visibleItems.map((item) => {
-                const { Icon, boxClass } = resolveNotificacionVisual(item.tipo);
-                const timestamp = formatTimestampNotificacionLima(item.created_at);
-                const isBusy = busyItemId === item.id;
 
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => {
-                        void handleClickNotificacion(item);
-                      }}
-                      className={`flex w-full touch-manipulation items-start gap-3 px-4 py-3.5 text-left transition-colors focus-visible:bg-[#F8FAFC] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#124696]/40 focus-visible:outline-none sm:px-5 ${
-                        item.leida
-                          ? "bg-white hover:bg-[#F8FAFC]"
-                          : "bg-[#EFF6FF]/45 hover:bg-[#EFF6FF]/75"
-                      }`}
-                    >
-                      <span
-                        className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${boxClass}`}
-                      >
-                        <Icon className="h-4.5 w-4.5" aria-hidden="true" />
-                      </span>
-
-                      <span className="min-w-0 flex-1 space-y-1">
-                        <span className="flex items-start justify-between gap-2">
-                          <span
-                            className={`text-sm leading-snug wrap-anywhere ${
-                              item.leida
-                                ? "font-semibold text-[#0B2239]"
-                                : "font-extrabold text-[#0B2239]"
-                            }`}
-                          >
-                            {item.titulo}
-                          </span>
-                          {!item.leida && (
-                            <span
-                              aria-label="No leída"
-                              className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#124696]"
-                            />
+            <p className={mensaje ? "px-5 py-2 text-sm text-[#124696]" : "sr-only"} role="status">{mensaje}</p>
+            {errorAccion && <p className="mx-4 my-3 rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{errorAccion}</p>}
+            {error && (
+              <div className="mx-4 my-3 rounded-xl border border-slate-200 p-3">
+                <p className="flex items-center gap-2 text-sm text-slate-700" role="alert">
+                  <CircleAlert size={16} className="shrink-0" aria-hidden="true" />
+                  {apiAnterior ? "La API está desactualizada. Actualízala para gestionar tus avisos." : "No pudimos actualizar la bandeja."}
+                </p>
+                <button type="button" className={boton} onClick={() => { reiniciarVista(); void revalidate(); }} disabled={isValidating}>Reintentar</button>
+              </div>
+            )}
+            {isLoading ? (
+              <p role="status" className="px-5 py-10 text-center text-sm text-slate-600">Cargando notificaciones…</p>
+            ) : !items.length && data && !error ? (
+              <div className="grid min-h-56 place-content-center justify-items-center gap-2 px-6 py-8 text-center">
+                <span className="mb-1 grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-600">
+                  {vista === "archivadas" ? <Archive size={22} aria-hidden="true" /> : <Bell size={22} aria-hidden="true" />}
+                </span>
+                <p className="text-base font-bold">{tituloVacio}</p>
+                <p className="max-w-64 text-sm text-slate-600">{textoVacio}</p>
+              </div>
+            ) : (
+              Array.from(agruparPorDia(items), ([dia, grupo]) => (
+                <section key={dia} aria-label={grupo.titulo} className="px-4 pt-4 sm:px-5">
+                  <h3 className="pb-2 text-xs font-bold text-slate-600">{grupo.titulo}</h3>
+                  <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200">
+                    {grupo.items.map((item) => {
+                      const Icon = iconoNotificacion(item.tipo);
+                      const destino = resolverDestinoNotificacion(item, rol);
+                      const opciones: AccionNotificacion[] = [];
+                      if (!item.leida) opciones.push("leer");
+                      opciones.push(item.archivada_at ? "restaurar" : "archivar");
+                      return (
+                        <li key={item.id} className={seleccion.has(item.id) ? "bg-blue-100/70" : item.leida ? "bg-white" : "bg-blue-50/65"}>
+                          <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-1 py-3 pr-1 pl-1 sm:gap-2">
+                            <label className="grid size-11 cursor-pointer place-items-center rounded-lg hover:bg-blue-100/70 has-[:disabled]:cursor-default">
+                              <input type="checkbox" checked={seleccion.has(item.id)} disabled={ocupado}
+                                aria-label={`Seleccionar aviso: ${item.titulo}`}
+                                className={`size-[18px] accent-[#124696] ${foco}`}
+                                onChange={(event) => marcarSeleccion([item.id], event.currentTarget.checked)} />
+                            </label>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <Icon size={14} className="text-[#124696]" aria-hidden="true" />
+                                {!item.leida && <span className="size-2 rounded-full bg-[#124696]" role="img" aria-label="Sin leer" />}
+                                <time className="text-xs text-slate-600 tabular-nums" dateTime={item.created_at}>{formatTimeLima(item.created_at)}</time>
+                              </div>
+                              <p className="mt-1 text-sm leading-snug font-bold wrap-anywhere">{item.titulo}</p>
+                              <p className="mt-1 text-sm leading-snug text-slate-700 wrap-anywhere">{item.mensaje}</p>
+                              {destino && (
+                                <Link href={destino.href} prefetch={false} className={`-ml-2 mt-0.5 ${boton} px-2`}
+                                  aria-label={`${destino.label}: ${item.titulo}`}
+                                  onNavigate={(event) => {
+                                    if (accionRef.current) {
+                                      event.preventDefault();
+                                      return;
+                                    }
+                                    leerAlNavegar(item);
+                                    cerrar();
+                                  }}>
+                                  {destino.label} <ArrowRight size={15} aria-hidden="true" />
+                                </Link>
+                              )}
+                            </div>
+                            <button type="button" aria-label={`Opciones de ${item.titulo}`} aria-expanded={menu === item.id}
+                              className={`${boton} min-w-11 px-0 !text-slate-600`} disabled={ocupado}
+                              onClick={() => { setConfirmarArchivo(false); setMenu(menu === item.id ? undefined : item.id); }}>
+                              <Ellipsis size={19} aria-hidden="true" />
+                            </button>
+                          </div>
+                          {menu === item.id && (
+                            <div className="flex flex-wrap gap-1 border-t border-slate-200 bg-white p-2 pl-3">
+                              {opciones.map((accion) => {
+                                const { Icon, texto } = acciones[accion];
+                                return <button type="button" key={accion} className={boton} onClick={() => cambiarItem(item, accion)}>
+                                  <Icon size={17} aria-hidden="true" /> {texto}
+                                </button>;
+                              })}
+                            </div>
                           )}
-                        </span>
-
-                        <span className="block text-xs leading-relaxed text-slate-600 wrap-anywhere">
-                          {item.mensaje}
-                        </span>
-
-                        <span className="flex items-center justify-between gap-2 pt-0.5">
-                          {timestamp ? (
-                            <span className="tabular-nums text-[11px] font-medium text-slate-500">
-                              {timestamp}
-                            </span>
-                          ) : (
-                            <span />
-                          )}
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#124696]">
-                            <span>Ver detalle</span>
-                            <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                          </span>
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {hasMore && (
-            <div className="border-t border-slate-100 p-4">
-              <button
-                type="button"
-                disabled={loadingMore}
-                onClick={() => {
-                  void handleLoadMore();
-                }}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200/90 bg-[#F8FAFC] px-4 text-xs font-bold text-[#0B2239] transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-[#124696] disabled:opacity-60"
-              >
-                {loadingMore ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin text-[#124696]" aria-hidden="true" />
-                    <span>Cargando anteriores…</span>
-                  </>
-                ) : (
-                  <span className="tabular-nums">
-                    Cargar anteriores ({visibleItems.length} de {visibleTotal})
-                  </span>
-                )}
-              </button>
-            </div>
-          )}
-        </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))
+            )}
+            {siguiente && (
+              <div className="px-4 pt-4 sm:px-5">
+                <button type="button" className={`${boton} w-full border border-slate-200`} disabled={cargandoMas || ocupado || isValidating} onClick={() => void cargarMas()}>
+                  {cargandoMas ? "Cargando…" : "Cargar anteriores"}
+                </button>
+              </div>
+            )}
+          </>
+        )}
       </MobileSheet>
     </>
   );

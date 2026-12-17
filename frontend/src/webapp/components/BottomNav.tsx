@@ -150,7 +150,12 @@ export function resolveMobileNavItems({
 
   if (rol === "RECEPCIONISTA") {
     return [
-      { label: "Validar", href: VALIDAR_ROUTE, icon: CheckCircle2 },
+      {
+        label: "Validar",
+        href: VALIDAR_ROUTE,
+        icon: CheckCircle2,
+        badge: pendientesValidar,
+      },
       {
         label: "Escanear",
         href: ESCANEAR_ROUTE,

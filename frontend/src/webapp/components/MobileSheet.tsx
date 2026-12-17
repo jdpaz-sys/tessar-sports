@@ -14,6 +14,7 @@ interface MobileSheetProps {
   children: ReactNode;
   /** Bloquea el cierre por Escape o clic fuera mientras hay una mutación en curso (CIA Availability). */
   busy?: boolean;
+  trapFocus?: boolean;
   /**
    * - `"responsive-drawer"`: Bottom Sheet nativo en `< md`, Drawer lateral derecho en `md:` (por defecto).
    * - `"bottom-only"`: Bottom Sheet nativo en móvil y modal compacto centrado en `md:`.
@@ -38,6 +39,7 @@ export function MobileSheet({
   footer,
   children,
   busy = false,
+  trapFocus = false,
   variant = "responsive-drawer",
   desktopMaxWidthClass = "md:max-w-lg",
   zIndexClass = "z-50",
@@ -64,10 +66,25 @@ export function MobileSheet({
         event.preventDefault();
         onClose();
       }
+      const panel = panelRef.current;
+      if (!trapFocus || event.key !== "Tab" || !panel) return;
+      const controles = [...panel.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex="0"]',
+      )].filter((element) => element.getClientRects().length > 0);
+      const primero = controles[0];
+      const ultimo = controles.at(-1);
+      const activo = document.activeElement;
+      if (!primero || !ultimo) {
+        event.preventDefault();
+        panel.focus();
+      } else if (!panel.contains(activo) || activo === panel || activo === (event.shiftKey ? primero : ultimo)) {
+        event.preventDefault();
+        (event.shiftKey ? ultimo : primero).focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, busy, onClose]);
+  }, [open, busy, onClose, trapFocus]);
 
   useEffect(() => {
     if (!open || typeof document === "undefined") return;

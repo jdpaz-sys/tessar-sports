@@ -6,7 +6,13 @@ import { DialogoOperativo, aviso, errorOperacion, secundario } from "./reservasU
 
 type Imagen = { url: string } | { error: string };
 
-function ImagenComprobante({ id }: { id: string }) {
+function ImagenComprobante({
+  id,
+  imagenCargada,
+}: {
+  id: string;
+  imagenCargada: (id: string) => void;
+}) {
   const [imagen, setImagen] = useState<Imagen>();
   const [intento, setIntento] = useState(0);
   const [zoom, setZoom] = useState(false);
@@ -53,17 +59,25 @@ function ImagenComprobante({ id }: { id: string }) {
       </div>
       <div className="overflow-auto bg-slate-100 p-3" tabIndex={zoom ? 0 : undefined} aria-label={zoom ? "Imagen ampliada desplazable" : undefined}>
         {/* eslint-disable-next-line @next/next/no-img-element -- El archivo privado vive en una URL Blob local. */}
-        <img src={imagen.url} alt="Captura de pago subida por el jugador" onError={() => setImagen({ error: "La captura está dañada o no se puede mostrar." })}
+        <img src={imagen.url} alt="Captura de pago subida por el jugador" onLoad={() => imagenCargada(id)} onError={() => setImagen({ error: "La captura está dañada o no se puede mostrar." })}
           className={zoom ? "mx-auto w-[200%] max-w-none" : "mx-auto max-h-[74dvh] max-w-full object-contain"} />
       </div>
     </>
   );
 }
 
-export function VisorComprobante({ id, cerrar }: { id: string; cerrar: () => void }) {
+export function VisorComprobante({
+  id,
+  cerrar,
+  imagenCargada,
+}: {
+  id: string;
+  cerrar: () => void;
+  imagenCargada: (id: string) => void;
+}) {
   return (
     <DialogoOperativo titulo="Comprobante privado" cerrar={cerrar} amplio>
-      <ImagenComprobante key={id} id={id} />
+      <ImagenComprobante key={id} id={id} imagenCargada={imagenCargada} />
     </DialogoOperativo>
   );
 }

@@ -420,12 +420,12 @@ export function ReservaDetallePanel({
     (comprobante) => comprobante.estado_revision === "APROBADO"
   );
   const etiquetaSaldo = detalle.saldo_pagado_at
-    ? "Saldo cobrado en cancha"
+    ? "Pago en cancha registrado"
     : saldoPorPagar > 0
-      ? codigoTicket ? "Saldo pendiente en cancha" : "Saldo previsto en cancha"
+      ? codigoTicket ? "Pendiente de pago en cancha" : "Pago previsto en cancha"
       : codigoTicket && detalle.monto_adelanto > 0 && adelantoValidado
         ? "Pago completo"
-        : "Sin saldo en cancha";
+        : "Sin pago pendiente en cancha";
   const saldoMostrado = detalle.saldo_pagado_at ? saldoCobrado : saldoPorPagar;
   const importeSaldo = saldoMostrado > 0
     ? formatSoles(saldoMostrado)
@@ -622,7 +622,7 @@ export function ReservaDetallePanel({
                       {etiquetaSaldo}
                     </p>
                     <p className="text-[11px] font-semibold text-slate-700">
-                      Adelanto aplicado: {formatSoles(detalle.monto_adelanto)}
+                      {adelantoValidado ? "Adelanto recibido" : "Adelanto previsto"}: {formatSoles(detalle.monto_adelanto)}
                     </p>
                   </div>
                   <strong className="text-lg font-extrabold text-[#0B2239]">
@@ -638,7 +638,7 @@ export function ReservaDetallePanel({
                   {importeSaldo && <strong className="text-sm font-extrabold">{importeSaldo}</strong>}
                   {detalle.saldo_pagado_at && (
                     <p className="basis-full text-[11px] font-semibold text-slate-700">
-                      Saldo por pagar: {formatSoles(saldoPorPagar)}
+                      Pendiente de pago en cancha: {formatSoles(saldoPorPagar)}
                     </p>
                   )}
                 </div>
@@ -684,7 +684,7 @@ export function ReservaDetallePanel({
             </div>
             <div>
               <span className="font-semibold text-slate-600">
-                Saldo al llegar
+                Pago previsto en cancha
               </span>
               <p className="text-sm font-extrabold text-[#0B2239]">
                 {formatSoles(detalle.saldo_pendiente)}

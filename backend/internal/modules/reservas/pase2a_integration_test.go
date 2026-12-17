@@ -71,6 +71,7 @@ func openPase2APostgres(t *testing.T) (context.Context, *pgxpool.Pool) {
 		"000006_multideporte_resenas_terminos.up.sql",
 		"000007_autogestion_pago_saas_sunat.up.sql",
 		"000008_papelera_jugador.up.sql",
+		"000009_centro_notificaciones.up.sql",
 	} {
 		sql, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", file))
 		if err != nil {
@@ -688,6 +689,12 @@ func TestPase2APostgresReservaYRecepcion(t *testing.T) {
 		var n int
 		if err := pool.QueryRow(ctx, `SELECT count(*) FROM reserva_auditoria WHERE reserva_id=$1 AND accion='SALDO_COBRADO' AND actor_id=$2 AND actor_rol='RECEPCIONISTA'`, booking, staffID).Scan(&n); err != nil || n != 1 {
 			t.Fatalf("auditoría de cobro: %d %v", n, err)
+		}
+		var avisosLlegada, avisosCobro int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE tipo=$3), count(*) FILTER (WHERE tipo=$4)
+			FROM notificaciones WHERE reserva_id=$1 AND usuario_id=$2`, booking, player, NotifLlegadaRegistrada, NotifCobroEnCancha).
+			Scan(&avisosLlegada, &avisosCobro); err != nil || avisosLlegada != 1 || avisosCobro != 1 {
+			t.Fatalf("avisos al jugador: llegada=%d cobro=%d error=%v", avisosLlegada, avisosCobro, err)
 		}
 	})
 

@@ -74,8 +74,12 @@ func (h *Handler) RegisterJugadorRoutes(jugador chi.Router) {
 func (h *Handler) RegisterAuthenticatedRoutes(authed chi.Router) {
 	authed.Get("/comprobantes/{comprobanteID}/evidencia", h.handleGetComprobanteEvidencia)
 	authed.Get("/notificaciones", h.handleListNotificaciones)
-	authed.Patch("/notificaciones/{notificacionID}/leer", h.handleMarkNotificacionLeida)
-	authed.Post("/notificaciones/leer-todas", h.handleMarkAllNotificacionesLeidas)
+	authed.Patch("/notificaciones/{notificacionID}/leer", h.handleUpdateNotificacion(notificacionLeer))
+	authed.Post("/notificaciones/leer-todas", h.handleUpdateNotificacionesActivas(notificacionLeer))
+	authed.Patch("/notificaciones/{notificacionID}/archivar", h.handleUpdateNotificacion(notificacionArchivar))
+	authed.Patch("/notificaciones/{notificacionID}/restaurar", h.handleUpdateNotificacion(notificacionRestaurar))
+	authed.Post("/notificaciones/seleccion", h.handleUpdateNotificacionesSeleccionadas)
+	authed.Post("/notificaciones/archivar-leidas", h.handleUpdateNotificacionesActivas(notificacionArchivar))
 	authed.Post("/push-subscriptions", h.handleUpsertPushSubscription)
 	authed.Delete("/push-subscriptions", h.handleDeletePushSubscription)
 }

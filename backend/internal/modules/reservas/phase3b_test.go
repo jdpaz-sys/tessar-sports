@@ -581,7 +581,7 @@ func (f *fakeStore) ListNotificaciones(_ context.Context, usuarioID uuid.UUID, f
 	}, nil
 }
 
-func (f *fakeStore) MarkNotificacionLeida(_ context.Context, usuarioID, notificacionID uuid.UUID) (NotificacionItem, error) {
+func (f *fakeStore) UpdateNotificacion(_ context.Context, usuarioID, notificacionID uuid.UUID, _ notificacionScope, _ notificacionAccion) (NotificacionItem, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -606,7 +606,22 @@ func (f *fakeStore) MarkNotificacionLeida(_ context.Context, usuarioID, notifica
 	}, nil
 }
 
-func (f *fakeStore) MarkAllNotificacionesLeidas(_ context.Context, usuarioID uuid.UUID) (int64, error) {
+func (f *fakeStore) UpdateNotificacionesSeleccionadas(ctx context.Context, usuarioID uuid.UUID, ids []uuid.UUID, scope notificacionScope, accion notificacionAccion) (int64, error) {
+	var count int64
+	for _, id := range ids {
+		_, err := f.UpdateNotificacion(ctx, usuarioID, id, scope, accion)
+		if errors.Is(err, ErrNotificacionNotFound) {
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		count++
+	}
+	return count, nil
+}
+
+func (f *fakeStore) UpdateNotificacionesActivas(_ context.Context, usuarioID uuid.UUID, _ notificacionScope, _ notificacionAccion, _ *time.Time) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
