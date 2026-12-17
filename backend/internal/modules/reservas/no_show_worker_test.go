@@ -123,13 +123,17 @@ func TestCierreAutomaticoInasistenciasPostgres(t *testing.T) {
 		t.Fatalf("llegada posterior al cierre: %v", err)
 	}
 
-	var audits, notifs, faults int
+	var audits, notifs, playerNotifs, staffNotifs, faults int
 	if err := pool.QueryRow(ctx, `SELECT
 		(SELECT COUNT(*) FROM reserva_auditoria WHERE reserva_id = $1 AND estado_nuevo = 'NO_SHOW' AND actor_rol = 'SISTEMA'),
 		(SELECT COUNT(*) FROM notificaciones WHERE reserva_id = $1 AND tipo = 'RESERVA_NO_SHOW'),
+		(SELECT COUNT(*) FROM notificaciones WHERE reserva_id = $1 AND tipo = 'RESERVA_NO_SHOW' AND usuario_id = $2),
+		(SELECT COUNT(*) FROM notificaciones WHERE reserva_id = $1 AND tipo = 'RESERVA_NO_SHOW' AND usuario_id = $4),
 		(SELECT faltas_count FROM jugador_faltas_complejo WHERE jugador_id = $2 AND complejo_id = $3)`,
-		absent, player, sede).Scan(&audits, &notifs, &faults); err != nil || audits != 1 || notifs != 1 || faults != 1 {
-		t.Fatalf("efectos del cierre: auditorías %d, avisos %d, faltas %d, %v", audits, notifs, faults, err)
+		absent, player, sede, staff).Scan(&audits, &notifs, &playerNotifs, &staffNotifs, &faults); err != nil ||
+		audits != 1 || notifs != 2 || playerNotifs != 1 || staffNotifs != 1 || faults != 1 {
+		t.Fatalf("efectos del cierre: auditorías %d, avisos %d (jugador %d, recepción %d), faltas %d, %v",
+			audits, notifs, playerNotifs, staffNotifs, faults, err)
 	}
 	after, err := finance.GetPeriodoTotals(ctx, sede, turnDay, turnEnd)
 	if err != nil || after.Finanzas.IngresosConfirmadosTotal != 30 || after.Finanzas.SaldosPendientesPorCobrar != 0 ||
