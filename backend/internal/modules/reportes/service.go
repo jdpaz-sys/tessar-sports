@@ -82,6 +82,7 @@ func (s *Service) getResumen(ctx context.Context, complejoID uuid.UUID, rawDesde
 	}
 
 	finanzas := FinanzasResumen{
+		InasistenciasNoCobradas:   round2(agg.Finanzas.InasistenciasNoCobradas),
 		IngresosConfirmadosTotal:  round2(agg.Finanzas.IngresosConfirmadosTotal),
 		AdelantosCobrados:         round2(agg.Finanzas.AdelantosCobrados),
 		SaldosCobrados:            round2(agg.Finanzas.SaldosCobrados),

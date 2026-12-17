@@ -65,6 +65,7 @@ type RouterConfig struct {
 	MountRecepcionista  func(r chi.Router)
 	MountJugador        func(r chi.Router)
 	MountAuthenticated  func(r chi.Router)
+	MountNotificaciones func(r chi.Router)
 }
 
 // NewRouter construye el router chi/v5 con middlewares globales y prefijo /api/v1.
@@ -169,6 +170,13 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 				authed.Use(RequireAuth(cfg.TokenParser, cfg.ValidateAccess))
 				authed.Use(RequireRole(RoleSuperAdmin, RoleDueno, RoleJugador))
 				cfg.MountAuthenticated(authed)
+			})
+		}
+		if cfg.MountNotificaciones != nil {
+			v1.Group(func(r chi.Router) {
+				r.Use(RequireAuth(cfg.TokenParser, cfg.ValidateAccess))
+				r.Use(RequireRole(RoleSuperAdmin, RoleDueno, RoleJugador, RoleRecepcionista))
+				cfg.MountNotificaciones(r)
 			})
 		}
 	})

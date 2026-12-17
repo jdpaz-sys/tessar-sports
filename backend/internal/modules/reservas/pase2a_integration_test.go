@@ -27,7 +27,7 @@ import (
 	"github.com/jdpaz-sys/tessar-sports/backend/internal/modules/reportes"
 )
 
-func openPase2APostgres(t *testing.T) (context.Context, *pgxpool.Pool) {
+func openPase2APostgres(t *testing.T, migracionesAdicionales ...string) (context.Context, *pgxpool.Pool) {
 	t.Helper()
 	dsn := os.Getenv("PASE2A_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -62,7 +62,7 @@ func openPase2APostgres(t *testing.T) (context.Context, *pgxpool.Pool) {
 		t.Fatal("no se pudo crear el pool de integración")
 	}
 	t.Cleanup(pool.Close)
-	for _, file := range []string{
+	for _, file := range append([]string{
 		"000001_init.up.sql",
 		"000002_srs_v02.up.sql", "000002_srs_v02.up.sql",
 		"000003_cero_reembolsos.up.sql", "000003_cero_reembolsos.up.sql",
@@ -72,7 +72,7 @@ func openPase2APostgres(t *testing.T) (context.Context, *pgxpool.Pool) {
 		"000007_autogestion_pago_saas_sunat.up.sql",
 		"000008_papelera_jugador.up.sql",
 		"000009_centro_notificaciones.up.sql",
-	} {
+	}, migracionesAdicionales...) {
 		sql, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", file))
 		if err != nil {
 			t.Fatal(err)

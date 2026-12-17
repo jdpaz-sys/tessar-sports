@@ -17,6 +17,7 @@ func (h *Handler) RegisterDuenoRoutes(dueno chi.Router) {
 	h.RegisterRecepcionistaRoutes(dueno)
 	dueno.Get("/reservas/calendario", h.handleCalendarioAgenda)
 	dueno.Get("/reservas/historial", h.handleListHistorial)
+	dueno.Post("/reservas/{reservaID}/corregir-inasistencia", h.handleCorregirNoShow)
 	dueno.Post("/reservas/{reservaID}/cancelar", h.handleCancelReservaDueno)
 	dueno.Post("/reservas/{reservaID}/reembolso-resuelto", h.handleMarkReembolsoResuelto)
 	dueno.Post("/reservas/{reservaID}/reprogramar", h.handleReprogramarDueno)
@@ -24,6 +25,7 @@ func (h *Handler) RegisterDuenoRoutes(dueno chi.Router) {
 
 func (h *Handler) RegisterRecepcionistaRoutes(r chi.Router) {
 	r.Get("/reservas", h.handleListDuenoReservas)
+	r.Get("/reservas/inasistencias", h.handleListInasistenciasAgenda)
 	r.Get("/comprobantes/{comprobanteID}/evidencia", h.handleGetComprobanteEvidencia)
 	r.Post("/reservas/externas", h.handleCreateExterna)
 	r.Get("/reservas/qr/{codigoQR}", h.handleGetDuenoReservaByQR)
@@ -37,14 +39,18 @@ func (h *Handler) RegisterRecepcionistaRoutes(r chi.Router) {
 }
 
 func (h *Handler) handleListHistorial(w http.ResponseWriter, r *http.Request) {
-	h.listDuenoReservas(w, r, true)
+	h.listDuenoReservas(w, r, true, false)
 }
 
 func (h *Handler) handleListDuenoReservas(w http.ResponseWriter, r *http.Request) {
-	h.listDuenoReservas(w, r, false)
+	h.listDuenoReservas(w, r, false, false)
 }
 
-func (h *Handler) listDuenoReservas(w http.ResponseWriter, r *http.Request, historial bool) {
+func (h *Handler) handleListInasistenciasAgenda(w http.ResponseWriter, r *http.Request) {
+	h.listDuenoReservas(w, r, true, true)
+}
+
+func (h *Handler) listDuenoReservas(w http.ResponseWriter, r *http.Request, historial, inasistenciasAgenda bool) {
 	complejoID, ok := apphttp.TenantIDFromContext(r.Context())
 	if !ok {
 		apphttp.WriteError(w, http.StatusForbidden, "TENANT_REQUIRED", "Contexto de complejo requerido")
@@ -61,6 +67,13 @@ func (h *Handler) listDuenoReservas(w http.ResponseWriter, r *http.Request, hist
 		FechaHasta:      q.Get("fecha_hasta"),
 		Estado:          q.Get("estado"),
 		Origen:          q.Get("origen"),
+	}
+
+	if inasistenciasAgenda {
+		filter.Estado = EstadoNoShow
+		if filter.FechaDesde == "" || filter.FechaDesde != filter.FechaHasta {
+			fields["fecha_hasta"] = "La consulta de inasistencias de Agenda requiere una sola fecha"
+		}
 	}
 
 	if rawCancha := strings.TrimSpace(q.Get("cancha_id")); rawCancha != "" {
@@ -300,6 +313,28 @@ func (h *Handler) handleMarkNoShow(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeReservaOperativa(w, r, http.StatusOK, res)
+}
+
+func (h *Handler) handleCorregirNoShow(w http.ResponseWriter, r *http.Request) {
+	user, complejoID, ok := duenoActorFromRequest(w, r)
+	if !ok {
+		return
+	}
+	reservaID, ok := parseReservaIDParam(w, r)
+	if !ok {
+		return
+	}
+	var req NoShowRequest
+	if err := apphttp.DecodeJSON(w, r, &req); err != nil {
+		apphttp.WriteError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	res, err := h.service.CorregirNoShow(r.Context(), complejoID, reservaID, user.UserID, req)
+	if err != nil {
+		h.writeServiceError(w, r, "corregir_inasistencia_error", err)
+		return
+	}
+	apphttp.WriteJSON(w, http.StatusOK, res)
 }
 
 func (h *Handler) handleCancelReservaDueno(w http.ResponseWriter, r *http.Request) {

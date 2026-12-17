@@ -87,6 +87,7 @@ type DashboardSerieCobros struct {
 // TurnosFinanzasResumen consolida los importes agrupados por fecha del turno deportivo
 // (lower(rango_horario)), conciliando 1:1 con el módulo de Reportes.
 type TurnosFinanzasResumen struct {
+	InasistenciasNoCobradas  float64 `json:"inasistencias_no_cobradas"`
 	IngresosConfirmadosTotal float64 `json:"ingresos_confirmados_total"`
 	AdelantosValidados       float64 `json:"adelantos_validados"`
 	SaldosPactados           float64 `json:"saldos_pactados"`
@@ -289,6 +290,7 @@ func (s *Service) GetDashboard(ctx context.Context, complejoID uuid.UUID, rawPer
 	turnosSaldosCobrados := round2(raw.TurnosPeriodo.SaldosCobrados)
 	turnosSaldosPorCobrar := round2(raw.TurnosPeriodo.SaldosPorCobrar)
 	turnosPeriodo := TurnosFinanzasResumen{
+		InasistenciasNoCobradas:  round2(raw.TurnosPeriodo.InasistenciasNoCobradas),
 		IngresosConfirmadosTotal: round2(raw.TurnosPeriodo.IngresosConfirmadosTotal),
 		AdelantosValidados:       round2(raw.TurnosPeriodo.AdelantosValidados),
 		SaldosPactados:           round2(turnosSaldosCobrados + turnosSaldosPorCobrar),
@@ -689,7 +691,6 @@ func (r *PostgresRepository) GetDashboardAggregates(ctx context.Context, complej
 			FROM reservas r
 			WHERE r.complejo_id = $1
 			  AND r.origen IN ('APP', 'EXTERNA')
-			  AND r.estado = 'COMPLETADA'
 			  AND r.saldo_pagado_at IS NOT NULL
 			  AND r.saldo_pendiente > 0
 		)`
@@ -815,6 +816,11 @@ func (r *PostgresRepository) GetDashboardAggregates(ctx context.Context, complej
 				  AND ($3::timestamptz IS NULL OR lower(r.rango_horario) < $3::timestamptz)
 				  AND ` + saldoAbiertoSQL + `
 			), 0)::float8,
+			COALESCE(SUM(` + inasistenciaNoCobradaSQL + `) FILTER (
+				WHERE ($2::timestamptz IS NULL OR lower(r.rango_horario) >= $2::timestamptz)
+				  AND ($3::timestamptz IS NULL OR lower(r.rango_horario) < $3::timestamptz)
+				  AND r.estado = 'NO_SHOW' AND r.origen IN ('APP', 'EXTERNA')
+			), 0)::float8,
 			COUNT(*) FILTER (
 				WHERE ($2::timestamptz IS NULL OR lower(r.rango_horario) >= $2::timestamptz)
 				  AND ($3::timestamptz IS NULL OR lower(r.rango_horario) < $3::timestamptz)
@@ -851,6 +857,7 @@ func (r *PostgresRepository) GetDashboardAggregates(ctx context.Context, complej
 		&out.TurnosPeriodo.AdelantosValidados,
 		&out.TurnosPeriodo.SaldosCobrados,
 		&out.TurnosPeriodo.SaldosPorCobrar,
+		&out.TurnosPeriodo.InasistenciasNoCobradas,
 		&out.TurnosPeriodo.ReservasEfectivas,
 		&out.TurnosPeriodo.CanceladasConAdelanto,
 		&out.IngresosTurnosHoy,
@@ -863,8 +870,8 @@ func (r *PostgresRepository) GetDashboardAggregates(ctx context.Context, complej
 		SELECT
 			COALESCE(SUM(r.saldo_pendiente), 0)::float8,
 			COUNT(*)::int,
-			COALESCE(SUM(r.saldo_pendiente) FILTER (WHERE r.estado = 'COMPLETADA' AND r.checkin_at IS NOT NULL), 0)::float8,
-			COUNT(*) FILTER (WHERE r.estado = 'COMPLETADA' AND r.checkin_at IS NOT NULL)::int,
+			COALESCE(SUM(r.saldo_pendiente) FILTER (WHERE r.estado = 'COMPLETADA' AND ` + asistenciaRegistradaSQL + `), 0)::float8,
+			COUNT(*) FILTER (WHERE r.estado = 'COMPLETADA' AND ` + asistenciaRegistradaSQL + `)::int,
 			COALESCE(SUM(r.saldo_pendiente) FILTER (
 				WHERE r.estado = 'CONFIRMADA'
 				  AND lower(r.rango_horario) >= $2::timestamptz
@@ -943,7 +950,7 @@ func (r *PostgresRepository) GetDashboardAggregates(ctx context.Context, complej
 				END::float8,
 				r.saldo_pendiente::float8,
 				CASE
-					WHEN r.estado = 'COMPLETADA' AND r.checkin_at IS NOT NULL THEN 'CON_LLEGADA'
+					WHEN r.estado = 'COMPLETADA' AND ` + asistenciaRegistradaSQL + ` THEN 'CON_LLEGADA'
 					WHEN lower(r.rango_horario) < $2::timestamptz THEN 'TURNO_ANTERIOR'
 					WHEN lower(r.rango_horario) < $3::timestamptz THEN 'TURNO_HOY'
 					ELSE 'FUTURA'
@@ -956,7 +963,7 @@ func (r *PostgresRepository) GetDashboardAggregates(ctx context.Context, complej
 			  AND r.saldo_pendiente > 0
 			ORDER BY
 				CASE
-					WHEN r.estado = 'COMPLETADA' AND r.checkin_at IS NOT NULL THEN 1
+					WHEN r.estado = 'COMPLETADA' AND ` + asistenciaRegistradaSQL + ` THEN 1
 					WHEN lower(r.rango_horario) < $2::timestamptz THEN 2
 					WHEN lower(r.rango_horario) < $3::timestamptz THEN 3
 					ELSE 4

@@ -120,6 +120,7 @@ func run() error {
 		WithPublicCacheInvalidator(geoCache)
 	reservasHandler := reservas.NewHandler(reservasService, rateLimiter, logger)
 	expirationWorker := reservas.NewExpirationWorker(reservasRepo, reservas.DefaultWorkerInterval, logger).
+		WithNoShowClosure(reservasRepo).
 		WithMaintenance(reservasRepo, reservas.DefaultMaintenanceInterval).
 		WithRetencion(reservasRepo, fileStorage).
 		WithPublicCacheInvalidator(geoCache).
@@ -178,6 +179,7 @@ func run() error {
 		MountAuthenticated: func(authed chi.Router) {
 			reservasHandler.RegisterAuthenticatedRoutes(authed)
 		},
+		MountNotificaciones: reservasHandler.RegisterNotificacionesRoutes,
 	})
 
 	server := &http.Server{

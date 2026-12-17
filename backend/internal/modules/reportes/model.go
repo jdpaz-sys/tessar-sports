@@ -57,6 +57,7 @@ func (e *ValidationError) Error() string {
 
 // FinanzasResumen consolida los ingresos, adelantos, saldos y reembolsos pendientes del periodo.
 type FinanzasResumen struct {
+	InasistenciasNoCobradas   float64 `json:"inasistencias_no_cobradas"`
 	IngresosConfirmadosTotal  float64 `json:"ingresos_confirmados_total"`
 	AdelantosCobrados         float64 `json:"adelantos_cobrados"`
 	SaldosCobrados            float64 `json:"saldos_cobrados"`

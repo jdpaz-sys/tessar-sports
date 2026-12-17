@@ -2,6 +2,7 @@ import { invalidateCache } from "@/webapp/api/cache";
 import { apiRequest } from "@/webapp/api/client";
 import { esUuidValido, rutaDetalleReserva } from "@/webapp/api/jugador";
 import { getSessionScope } from "@/webapp/api/storage";
+import { VALIDAR_ROUTE } from "@/webapp/features/auth/loginRedirect";
 import { ApiClientError } from "@/webapp/types/api";
 import type { UserRole } from "@/webapp/types/auth";
 import type {
@@ -12,14 +13,18 @@ import type {
   NotificacionItem,
 } from "@/webapp/types/notificaciones";
 
-export function soportaBandejaNotificacionesApi(rol: UserRole): boolean {
-  return rol === "JUGADOR" || rol === "DUENO" || rol === "SUPER_ADMIN";
-}
-
 function consultaNotificaciones(complejoId?: string) {
   const query = new URLSearchParams();
   if (complejoId) query.set("complejo_id", complejoId);
   return query;
+}
+
+export function consultarResumenNotificaciones(complejoId: string | undefined, desde: string | undefined, signal: AbortSignal) {
+  const query = consultaNotificaciones(complejoId);
+  if (desde) query.set("desde", desde);
+  return apiRequest<{ total_no_leidas: number; revision: string; corte: string; nuevas: string[] }>(
+    `/notificaciones/resumen?${query}`, { signal },
+  );
 }
 
 interface InFlightListEntry {
@@ -153,7 +158,27 @@ export function actualizarBandeja(
 export function resolverDestinoNotificacion(
   item: NotificacionItem,
   rol: UserRole,
+  complejoId?: string,
 ): { href: string; label: string } | null {
+  if (rol === "RECEPCIONISTA") {
+    if (!esUuidValido(complejoId) || item.complejo_id !== complejoId || !esUuidValido(item.reserva_id)) return null;
+    const query = `?reserva=${encodeURIComponent(item.reserva_id)}`;
+    switch (item.tipo) {
+      case "RESERVA_POR_VALIDAR":
+        return { href: VALIDAR_ROUTE + query, label: "Revisar solicitud" };
+      case "COMPROBANTE_POR_VALIDAR":
+        return { href: VALIDAR_ROUTE + query, label: "Validar pago" };
+      case "RESERVA_CONFIRMADA":
+      case "RESERVA_CANCELADA":
+      case "RESERVA_REPROGRAMADA":
+      case "RESERVA_NO_SHOW":
+      case "COBRO_EN_CANCHA_PENDIENTE":
+        return { href: "/dueno/agenda" + query, label: "Ver turno" };
+      default:
+        return null;
+    }
+  }
+
   if (esUuidValido(item.reserva_id)) {
     if (rol === "JUGADOR") return { href: rutaDetalleReserva(item.reserva_id), label: "Ver reserva" };
     if (rol === "DUENO") {

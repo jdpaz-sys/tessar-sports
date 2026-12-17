@@ -37,8 +37,16 @@ func (r *PostgresRepository) GetReportPlan(ctx context.Context, complejoID uuid.
 }
 
 // Criterios económicos compartidos por Reportes y el dashboard. Ambas consultas usan reservas r.
-const saldoAbiertoSQL = `(r.estado = 'CONFIRMADA' OR (r.estado = 'COMPLETADA' AND r.checkin_at IS NOT NULL))
+const asistenciaRegistradaSQL = `(r.checkin_at IS NOT NULL OR EXISTS (
+	SELECT 1 FROM reserva_auditoria a
+	WHERE a.reserva_id = r.id AND a.complejo_id = r.complejo_id
+	  AND a.accion = 'NO_SHOW_CORREGIDO'
+))`
+
+const saldoAbiertoSQL = `(r.estado = 'CONFIRMADA' OR (r.estado = 'COMPLETADA' AND ` + asistenciaRegistradaSQL + `))
 	AND r.saldo_pagado_at IS NULL AND r.origen <> 'BLOQUEO_MANTENIMIENTO'`
+
+const inasistenciaNoCobradaSQL = `GREATEST(r.monto_total - p.adelanto - s.saldo, 0)`
 
 const finanzasTurnoJoins = `
 		CROSS JOIN LATERAL (
@@ -54,7 +62,7 @@ const finanzasTurnoJoins = `
 		) p
 		CROSS JOIN LATERAL (
 			SELECT CASE
-				WHEN r.estado = 'COMPLETADA' AND r.origen IN ('APP', 'EXTERNA')
+				WHEN r.origen IN ('APP', 'EXTERNA')
 				     AND r.saldo_pagado_at IS NOT NULL THEN r.saldo_pendiente
 				ELSE 0
 			END AS saldo
@@ -85,7 +93,9 @@ func (r *PostgresRepository) getPeriodoAggregates(ctx context.Context, complejoI
 			COALESCE(SUM(p.adelanto), 0)::float8,
 			COALESCE(SUM(s.saldo), 0)::float8,
 			COALESCE(SUM(r.saldo_pendiente) FILTER (
-				WHERE ` + saldoAbiertoSQL + `), 0)::float8
+				WHERE ` + saldoAbiertoSQL + `), 0)::float8,
+			COALESCE(SUM(` + inasistenciaNoCobradaSQL + `) FILTER (
+				WHERE r.estado = 'NO_SHOW' AND r.origen IN ('APP', 'EXTERNA')), 0)::float8
 		FROM reservas r
 ` + finanzasTurnoJoins + `
 		WHERE r.complejo_id = $1
@@ -97,6 +107,7 @@ func (r *PostgresRepository) getPeriodoAggregates(ctx context.Context, complejoI
 		&agg.Finanzas.AdelantosCobrados,
 		&agg.Finanzas.SaldosCobrados,
 		&agg.Finanzas.SaldosPendientesPorCobrar,
+		&agg.Finanzas.InasistenciasNoCobradas,
 	); err != nil {
 		return PeriodoAggregates{}, fmt.Errorf("error consultando finanzas del periodo: %w", err)
 	}

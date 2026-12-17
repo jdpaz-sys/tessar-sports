@@ -42,9 +42,10 @@ type MaintenanceStore interface {
 }
 
 // ExpirationWorker ejecuta periódicamente:
-// 1) Cada 30s: expiración de Holds vencidos en estado PENDIENTE_PAGO (sin tocar POR_VALIDAR, Decisión 3).
+// 1) Cada 30s: expiración de holds pendientes de pago y cierre de partidos sin llegada.
 // 2) Cada 5m: mantenimiento CU-14 (vencer suscripciones vencidas RN-02, avisos <=3 días y recordatorios <2h).
 type ExpirationWorker struct {
+	noShowRepo          *PostgresRepository
 	retentionRepo       *PostgresRepository
 	retentionStorage    db.FileStorage
 	expirer             HoldExpirer
@@ -75,6 +76,12 @@ func NewExpirationWorker(expirer HoldExpirer, interval time.Duration, logger *sl
 	}
 }
 
+// WithNoShowClosure habilita el cierre de turnos confirmados sin llegada.
+func (w *ExpirationWorker) WithNoShowClosure(repo *PostgresRepository) *ExpirationWorker {
+	w.noShowRepo = repo
+	return w
+}
+
 // WithMaintenance habilita el ciclo periódico de mantenimiento CU-14 (default 5 minutos).
 func (w *ExpirationWorker) WithMaintenance(store MaintenanceStore, interval time.Duration) *ExpirationWorker {
 	w.maintenance = store
@@ -103,7 +110,7 @@ func (w *ExpirationWorker) WithRetencion(repo *PostgresRepository, storage db.Fi
 
 // Start inicia los bucles periódicos (30s holds + 5m mantenimiento CU-14) y finaliza limpiamente con ctx.
 func (w *ExpirationWorker) Start(ctx context.Context) {
-	if w.expirer == nil && w.maintenance == nil {
+	if w.expirer == nil && w.noShowRepo == nil && w.maintenance == nil {
 		return
 	}
 
@@ -114,15 +121,16 @@ func (w *ExpirationWorker) Start(ctx context.Context) {
 	)
 
 	// Barrido inicial tras el arranque para drenar eventos ocurridos durante un reinicio.
-	if w.expirer != nil {
+	if w.expirer != nil || w.noShowRepo != nil {
 		w.runTick(ctx)
+		w.runNoShowTick(ctx)
 	}
 	if w.maintenance != nil {
 		w.runMaintenanceTick(ctx)
 	}
 
 	var holdCh <-chan time.Time
-	if w.expirer != nil {
+	if w.expirer != nil || w.noShowRepo != nil {
 		holdTicker := time.NewTicker(w.interval)
 		defer holdTicker.Stop()
 		holdCh = holdTicker.C
@@ -142,6 +150,7 @@ func (w *ExpirationWorker) Start(ctx context.Context) {
 			return
 		case <-holdCh:
 			w.runTick(ctx)
+			w.runNoShowTick(ctx)
 		case <-maintCh:
 			w.runMaintenanceTick(ctx)
 		}
@@ -279,6 +288,22 @@ func (w *ExpirationWorker) runTick(parentCtx context.Context) {
 		w.logger.Info("reservas_holds_expired",
 			slog.Int("count", expired),
 		)
+	}
+}
+
+func (w *ExpirationWorker) runNoShowTick(parentCtx context.Context) {
+	if w.noShowRepo == nil || parentCtx.Err() != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(parentCtx, 15*time.Second)
+	defer cancel()
+
+	closed, err := w.noShowRepo.closeNoShows(ctx, w.batchSize)
+	if closed > 0 {
+		w.logger.Info("reservas_no_show_closed", slog.Int("count", closed))
+	}
+	if err != nil && parentCtx.Err() == nil {
+		w.logger.Error("reservas_no_show_worker_error", slog.String("error", err.Error()))
 	}
 }
 

@@ -19,10 +19,9 @@ import (
 
 // ---------- Contratos API: Notificaciones in-app y Web Push (Decisión 6) ----------
 
-// ListNotificacionesFilter controla la paginación y filtrado por no leídas.
 type notificacionScope struct {
 	ComplejoID *uuid.UUID
-	Dueno      bool
+	Rol        string
 }
 
 type notificacionCursor struct {
@@ -63,6 +62,13 @@ type NotificacionesListResponse struct {
 	Siguiente          string             `json:"siguiente,omitempty"`
 	Corte              time.Time          `json:"corte"`
 	TotalLeidasActivas int                `json:"total_leidas_activas"`
+}
+
+type notificacionesResumen struct {
+	TotalNoLeidas int         `json:"total_no_leidas"`
+	Revision      string      `json:"revision"`
+	Corte         time.Time   `json:"corte"`
+	Nuevas        []uuid.UUID `json:"nuevas"`
 }
 
 // LeerTodasNotificacionesResponse reporta cuántas notificaciones se marcaron como leídas.
@@ -110,16 +116,63 @@ type DeletePushSubscriptionResponse struct {
 
 // ---------- Repositorio PostgreSQL ----------
 
-// notificacionScopeSQL se aplica a cada lectura y mutación. Los avisos de una sede
-// transferida dejan de estar disponibles para su dueño anterior.
+// Cada lectura y mutación comprueba el destinatario y la asignación vigente.
 const notificacionScopeSQL = `
 	usuario_id = $1
 	AND ($2::uuid IS NULL OR complejo_id = $2)
-	AND (NOT $3::boolean OR complejo_id IS NULL OR complejo_id IN (
-		SELECT id FROM complejos WHERE dueno_id = $1
-	))`
+	AND CASE $3::text
+		WHEN 'DUENO' THEN complejo_id IS NULL OR complejo_id IN (
+			SELECT id FROM complejos WHERE dueno_id = $1
+		)
+		WHEN 'RECEPCIONISTA' THEN complejo_id = (
+			SELECT a.complejo_id FROM recepcionistas_complejo a
+			JOIN usuarios u ON u.id = a.usuario_id
+			WHERE a.usuario_id = $1 AND a.complejo_id = $2 AND a.activo
+			  AND u.activo AND u.rol = 'RECEPCIONISTA'
+		) AND tipo IN ('` + NotifReservaPorValidar + `', '` + NotifComprobantePorValidar + `',
+			'` + NotifReservaConfirmada + `', '` + NotifReservaCancelada + `', '` + NotifReservaReprogramada + `',
+			'` + NotifReservaNoShow + `', '` + NotifCobroEnCanchaPendiente + `')
+		AND EXISTS (SELECT 1 FROM reservas r WHERE r.id = notificaciones.reserva_id AND r.complejo_id = $2)
+		ELSE TRUE
+	END`
+
+// La transición y las copias de recepción se confirman en la misma transacción.
+func insertNotificacionesRecepcionTx(ctx context.Context, tx pgx.Tx, complejoID, reservaID uuid.UUID, tipo, titulo, mensaje string) error {
+	const query = `
+		INSERT INTO notificaciones (usuario_id, complejo_id, reserva_id, tipo, titulo, mensaje, created_at)
+		SELECT a.usuario_id, a.complejo_id, $2, $3, $4, $5, clock_timestamp()
+		FROM recepcionistas_complejo a
+		JOIN usuarios u ON u.id = a.usuario_id
+		WHERE a.complejo_id = $1 AND a.activo AND u.activo AND u.rol = 'RECEPCIONISTA'`
+	if _, err := tx.Exec(ctx, query, complejoID, reservaID, tipo, titulo, mensaje); err != nil {
+		return fmt.Errorf("error creando avisos de recepción (%s): %w", tipo, err)
+	}
+	return nil
+}
+
+func insertNotificacionCobroPendienteTx(ctx context.Context, tx pgx.Tx, complejoID, reservaID uuid.UUID) error {
+	return insertNotificacionesRecepcionTx(ctx, tx, complejoID, reservaID, NotifCobroEnCanchaPendiente,
+		"Cobro en cancha pendiente", "Se registró la asistencia de un turno con saldo por cobrar.")
+}
 
 const notificacionColumns = "id, complejo_id, reserva_id, tipo, titulo, mensaje, leida_at, created_at, archivada_at"
+
+func (r *PostgresRepository) ResumenNotificaciones(ctx context.Context, usuarioID uuid.UUID, scope notificacionScope, desde *time.Time) (notificacionesResumen, error) {
+	// El contador, la revisión de la bandeja y los IDs provienen del mismo snapshot.
+	// La revisión también detecta cambios de lectura y archivo sin un aviso nuevo.
+	const query = `
+		SELECT COUNT(*) FILTER (WHERE archivada_at IS NULL AND leida_at IS NULL),
+		       COALESCE(bit_xor(hashtextextended(ROW(id, leida_at, archivada_at)::text, 0)), 0)::text,
+		       statement_timestamp(),
+		       ARRAY(SELECT id FROM notificaciones WHERE ` + notificacionScopeSQL + `
+		             AND created_at > $4::timestamptz
+		             ORDER BY created_at DESC, id DESC LIMIT 64)
+		FROM notificaciones WHERE ` + notificacionScopeSQL
+	var res notificacionesResumen
+	err := r.pool.QueryRow(ctx, query, usuarioID, scope.ComplejoID, scope.Rol, desde).
+		Scan(&res.TotalNoLeidas, &res.Revision, &res.Corte, &res.Nuevas)
+	return res, err
+}
 
 func scanNotificacion(row pgx.Row) (NotificacionItem, error) {
 	var item NotificacionItem
@@ -157,7 +210,7 @@ func (r *PostgresRepository) ListNotificaciones(ctx context.Context, usuarioID u
 		       COUNT(*) FILTER (WHERE archivada_at IS NULL AND leida_at IS NOT NULL),
 		       statement_timestamp()
 		FROM notificaciones WHERE ` + notificacionScopeSQL
-	if err := tx.QueryRow(ctx, counts, usuarioID, filter.ComplejoID, filter.Dueno,
+	if err := tx.QueryRow(ctx, counts, usuarioID, filter.ComplejoID, filter.Rol,
 		filter.Archivadas, filter.SoloNoLeidas).Scan(&resp.Total, &resp.TotalNoLeidas, &resp.TotalLeidasActivas, &resp.Corte); err != nil {
 		return resp, fmt.Errorf("contando notificaciones: %w", err)
 	}
@@ -174,7 +227,7 @@ func (r *PostgresRepository) ListNotificaciones(ctx context.Context, usuarioID u
 	if filter.Antes != nil {
 		fecha, id = &filter.Antes.CreatedAt, filter.Antes.ID
 	}
-	rows, err := tx.Query(ctx, list, usuarioID, filter.ComplejoID, filter.Dueno, filter.Archivadas,
+	rows, err := tx.Query(ctx, list, usuarioID, filter.ComplejoID, filter.Rol, filter.Archivadas,
 		filter.SoloNoLeidas, fecha, id, filter.Limit+1, filter.Offset)
 	if err != nil {
 		return resp, fmt.Errorf("listando notificaciones: %w", err)
@@ -214,7 +267,7 @@ const updateNotificacionSQL = `UPDATE notificaciones SET
 
 func (r *PostgresRepository) UpdateNotificacion(ctx context.Context, usuarioID, notificacionID uuid.UUID, scope notificacionScope, accion notificacionAccion) (NotificacionItem, error) {
 	const query = updateNotificacionSQL + ` WHERE ` + notificacionScopeSQL + ` AND id = $4 RETURNING ` + notificacionColumns
-	item, err := scanNotificacion(r.pool.QueryRow(ctx, query, usuarioID, scope.ComplejoID, scope.Dueno, notificacionID, accion))
+	item, err := scanNotificacion(r.pool.QueryRow(ctx, query, usuarioID, scope.ComplejoID, scope.Rol, notificacionID, accion))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return NotificacionItem{}, ErrNotificacionNotFound
 	}
@@ -227,7 +280,7 @@ func (r *PostgresRepository) UpdateNotificacionesSeleccionadas(ctx context.Conte
 		SELECT id FROM notificaciones WHERE ` + notificacionScopeSQL + ` AND id = ANY($4::uuid[])
 		ORDER BY id FOR UPDATE
 	) ` + updateNotificacionSQL + ` WHERE id IN (SELECT id FROM seleccion)`
-	tag, err := r.pool.Exec(ctx, query, usuarioID, scope.ComplejoID, scope.Dueno, ids, accion)
+	tag, err := r.pool.Exec(ctx, query, usuarioID, scope.ComplejoID, scope.Rol, ids, accion)
 	return tag.RowsAffected(), err
 }
 
@@ -238,7 +291,7 @@ func (r *PostgresRepository) UpdateNotificacionesActivas(ctx context.Context, us
 		WHERE ` + notificacionScopeSQL + ` AND archivada_at IS NULL
 		  AND ($5::timestamptz IS NULL OR created_at <= $5)
 		  AND (($4 = 'leer' AND leida_at IS NULL) OR ($4 = 'archivar' AND leida_at <= $5))`
-	tag, err := r.pool.Exec(ctx, query, usuarioID, scope.ComplejoID, scope.Dueno, accion, corte)
+	tag, err := r.pool.Exec(ctx, query, usuarioID, scope.ComplejoID, scope.Rol, accion, corte)
 	return tag.RowsAffected(), err
 }
 
@@ -440,7 +493,7 @@ func (s *Service) DeletePushSubscription(ctx context.Context, usuarioID uuid.UUI
 // debe indicar una sede. Para jugadores y administradores el alcance es su propia cuenta.
 func scopeNotificaciones(w http.ResponseWriter, r *http.Request, masiva bool) (apphttp.AuthUser, notificacionScope, bool) {
 	user, ok := apphttp.AuthUserFromContext(r.Context())
-	scope := notificacionScope{Dueno: user.Rol == apphttp.RoleDueno}
+	scope := notificacionScope{Rol: user.Rol}
 	if !ok {
 		apphttp.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Autenticación requerida")
 		return user, scope, false
@@ -452,9 +505,17 @@ func scopeNotificaciones(w http.ResponseWriter, r *http.Request, masiva bool) (a
 			return user, scope, false
 		}
 		scope.ComplejoID = &id
-	} else if masiva && scope.Dueno {
+	} else if masiva && scope.Rol == apphttp.RoleDueno {
 		apphttp.WriteError(w, http.StatusBadRequest, "TENANT_REQUIRED", "Selecciona la sede para aplicar esta acción")
 		return user, scope, false
+	}
+	if scope.Rol == apphttp.RoleRecepcionista {
+		if user.ComplejoID == nil || *user.ComplejoID == uuid.Nil ||
+			(scope.ComplejoID != nil && *scope.ComplejoID != *user.ComplejoID) {
+			apphttp.WriteError(w, http.StatusForbidden, "TENANT_FORBIDDEN", "No tienes acceso a este complejo deportivo")
+			return user, scope, false
+		}
+		scope.ComplejoID = user.ComplejoID
 	}
 	return user, scope, true
 }
@@ -526,6 +587,30 @@ func (h *Handler) handleListNotificaciones(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	apphttp.WriteJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) handleResumenNotificaciones(w http.ResponseWriter, r *http.Request) {
+	user, scope, ok := scopeNotificaciones(w, r, true)
+	if !ok {
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	var desde *time.Time
+	if raw := r.URL.Query().Get("desde"); raw != "" {
+		value, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			apphttp.WriteValidationError(w, "Corte inválido", map[string]string{"desde": "El corte de notificaciones es inválido"})
+			return
+		}
+		desde = &value
+	}
+
+	res, err := h.service.repo.ResumenNotificaciones(r.Context(), user.UserID, scope, desde)
+	if err != nil {
+		h.writeServiceError(w, r, "resumen_notificaciones_error", err)
+		return
+	}
 	apphttp.WriteJSON(w, http.StatusOK, res)
 }
 

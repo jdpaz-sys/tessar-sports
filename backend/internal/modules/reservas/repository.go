@@ -68,6 +68,7 @@ type Store interface {
 	CobrarSaldoTx(ctx context.Context, complejoID, reservaID, actorID uuid.UUID, metodo string) (DuenoReservaDetail, error)
 	CheckinReservaTx(ctx context.Context, complejoID, reservaID, duenoUserID uuid.UUID, metodoPagoSaldo string) (DuenoReservaDetail, error)
 	MarkNoShowTx(ctx context.Context, complejoID, reservaID, duenoUserID uuid.UUID, motivo string) (DuenoReservaDetail, error)
+	CorregirNoShowTx(ctx context.Context, complejoID, reservaID, duenoUserID uuid.UUID, motivo string) (DuenoReservaDetail, error)
 	CancelReservaJugadorTx(ctx context.Context, jugadorID, reservaID uuid.UUID, motivo string) (JugadorReservaDetail, error)
 	AvisarNoAsistenciaTx(context.Context, uuid.UUID, uuid.UUID, string) (JugadorReservaDetail, error)
 	CancelReservaDuenoTx(ctx context.Context, complejoID, reservaID, duenoUserID uuid.UUID, motivo string) (DuenoReservaDetail, error)
@@ -76,6 +77,7 @@ type Store interface {
 
 	// Fase 3B — Notificaciones in-app y suscripciones Web Push (Decisión 6)
 	ListNotificaciones(ctx context.Context, usuarioID uuid.UUID, filter ListNotificacionesFilter) (NotificacionesListResponse, error)
+	ResumenNotificaciones(ctx context.Context, usuarioID uuid.UUID, scope notificacionScope, desde *time.Time) (notificacionesResumen, error)
 	UpdateNotificacion(ctx context.Context, usuarioID, notificacionID uuid.UUID, scope notificacionScope, accion notificacionAccion) (NotificacionItem, error)
 	UpdateNotificacionesSeleccionadas(ctx context.Context, usuarioID uuid.UUID, ids []uuid.UUID, scope notificacionScope, accion notificacionAccion) (int64, error)
 	UpdateNotificacionesActivas(ctx context.Context, usuarioID uuid.UUID, scope notificacionScope, accion notificacionAccion, corte *time.Time) (int64, error)
@@ -361,7 +363,11 @@ func (r *PostgresRepository) CreateHoldTx(ctx context.Context, in CreateHoldTxIn
 	if estado == EstadoPorValidar {
 		auditAction, auditReason = "SOLICITUD_CREADA", "Solicitud sin adelanto pendiente de revisión"
 		if err := insertNotificacionTx(ctx, tx, complejo.DuenoID, &complejo.ID, &reservaID,
-			"RESERVA_POR_VALIDAR", "Nueva reserva por validar", "Tienes una solicitud de reserva sin adelanto para revisar."); err != nil {
+			NotifReservaPorValidar, "Nueva reserva por validar", "Tienes una solicitud de reserva sin adelanto para revisar."); err != nil {
+			return CreateHoldTxOutput{}, err
+		}
+		if err := insertNotificacionesRecepcionTx(ctx, tx, complejo.ID, reservaID, NotifReservaPorValidar,
+			"Nueva solicitud de reserva", "Hay una solicitud sin adelanto pendiente de revisión."); err != nil {
 			return CreateHoldTxOutput{}, err
 		}
 	}
@@ -652,6 +658,10 @@ func (r *PostgresRepository) RegisterComprobanteTx(ctx context.Context, params R
 	)
 	if err := insertNotificacionTx(ctx, tx, duenoID, &complejoID, &params.ReservaID,
 		NotifComprobantePorValidar, "Comprobante por validar", notifMensaje); err != nil {
+		return UploadComprobanteResponse{}, err
+	}
+	if err := insertNotificacionesRecepcionTx(ctx, tx, complejoID, params.ReservaID, NotifComprobantePorValidar,
+		"Comprobante por validar", "Se recibió un comprobante pendiente de revisión."); err != nil {
 		return UploadComprobanteResponse{}, err
 	}
 

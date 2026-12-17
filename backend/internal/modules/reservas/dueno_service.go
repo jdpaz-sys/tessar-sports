@@ -384,6 +384,17 @@ func (s *Service) MarkNoShow(ctx context.Context, complejoID, reservaID, duenoUs
 	return detail, nil
 }
 
+func (s *Service) CorregirNoShow(ctx context.Context, complejoID, reservaID, actorID uuid.UUID, req NoShowRequest) (DuenoReservaDetail, error) {
+	motivo := strings.TrimSpace(req.Motivo)
+	if motivo == "" || utf8.RuneCountInString(motivo) > 500 {
+		return DuenoReservaDetail{}, &ValidationError{
+			Message: "Motivo de corrección inválido",
+			Fields:  map[string]string{"motivo": "Ingresa un motivo de hasta 500 caracteres"},
+		}
+	}
+	return s.repo.CorregirNoShowTx(ctx, complejoID, reservaID, actorID, motivo)
+}
+
 // CancelReservaJugador cancela una reserva del jugador respetando la ventana RN-13.
 func (s *Service) cancelReservaJugador(ctx context.Context, jugadorID, reservaID uuid.UUID, req CancelarReservaRequest, aviso bool) (JugadorReservaDetail, error) {
 	motivo := strings.TrimSpace(req.Motivo)

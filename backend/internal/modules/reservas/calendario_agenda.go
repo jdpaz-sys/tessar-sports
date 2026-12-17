@@ -73,15 +73,15 @@ func (r *PostgresRepository) CalendarioAgenda(ctx context.Context, complejoID uu
 	// La fecha de inicio y todos los cortes se interpretan como días de Lima.
 	const resumen = `
 		WITH turnos AS (
-			SELECT rango_horario, estado, origen, checkin_at, saldo_pagado_at, saldo_pendiente
+			SELECT rango_horario, estado, origen, false AS asistencia_registrada, saldo_pagado_at, saldo_pendiente
 			FROM reservas
 			WHERE complejo_id = $1 AND ($2::uuid IS NULL OR cancha_id = $2)
 			  AND lower(rango_horario) >= $3 AND lower(rango_horario) < $4
 			  AND estado IN ('PENDIENTE_PAGO', 'POR_VALIDAR', 'CONFIRMADA')
 			  AND (estado <> 'PENDIENTE_PAGO' OR hold_expira_at > $5)
 			UNION ALL
-			SELECT rango_horario, estado, origen, checkin_at, saldo_pagado_at, saldo_pendiente
-			FROM reservas
+			SELECT rango_horario, estado, origen, (estado = 'COMPLETADA' AND (checkin_at IS NOT NULL OR ` + asistenciaCorregidaSQL + `)), saldo_pagado_at, saldo_pendiente
+			FROM reservas r
 			WHERE complejo_id = $1 AND ($2::uuid IS NULL OR cancha_id = $2)
 			  AND lower(rango_horario) >= $3 AND lower(rango_horario) < $4
 			  AND estado IN ('COMPLETADA', 'CANCELADA', 'NO_SHOW', 'EXPIRADA', 'RECHAZADA')
@@ -92,7 +92,7 @@ func (r *PostgresRepository) CalendarioAgenda(ctx context.Context, complejoID uu
 				upper(rango_horario) > $5
 					AND estado IN ('PENDIENTE_PAGO', 'POR_VALIDAR', 'CONFIRMADA', 'COMPLETADA') AS activo,
 				estado = 'POR_VALIDAR' OR (
-					(estado = 'CONFIRMADA' OR (estado = 'COMPLETADA' AND checkin_at IS NOT NULL))
+					(estado = 'CONFIRMADA' OR (estado = 'COMPLETADA' AND asistencia_registrada))
 					AND saldo_pagado_at IS NULL AND saldo_pendiente > 0
 				) AS requiere_atencion
 			FROM turnos

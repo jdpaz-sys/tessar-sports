@@ -58,22 +58,26 @@ const (
 	AccionBloqueoCreado           = "BLOQUEO_CREADO"
 	AccionCheckinCompletado       = "CHECKIN_COMPLETADO"
 	AccionNoShowRegistrado        = "NO_SHOW_REGISTRADO"
+	AccionNoShowAutomatico        = "NO_SHOW_AUTOMATICO"
+	AccionNoShowCorregido         = "NO_SHOW_CORREGIDO"
 	AccionReservaCanceladaJugador = "RESERVA_CANCELADA_JUGADOR"
 	AccionReservaCanceladaDueno   = "RESERVA_CANCELADA_DUENO"
 	AccionReprogramadaJugador     = "RESERVA_REPROGRAMADA_JUGADOR"
 	AccionReprogramadaDueno       = "RESERVA_REPROGRAMADA_DUENO"
 
-	NotifLlegadaRegistrada     = "LLEGADA_REGISTRADA"
-	NotifCobroEnCancha         = "COBRO_EN_CANCHA_REGISTRADO"
-	NotifComprobantePorValidar = "COMPROBANTE_POR_VALIDAR"
-	NotifReservaConfirmada     = "RESERVA_CONFIRMADA"
-	NotifComprobanteRechazado  = "COMPROBANTE_RECHAZADO"
-	NotifReservaNoShow         = "RESERVA_NO_SHOW"
-	NotifReservaCancelada      = "RESERVA_CANCELADA"
-	NotifReservaReprogramada   = "RESERVA_REPROGRAMADA"
-	NotifSuscripcionVencida    = "SUSCRIPCION_VENCIDA"
-	NotifSuscripcionPorVencer  = "SUSCRIPCION_POR_VENCER"
-	NotifRecordatorioPartido   = "RECORDATORIO_PARTIDO"
+	NotifLlegadaRegistrada      = "LLEGADA_REGISTRADA"
+	NotifCobroEnCancha          = "COBRO_EN_CANCHA_REGISTRADO"
+	NotifCobroEnCanchaPendiente = "COBRO_EN_CANCHA_PENDIENTE"
+	NotifReservaPorValidar      = "RESERVA_POR_VALIDAR"
+	NotifComprobantePorValidar  = "COMPROBANTE_POR_VALIDAR"
+	NotifReservaConfirmada      = "RESERVA_CONFIRMADA"
+	NotifComprobanteRechazado   = "COMPROBANTE_RECHAZADO"
+	NotifReservaNoShow          = "RESERVA_NO_SHOW"
+	NotifReservaCancelada       = "RESERVA_CANCELADA"
+	NotifReservaReprogramada    = "RESERVA_REPROGRAMADA"
+	NotifSuscripcionVencida     = "SUSCRIPCION_VENCIDA"
+	NotifSuscripcionPorVencer   = "SUSCRIPCION_POR_VENCER"
+	NotifRecordatorioPartido    = "RECORDATORIO_PARTIDO"
 
 	ZonaHorariaLima = "America/Lima"
 
@@ -596,6 +600,8 @@ type DuenoReservasQueryParams struct {
 
 // DuenoReservaItem resume una reserva en la agenda/bandeja de GET /api/v1/dueno/reservas.
 type DuenoReservaItem struct {
+	AsistenciaCorregida bool `json:"asistencia_corregida,omitempty"`
+
 	FaltasComplejo             int              `json:"faltas_complejo"`
 	AlertaFaltas               bool             `json:"alerta_faltas"`
 	ID                         uuid.UUID        `json:"id"`
@@ -646,8 +652,18 @@ type DuenoReservasListResponse struct {
 	Offset int                `json:"offset"`
 }
 
+type InasistenciaDetalle struct {
+	Motivo       *string   `json:"motivo,omitempty"`
+	RegistradaAt time.Time `json:"registrada_at"`
+	Responsable  *string   `json:"responsable,omitempty"`
+	Automatica   bool      `json:"automatica"`
+}
+
 // DuenoReservaDetail entrega la vista completa de una reserva para operaciones del dueño.
 type DuenoReservaDetail struct {
+	CorreccionInasistencia *InasistenciaDetalle `json:"correccion_inasistencia,omitempty"`
+	Inasistencia           *InasistenciaDetalle `json:"inasistencia,omitempty"`
+
 	SaldoCobrado           float64           `json:"saldo_cobrado"`
 	SaldoPorCobrar         float64           `json:"saldo_por_cobrar"`
 	ResponsableLlegada     *string           `json:"responsable_llegada,omitempty"`

@@ -70,18 +70,23 @@ func (h *Handler) RegisterJugadorRoutes(jugador chi.Router) {
 	jugador.Post("/reservas/{reservaID}/reprogramar", h.handleReprogramarJugador)
 }
 
-// RegisterAuthenticatedRoutes monta rutas protegidas únicamente con RequireAuth (múltiples roles con validación por recurso).
+// RegisterAuthenticatedRoutes monta comprobantes y Web Push para los roles habilitados.
 func (h *Handler) RegisterAuthenticatedRoutes(authed chi.Router) {
 	authed.Get("/comprobantes/{comprobanteID}/evidencia", h.handleGetComprobanteEvidencia)
+	authed.Post("/push-subscriptions", h.handleUpsertPushSubscription)
+	authed.Delete("/push-subscriptions", h.handleDeletePushSubscription)
+}
+
+// RegisterNotificacionesRoutes comparte la bandeja in-app con recepción.
+func (h *Handler) RegisterNotificacionesRoutes(authed chi.Router) {
 	authed.Get("/notificaciones", h.handleListNotificaciones)
+	authed.Get("/notificaciones/resumen", h.handleResumenNotificaciones)
 	authed.Patch("/notificaciones/{notificacionID}/leer", h.handleUpdateNotificacion(notificacionLeer))
 	authed.Post("/notificaciones/leer-todas", h.handleUpdateNotificacionesActivas(notificacionLeer))
 	authed.Patch("/notificaciones/{notificacionID}/archivar", h.handleUpdateNotificacion(notificacionArchivar))
 	authed.Patch("/notificaciones/{notificacionID}/restaurar", h.handleUpdateNotificacion(notificacionRestaurar))
 	authed.Post("/notificaciones/seleccion", h.handleUpdateNotificacionesSeleccionadas)
 	authed.Post("/notificaciones/archivar-leidas", h.handleUpdateNotificacionesActivas(notificacionArchivar))
-	authed.Post("/push-subscriptions", h.handleUpsertPushSubscription)
-	authed.Delete("/push-subscriptions", h.handleDeletePushSubscription)
 }
 
 func (h *Handler) handleGetDisponibilidad(w http.ResponseWriter, r *http.Request) {

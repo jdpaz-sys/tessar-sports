@@ -315,6 +315,10 @@ func (f *fakeStore) CobrarSaldoTx(_ context.Context, complejoID, reservaID, _ uu
 	return f.buildFakeDuenoDetail(r), nil
 }
 
+func (f *fakeStore) CorregirNoShowTx(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, string) (DuenoReservaDetail, error) {
+	return DuenoReservaDetail{}, ErrInvalidReservaState
+}
+
 func (f *fakeStore) MarkNoShowTx(_ context.Context, complejoID, reservaID, _ uuid.UUID, motivo string) (DuenoReservaDetail, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -579,6 +583,10 @@ func (f *fakeStore) ListNotificaciones(_ context.Context, usuarioID uuid.UUID, f
 		Limit:         filter.Limit,
 		Offset:        filter.Offset,
 	}, nil
+}
+
+func (f *fakeStore) ResumenNotificaciones(context.Context, uuid.UUID, notificacionScope, *time.Time) (notificacionesResumen, error) {
+	panic("el resumen usa el repositorio PostgreSQL en las pruebas de integración")
 }
 
 func (f *fakeStore) UpdateNotificacion(_ context.Context, usuarioID, notificacionID uuid.UUID, _ notificacionScope, _ notificacionAccion) (NotificacionItem, error) {
@@ -1039,9 +1047,8 @@ func TestPhase3BFullFlowAndTenantIsolation(t *testing.T) {
 		MountJugador: func(jugador chi.Router) {
 			h.RegisterJugadorRoutes(jugador)
 		},
-		MountAuthenticated: func(authed chi.Router) {
-			h.RegisterAuthenticatedRoutes(authed)
-		},
+		MountAuthenticated:  h.RegisterAuthenticatedRoutes,
+		MountNotificaciones: h.RegisterNotificacionesRoutes,
 	})
 
 	doJSON := func(method, path, token, body string) *httptest.ResponseRecorder {

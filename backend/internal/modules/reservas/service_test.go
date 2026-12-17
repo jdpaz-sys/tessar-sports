@@ -30,30 +30,30 @@ import (
 // ---------- Fake in-memory Store para pruebas unitarias determinísticas ----------
 
 type fakeReservaRecord struct {
-	ID                     uuid.UUID
-	ComplejoID             uuid.UUID
-	CanchaID               uuid.UUID
-	JugadorID              uuid.UUID
-	Origen                 string
-	ClienteExternoNombre   *string
-	ClienteExternoTelefono *string
-	MotivoBloqueo          *string
-	NotasInternas          *string
-	Estado                 string
-	Inicio                 time.Time
-	Fin                    time.Time
-	CuponID                *uuid.UUID
-	PrecioBase             float64
-	MontoDescuento         float64
-	MontoTotal             float64
-	MontoAdelanto          float64
-	SaldoPendiente         float64
-	MetodoPagoSaldo        *string
-	SaldoPagadoAt          *time.Time
-	HoldExpiraAt           *time.Time
-	PorValidarDesde        *time.Time
-	CodigoQR               *string
-	CheckinAt              *time.Time
+	ID                      uuid.UUID
+	ComplejoID              uuid.UUID
+	CanchaID                uuid.UUID
+	JugadorID               uuid.UUID
+	Origen                  string
+	ClienteExternoNombre    *string
+	ClienteExternoTelefono  *string
+	MotivoBloqueo           *string
+	NotasInternas           *string
+	Estado                  string
+	Inicio                  time.Time
+	Fin                     time.Time
+	CuponID                 *uuid.UUID
+	PrecioBase              float64
+	MontoDescuento          float64
+	MontoTotal              float64
+	MontoAdelanto           float64
+	SaldoPendiente          float64
+	MetodoPagoSaldo         *string
+	SaldoPagadoAt           *time.Time
+	HoldExpiraAt            *time.Time
+	PorValidarDesde         *time.Time
+	CodigoQR                *string
+	CheckinAt               *time.Time
 	CanceladoAt             *time.Time
 	MotivoCancelacion       *string
 	ReembolsoPendiente      bool
@@ -1236,9 +1236,10 @@ func TestUploadComprobanteAndEvidenciaAccessControl(t *testing.T) {
 				return apphttp.AuthUser{}, errors.New("invalid")
 			}
 		},
-		MountDueno:         handler.RegisterDuenoRoutes,
-		MountJugador:       handler.RegisterJugadorRoutes,
-		MountAuthenticated: handler.RegisterAuthenticatedRoutes,
+		MountDueno:          handler.RegisterDuenoRoutes,
+		MountJugador:        handler.RegisterJugadorRoutes,
+		MountAuthenticated:  handler.RegisterAuthenticatedRoutes,
+		MountNotificaciones: handler.RegisterNotificacionesRoutes,
 	})
 
 	// Creamos reserva Hold para jugador1
