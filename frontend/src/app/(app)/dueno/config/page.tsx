@@ -1,11 +1,6 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import {
-  DuenoConfigSkeleton,
-  DuenoConfigView,
-} from "@/webapp/features/dueno/config/DuenoConfigView";
-
-export const instant = false;
+import { DuenoPageAccess, DuenoPageLoading } from "@/webapp/features/dueno/components/DuenoPageAccess";
+import { DuenoConfigView } from "@/webapp/features/dueno/config/DuenoConfigView";
 
 export const metadata: Metadata = {
   title: "Configuración del Complejo",
@@ -17,8 +12,8 @@ export const metadata: Metadata = {
 
 export default function DuenoConfigPage() {
   return (
-    <Suspense fallback={<DuenoConfigSkeleton />}>
+    <DuenoPageAccess fallback={<DuenoPageLoading title="Configuración del complejo" />}>
       <DuenoConfigView />
-    </Suspense>
+    </DuenoPageAccess>
   );
 }

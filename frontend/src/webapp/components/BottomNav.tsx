@@ -20,12 +20,13 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import {
+  AGENDA_ROUTE,
   ESCANEAR_ROUTE,
   VALIDAR_ROUTE,
 } from "@/webapp/features/auth/loginRedirect";
 import type { UserRole } from "@/webapp/types/auth";
 
-export const AGENDA_ROUTE = "/dueno/agenda";
+export { AGENDA_ROUTE };
 
 export interface NavItemConfig {
   id?: string;

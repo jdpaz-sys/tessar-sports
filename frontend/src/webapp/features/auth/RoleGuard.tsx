@@ -14,6 +14,7 @@ import type { AuthUser, UserRole } from "@/webapp/types/auth";
 interface RoleGuardProps {
   allowedRoles: readonly UserRole[];
   children: React.ReactNode;
+  fallback?: React.ReactNode;
 }
 
 function AdminIdentityGate({
@@ -63,7 +64,7 @@ function AdminIdentityGate({
   return children;
 }
 
-function RoleGuardInner({ allowedRoles, children }: RoleGuardProps) {
+function RoleGuardInner({ allowedRoles, children, fallback }: RoleGuardProps) {
   const { user, status } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
@@ -74,9 +75,11 @@ function RoleGuardInner({ allowedRoles, children }: RoleGuardProps) {
       return;
     }
     if (!user) {
+      const { search, hash } = window.location;
+      const destination = `${pathname || "/"}${search}${hash}`;
       const next = requiresAdmin
         ? "/admin/acceso"
-        : `/login?next=${encodeURIComponent(pathname || "/")}`;
+        : `/login?next=${encodeURIComponent(destination)}`;
       router.replace(next);
       return;
     }
@@ -86,7 +89,7 @@ function RoleGuardInner({ allowedRoles, children }: RoleGuardProps) {
   }, [status, user, pathname, allowedRoles, requiresAdmin, router]);
 
   if (status === "loading") {
-    return <AdminEntryLoader label="Verificando sesión..." />;
+    return fallback ?? <AdminEntryLoader label="Verificando sesión..." />;
   }
   if (!user) {
     return <AdminEntryLoader label="Redirigiendo al acceso..." />;
@@ -105,10 +108,12 @@ function RoleGuardInner({ allowedRoles, children }: RoleGuardProps) {
   return children;
 }
 
-export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
+export function RoleGuard({ allowedRoles, children, fallback }: RoleGuardProps) {
   return (
-    <Suspense fallback={<AdminEntryLoader label="Cargando módulo..." />}>
-      <RoleGuardInner allowedRoles={allowedRoles}>{children}</RoleGuardInner>
+    <Suspense fallback={fallback ?? <AdminEntryLoader label="Cargando módulo..." />}>
+      <RoleGuardInner allowedRoles={allowedRoles} fallback={fallback}>
+        {children}
+      </RoleGuardInner>
     </Suspense>
   );
 }

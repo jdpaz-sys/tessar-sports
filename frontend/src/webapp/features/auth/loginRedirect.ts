@@ -1,10 +1,11 @@
 import type { UserRole } from "@/webapp/types/auth";
 
+export const AGENDA_ROUTE = "/dueno/agenda";
 export const VALIDAR_ROUTE = "/dueno/validar";
 export const ESCANEAR_ROUTE = "/dueno/escanear";
 
 export function isRecepcionistaRoute(pathname: string): boolean {
-  return [VALIDAR_ROUTE, ESCANEAR_ROUTE, "/cuenta"].includes(pathname);
+  return [AGENDA_ROUTE, VALIDAR_ROUTE, ESCANEAR_ROUTE, "/cuenta"].includes(pathname);
 }
 
 const DISALLOWED_NEXT_PREFIXES = ["/login", "/admin/acceso"];

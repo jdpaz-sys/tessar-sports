@@ -90,9 +90,18 @@ export function PublicShell({ children, search, ficha = false }: { children: Rea
       onSelect: () => requireJugador("cuenta", () => router.push("/cuenta")),
     },
   ];
-  const desktopItems: NavItemConfig[] = ficha
-    ? items
-    : [...items, { label: "Sitio principal", href: "/", exact: true, icon: ArrowUpRight }];
+  const mainSiteLink = !ficha && (
+    <Link
+      href="/"
+      prefetch={false}
+      aria-label="Ir al sitio principal"
+      title="Ir al sitio principal"
+      className={sidebarAction}
+    >
+      <ArrowUpRight aria-hidden="true" className="size-5 shrink-0" />
+      {expanded && <span className="whitespace-nowrap">Sitio principal</span>}
+    </Link>
+  );
   const initials = user?.nombre_completo
     .trim()
     .split(/\s+/)
@@ -135,7 +144,7 @@ export function PublicShell({ children, search, ficha = false }: { children: Rea
           </button>
 
           <nav aria-label="Navegación pública" className="grid gap-1">
-            {desktopItems.map((item) => {
+            {items.map((item) => {
               const active = isNavItemActive(pathname, item);
               const Icon = item.icon;
               const props = {
@@ -163,6 +172,7 @@ export function PublicShell({ children, search, ficha = false }: { children: Rea
           </nav>
 
           <div className="mt-auto grid gap-1 border-t border-slate-200/80 pt-3">
+            {status === "unauthenticated" && mainSiteLink}
             {status === "unauthenticated" && (
               <button
                 type="button"
@@ -204,6 +214,7 @@ export function PublicShell({ children, search, ficha = false }: { children: Rea
                     {shortRoleLabels[staff.rol]}
                   </span>
                 )}
+                {mainSiteLink}
                 {staff && (
                   <Link
                     href={getHomeRouteForRole(staff.rol)}

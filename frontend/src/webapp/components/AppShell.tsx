@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect } from "react";
 import { SITE_CONFIG } from "@/shared/site-config";
 import {
-  AGENDA_ROUTE,
   BottomNav,
   resolveMobileNavItems,
   resolveNavItems,
@@ -24,6 +23,7 @@ import {
   VALIDAR_ROUTE,
 } from "@/webapp/features/auth/loginRedirect";
 import { DuenoShell } from "@/webapp/features/dueno/components/DuenoShell";
+import { DuenoSiteContent } from "@/webapp/features/dueno/components/DuenoPageAccess";
 import { PublicAppIntro } from "@/webapp/features/publico/PublicAppIntro";
 
 const CHROMELESS_PATHS = new Set(["/admin/acceso", "/login", "/registro"]);
@@ -61,12 +61,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     isPlayerReservations ||
     (isPlayerAccount && status !== "loading");
   const recepcionista = user?.rol === "RECEPCIONISTA";
+  const ownerPanel = isDuenoRoute(pathname);
   const isSuperAdmin =
     status === "authenticated" &&
     user?.rol === "SUPER_ADMIN" &&
     !usesPublicShell &&
     !isChromelessRoute(pathname) &&
-    !isDuenoRoute(pathname);
+    !ownerPanel;
 
   const cmd = useCommandSystem({
     enabled: isSuperAdmin,
@@ -76,8 +77,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const accesoRestringido =
     recepcionista &&
     !usesPublicShell &&
+    !ownerPanel &&
     pathname !== "/login" &&
-    pathname !== AGENDA_ROUTE &&
     !isRecepcionistaRoute(pathname);
 
   useEffect(() => {
@@ -101,7 +102,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (isChromelessRoute(pathname) || isDuenoRoute(pathname)) {
+  if (isChromelessRoute(pathname) || ownerPanel) {
     return (
       <div className="min-h-dvh bg-[#F7FAFC] text-[#0B2239]">{children}</div>
     );
@@ -113,7 +114,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     status === "authenticated" &&
     (user?.rol === "DUENO" || recepcionista)
   ) {
-    return <DuenoShell>{children}</DuenoShell>;
+    return (
+      <DuenoShell>
+        <DuenoSiteContent>{children}</DuenoSiteContent>
+      </DuenoShell>
+    );
   }
 
   // En rutas /admin/* ocultamos navegación de invitado mientras hidrata o redirige RoleGuard

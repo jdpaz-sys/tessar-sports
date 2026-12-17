@@ -76,3 +76,39 @@ kbd,
   background-color: #FFFFFF;
   color: #070B14;
 }
+
+/* Espacio operativo WebApp (app) — Superficie clara accesible AA y animaciones GPU */
+.webapp-root {
+  background-color: #F8FAFC;
+  color: #0F172A;
+}
+
+.webapp-root h1,
+.webapp-root h2,
+.webapp-root h3 {
+  font-family: var(--font-display), system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.webapp-root ::selection {
+  background-color: #DBEAFE;
+  color: #0F172A;
+}
+
+@keyframes fdp-entry-bar {
+  0% {
+    transform: translate3d(-100%, 0, 0) scaleX(0.45);
+  }
+  50% {
+    transform: translate3d(15%, 0, 0) scaleX(0.75);
+  }
+  100% {
+    transform: translate3d(125%, 0, 0) scaleX(0.45);
+  }
+}
+
+.fdp-gpu-loader-bar {
+  will-change: transform;
+  animation: fdp-entry-bar 0.95s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}

@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   DUENO_CACHE_KEYS,
   getDuenoComplejo,
@@ -25,7 +25,6 @@ import {
 import { getSessionScope } from "@/webapp/api/storage";
 import { useSwrResource } from "@/webapp/api/useSwrResource";
 import {
-  AGENDA_ROUTE,
   BottomNav,
   resolveMobileNavItems,
   resolveNavItems,
@@ -40,6 +39,7 @@ import { NotificacionesBell } from "@/webapp/components/NotificacionesBell";
 import { Sidebar } from "@/webapp/components/Sidebar";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
 import {
+  AGENDA_ROUTE,
   ESCANEAR_ROUTE,
   isRecepcionistaRoute,
   VALIDAR_ROUTE,
@@ -257,8 +257,7 @@ function DuenoMoreSheet({
 }
 
 function DuenoShellInner({ children }: DuenoShellProps) {
-  const { sedeActiva, resumen, cargando, error, seleccionarSede } =
-    useSedeActiva();
+  const { sedeActiva, resumen, seleccionarSede } = useSedeActiva();
   const { data: complejo } = useSwrResource(
     DUENO_CACHE_KEYS.complejo,
     getDuenoComplejo,
@@ -287,20 +286,18 @@ function DuenoShellInner({ children }: DuenoShellProps) {
         void seleccionarSede(id);
       }}
     >
-      {sedeActiva ? (
-        <div key={sedeActiva.id}>{children}</div>
-      ) : cargando ? (
-        <p role="status" className="text-sm text-slate-600">
-          Cargando sedes…
-        </p>
-      ) : (
-        !error && (
-          <p className="text-sm text-slate-600">
-            Tu cuenta aún no tiene una sede asignada.
-          </p>
-        )
-      )}
+      {children}
     </PanelShell>
+  );
+}
+
+function PanelBody({ children }: DuenoShellProps) {
+  return (
+    <div className="min-h-dvh pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-60">
+      <main className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6 lg:px-8 lg:py-8">
+        {children}
+      </main>
+    </div>
   );
 }
 
@@ -437,17 +434,15 @@ function PanelShell({
       />
 
       {/* Contenedor principal con safe area inferior nativa */}
-      <div className="min-h-dvh pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-60">
-        <main className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6 lg:px-8 lg:py-8">
-          {/* Selector de sede en bloque exclusivo en escritorio (>= 1024px) */}
-          {owner && (
-            <div className="mb-5 hidden rounded-2xl border border-slate-200/85 bg-white p-3 shadow-[0_1px_2px_rgba(11,34,57,0.04)] sm:mb-7 sm:px-5 lg:block">
-              <SedeSelector perfil={complejo} />
-            </div>
-          )}
-          {children}
-        </main>
-      </div>
+      <PanelBody>
+        {/* Selector de sede en bloque exclusivo en escritorio (>= 1024px) */}
+        {owner && (
+          <div className="mb-5 hidden rounded-2xl border border-slate-200/85 bg-white p-3 shadow-[0_1px_2px_rgba(11,34,57,0.04)] sm:mb-7 sm:px-5 lg:block">
+            <SedeSelector perfil={complejo} />
+          </div>
+        )}
+        {children}
+      </PanelBody>
 
       {/* Bottom Tab Bar Única y Nativa */}
       <BottomNav items={mobileNavItems} pathname={pathname} />
@@ -504,10 +499,7 @@ export function DuenoShell({ children }: DuenoShellProps) {
   const pathname = usePathname();
   const { user } = useAuth();
   const scope = getSessionScope();
-  if (user?.rol === "RECEPCIONISTA") {
-    if (pathname !== AGENDA_ROUTE && !isRecepcionistaRoute(pathname)) {
-      return null;
-    }
+  if (user?.rol === "RECEPCIONISTA" && isRecepcionistaRoute(pathname)) {
     return (
       <RecepcionShellInner
         key={`${user.id}:${scope}:${user.complejo_id ?? ""}`}
@@ -517,16 +509,8 @@ export function DuenoShell({ children }: DuenoShellProps) {
       </RecepcionShellInner>
     );
   }
-  if (user?.rol !== "DUENO") return null;
-
-  return (
-    <Suspense
-      fallback={
-        <p role="status" className="p-5 text-sm text-slate-600">
-          Cargando panel…
-        </p>
-      }
-    >
+  if (user?.rol === "DUENO") {
+    return (
       <SedeActivaProvider
         key={`${user.id}:${scope}`}
         userId={user.id}
@@ -534,6 +518,15 @@ export function DuenoShell({ children }: DuenoShellProps) {
       >
         <DuenoShellInner>{children}</DuenoShellInner>
       </SedeActivaProvider>
-    </Suspense>
+    );
+  }
+
+  // Renderiza el segmento de ruta con su propia comprobación de acceso.
+  return (
+    <div className="min-h-dvh bg-[#F8FAFC] text-[#0B2239]">
+      <div aria-hidden="true" className="h-14 border-b border-slate-200/70 bg-white lg:hidden" />
+      <div aria-hidden="true" className="fixed inset-y-0 left-0 hidden w-60 bg-[#0B2239] lg:block" />
+      <PanelBody>{children}</PanelBody>
+    </div>
   );
 }

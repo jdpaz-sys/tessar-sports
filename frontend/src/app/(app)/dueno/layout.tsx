@@ -1,8 +1,5 @@
 import type { Metadata } from "next";
-import { RoleGuard } from "@/webapp/features/auth/RoleGuard";
 import { DuenoShell } from "@/webapp/features/dueno/components/DuenoShell";
-
-export const instant = false;
 
 export const metadata: Metadata = {
   robots: {
@@ -16,9 +13,5 @@ export default function DuenoLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  return (
-    <RoleGuard allowedRoles={["DUENO", "RECEPCIONISTA"]}>
-      <DuenoShell>{children}</DuenoShell>
-    </RoleGuard>
-  );
+  return <DuenoShell>{children}</DuenoShell>;
 }
