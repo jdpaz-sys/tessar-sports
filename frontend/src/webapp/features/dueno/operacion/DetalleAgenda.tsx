@@ -49,6 +49,12 @@ const textos = {
     mensaje: "Se registrará la inasistencia del turno y se conservará el adelanto recibido.",
     exito: "Inasistencia registrada.",
   },
+  "corregir-inasistencia": {
+    accion: "Corregir inasistencia",
+    confirmar: "Confirmar corrección",
+    mensaje: "Confirma que el jugador asistió. Si queda un saldo, volverá a estar por cobrar.",
+    exito: "Inasistencia corregida. Asistencia confirmada.",
+  },
   liberar: {
     accion: "Liberar horario",
     confirmar: "Confirmar liberación",
@@ -150,12 +156,15 @@ export function DetalleAgenda({
   const desdeCheckin = reserva ? Date.parse(reserva.inicio) - 30 * 60_000 : Infinity;
   const fin = reserva ? Date.parse(reserva.fin) : Infinity;
   const puedeCheckin = confirmada && !bloqueo && ahora >= desdeCheckin;
-  const puedeCobrar = reserva?.estado === "COMPLETADA" && Boolean(reserva.checkin_at) && saldo > 0;
+  const puedeCorregir = dueno && reserva?.estado === "NO_SHOW" && !bloqueo;
+  const puedeCobrar = reserva?.estado === "COMPLETADA" &&
+    Boolean(reserva.checkin_at || reserva.correccion_inasistencia) && saldo > 0;
   const puedeNoShow = confirmada && !bloqueo && ahora >= fin && ahora <= fin + 48 * 60 * 60_000;
   const mostrarConfirmacion =
     (opcion === "liberar" && mostrarLiberar) ||
     (opcion === "cancelar" && puedeCancelar) ||
-    (opcion === "no-show" && puedeNoShow);
+    (opcion === "no-show" && puedeNoShow) ||
+    (opcion === "corregir-inasistencia" && puedeCorregir);
 
   const tieneDetallesExtra = Boolean(
     !bloqueo && reserva && (reserva.codigo_qr || reserva.notas_internas || reserva.id)
@@ -269,6 +278,31 @@ export function DetalleAgenda({
 
                 <ResumenEconomicoReserva reserva={reserva} />
 
+                {(reserva.estado === "NO_SHOW" || reserva.inasistencia) && (
+                  <section aria-label="Registro de inasistencia" className="space-y-1 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm">
+                    <h4 className="font-bold text-[#0B2239]">Registro de inasistencia</h4>
+                    {reserva.inasistencia ? (
+                      <>
+                        {reserva.inasistencia.motivo && <p className="break-words">{reserva.inasistencia.motivo}</p>}
+                        <p className="text-xs text-slate-600">
+                          {reserva.inasistencia.automatica ? "Sistema" : reserva.inasistencia.responsable || "Registrada por la sede"}
+                          {" · "}{formatDateTimeLima(reserva.inasistencia.registrada_at)}
+                        </p>
+                      </>
+                    ) : <p className="text-xs text-slate-600">Sin datos de auditoría en el historial.</p>}
+                  </section>
+                )}
+                {reserva.correccion_inasistencia && (
+                  <section aria-label="Corrección de inasistencia" className="space-y-1 rounded-xl border border-green-200 bg-green-50 px-3.5 py-3 text-sm">
+                    <h4 className="font-bold text-[#0B2239]">Asistencia confirmada por corrección</h4>
+                    <p className="break-words">{reserva.correccion_inasistencia.motivo}</p>
+                    <p className="text-xs text-slate-700">
+                      {formatDateTimeLima(reserva.correccion_inasistencia.registrada_at)}
+                      {reserva.correccion_inasistencia.responsable && ` · ${reserva.correccion_inasistencia.responsable}`}
+                      {" · Hora de corrección"}
+                    </p>
+                  </section>
+                )}
                 {reserva.motivo_cancelacion && (
                   <p className="rounded-xl border border-slate-200 bg-[#F7FAFC] px-3.5 py-2.5 text-xs font-medium text-slate-700 break-words">
                     Motivo de cancelación: <strong className="text-[#0B2239]">{reserva.motivo_cancelacion}</strong>
@@ -356,7 +390,7 @@ export function DetalleAgenda({
                   </label>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  <button type="submit" className={peligro} disabled={ocupado}>
+                  <button type="submit" className={opcion === "corregir-inasistencia" ? primario : peligro} disabled={ocupado}>
                     {ocupado ? "Guardando…" : textos[opcion].confirmar}
                   </button>
                   <button
@@ -416,6 +450,15 @@ export function DetalleAgenda({
                     <Wallet className="size-4 shrink-0" aria-hidden="true" />
                     <span>Registrar cobro en cancha ({formatSoles(saldo)})</span>
                   </Link>
+                )}
+
+                {puedeCorregir && (
+                  <button type="button" className={secundario} onClick={() => {
+                    setError("");
+                    setConfirmacion("corregir-inasistencia");
+                  }}>
+                    {textos["corregir-inasistencia"].accion}
+                  </button>
                 )}
 
                 {/* Acciones administrativas secundarias */}

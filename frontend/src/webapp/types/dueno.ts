@@ -128,6 +128,7 @@ export interface DuenoReservaItem {
   ultimo_comprobante_pendiente?: DuenoComprobanteInfo;
   codigo_qr?: string;
   checkin_at?: string;
+  asistencia_corregida?: boolean;
   cancelado_at?: string;
   motivo_cancelacion?: string;
   reembolso_pendiente: boolean;
@@ -147,6 +148,7 @@ export interface DuenoReservasListResponse {
 }
 
 export interface DuenoFinanzasResumen {
+  inasistencias_no_cobradas: number;
   ingresos_confirmados_total: number;
   adelantos_cobrados: number;
   saldos_cobrados: number;

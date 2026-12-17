@@ -51,6 +51,7 @@ const ESTADOS_RECEPCION: readonly EstadoReservaDueno[] = [
   "CONFIRMADA",
   "COMPLETADA",
   "PENDIENTE_PAGO",
+  "NO_SHOW",
 ];
 
 function TurnoAgenda({
@@ -114,9 +115,9 @@ function TurnoAgenda({
             <span className={`rounded-full border px-2 py-0.5 ${claseEstadoReserva(turno.estado, bloqueo)}`}>
               {estado}
             </span>
-            {!bloqueo && turno.checkin_at && (
+            {!bloqueo && (turno.checkin_at || turno.asistencia_corregida) && (
               <span className="rounded-full border border-[#16A34A]/30 bg-green-50 px-2 py-0.5 text-[#0B2239]">
-                Llegada confirmada
+                {turno.asistencia_corregida ? "Asistencia corregida" : "Llegada confirmada"}
               </span>
             )}
             {!bloqueo && turno.origen === "EXTERNA" && (
@@ -127,7 +128,7 @@ function TurnoAgenda({
           </span>
           {saldo > 0 && (
             <span className="inline-block rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold tabular-nums text-amber-950">
-              {turno.checkin_at ? "Registrar cobro pendiente:" : "Pendiente de pago en cancha:"}{" "}
+              {(turno.checkin_at || turno.asistencia_corregida) ? "Registrar cobro pendiente:" : "Pendiente de pago en cancha:"}{" "}
               {formatSoles(saldo)}
             </span>
           )}
@@ -173,7 +174,7 @@ function TurnoAgenda({
 
 function saldoOperativo(turno: ReservaOperativaItem) {
   const recuperable =
-    turno.estado === "CONFIRMADA" || (turno.estado === "COMPLETADA" && Boolean(turno.checkin_at));
+    turno.estado === "CONFIRMADA" || (turno.estado === "COMPLETADA" && Boolean(turno.checkin_at || turno.asistencia_corregida));
   return turno.origen !== "BLOQUEO_MANTENIMIENTO" && recuperable ? saldoPorCobrar(turno) : 0;
 }
 
@@ -240,7 +241,7 @@ export function AgendaView() {
 
   useEffect(() => {
     const controller = new AbortController();
-    listarAgendaDiaria(fecha, controller.signal)
+    listarAgendaDiaria(fecha, controller.signal, true)
       .then((data) => {
         if (!controller.signal.aborted) setDia({ data, fecha, revision });
       })
@@ -322,6 +323,7 @@ export function AgendaView() {
   const reservas = turnos.filter((turno) => turno.origen !== "BLOQUEO_MANTENIMIENTO");
   const pendientes = reservas.filter((turno) => turno.estado === "POR_VALIDAR").length;
   const saldos = reservas.filter((turno) => saldoOperativo(turno) > 0).length;
+  const inasistencias = reservas.filter((turno) => turno.estado === "NO_SHOW").length;
   const bloqueos = turnos.filter((turno) => turno.origen === "BLOQUEO_MANTENIMIENTO").length;
 
   const coincideEstado = (turno: ReservaOperativaItem) => {
@@ -548,7 +550,7 @@ export function AgendaView() {
                   <option value="por_cobrar">Con pago pendiente en cancha</option>
                   {estadosDisponibles.map((id) => (
                     <option key={id} value={id}>
-                      {labelsEstadoReserva[id]}
+                      {id === "NO_SHOW" ? "Inasistencias" : labelsEstadoReserva[id]}
                     </option>
                   ))}
                   <option value="bloqueos">Bloqueos</option>
@@ -560,12 +562,13 @@ export function AgendaView() {
               <div
                 role="group"
                 aria-label="Resumen rápido del día"
-                className="grid grid-cols-2 gap-1.5 sm:grid-cols-4"
+                className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-5"
               >
                 {[
                   { clave: "", etiqueta: "Reservas", valor: reservas.length, alerta: false },
                   { clave: "POR_VALIDAR", etiqueta: "Por validar", valor: pendientes, alerta: pendientes > 0 },
                   { clave: "por_cobrar", etiqueta: "Por cobrar", valor: saldos, alerta: saldos > 0 },
+                  { clave: "NO_SHOW", etiqueta: "Inasistencias", valor: inasistencias, alerta: false },
                   { clave: "bloqueos", etiqueta: "Bloqueos", valor: bloqueos, alerta: false },
                 ].map((item) => {
                   const activo = estado === item.clave;

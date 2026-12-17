@@ -282,6 +282,7 @@ export async function getDuenoReporteResumen(
   return {
     ...raw,
     finanzas: {
+      inasistencias_no_cobradas: toFiniteNumber(raw.finanzas?.inasistencias_no_cobradas, 0),
       ingresos_confirmados_total: toFiniteNumber(
         raw.finanzas?.ingresos_confirmados_total,
         0
@@ -430,6 +431,7 @@ function normalizeDashboardResponse(
         : [],
     },
     turnos_periodo: {
+      inasistencias_no_cobradas: toFiniteNumber(raw.turnos_periodo?.inasistencias_no_cobradas, 0),
       ingresos_confirmados_total: toFiniteNumber(
         raw.turnos_periodo?.ingresos_confirmados_total,
         0

@@ -59,6 +59,7 @@ export interface TurnosFinanzasResumen {
   ingresos_confirmados_total: number;
   adelantos_validados: number;
   saldos_pactados: number;
+  inasistencias_no_cobradas: number;
   saldos_cobrados: number;
   saldos_por_cobrar: number;
   reservas_efectivas: number;

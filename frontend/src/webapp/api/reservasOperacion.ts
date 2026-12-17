@@ -106,6 +106,7 @@ export function detalleAReservaOperativaItem(detalle: ReservaOperativaDetalle): 
     ultimo_comprobante_pendiente: comprobantePendiente,
     codigo_qr: detalle.codigo_qr,
     checkin_at: detalle.checkin_at,
+    asistencia_corregida: Boolean(detalle.correccion_inasistencia),
     cancelado_at: detalle.cancelado_at,
     motivo_cancelacion: detalle.motivo_cancelacion,
     reembolso_pendiente: detalle.reembolso_pendiente,
@@ -136,26 +137,27 @@ export function obtenerCalendarioAgenda(mes: string, cancha: string, signal: Abo
   return apiRequest<ResumenCalendarioAgenda>(`/dueno/reservas/calendario?${query}`, { signal });
 }
 
-export async function listarAgendaDiaria(fecha: string, signal: AbortSignal) {
+export async function listarAgendaDiaria(fecha: string, signal: AbortSignal, incluirInasistenciasRecepcion = false) {
   const prefijo = prefijoOperacion();
   const query = { fecha_desde: fecha, fecha_hasta: fecha, limit: 100, incluir_llegadas: prefijo === "/recepcionista" };
 
-  async function listarDia(historial: boolean) {
+  async function listarDia(ruta: string) {
     const items: ReservaOperativaItem[] = [];
     for (let offset = 0; ; offset += query.limit) {
       signal.throwIfAborted();
       const filtros = { ...query, offset };
-      const pagina = historial
-        ? await apiRequest<ReservasOperativasList>(`${prefijo}/reservas/historial${reservasQueryString(filtros)}`, { signal })
-        : await listarReservasOperativas(filtros, signal);
+      const pagina = await apiRequest<ReservasOperativasList>(
+        `${prefijo}/reservas${ruta}${reservasQueryString(filtros)}`, { signal }
+      );
       items.push(...pagina.items);
       if (!pagina.items.length || offset + pagina.items.length >= pagina.total) return items;
     }
   }
 
   const [activas, historial] = await Promise.all([
-    listarDia(false),
-    prefijo === "/dueno" ? listarDia(true) : [],
+    listarDia(""),
+    prefijo === "/dueno" ? listarDia("/historial")
+      : incluirInasistenciasRecepcion ? listarDia("/inasistencias") : [],
   ]);
   const porId = new Map<string, ReservaOperativaItem>();
   for (const item of [...activas, ...historial]) {
@@ -183,14 +185,14 @@ export type AccionReserva =
   | { tipo: "rechazar"; motivo: string }
   | { tipo: "checkin"; metodoPago?: MetodoPagoSaldo }
   | { tipo: "no-show"; motivo?: string }
-  | { tipo: "cancelar"; motivo: string };
+  | { tipo: "cancelar" | "corregir-inasistencia"; motivo: string };
 
 export async function actualizarReservaOperativa(id: string, accion: AccionReserva, signal: AbortSignal) {
   const prefijo = prefijoOperacion();
   if (accion.tipo === "cancelar" && prefijo !== "/dueno") {
     throw new ApiClientError({ status: 403, code: "FORBIDDEN", message: "Solo el dueño puede cancelar turnos o liberar bloqueos." });
   }
-  const body = accion.tipo === "rechazar" || accion.tipo === "cancelar" || (accion.tipo === "no-show" && accion.motivo)
+  const body = accion.tipo === "rechazar" || accion.tipo === "cancelar" || accion.tipo === "corregir-inasistencia" || (accion.tipo === "no-show" && accion.motivo)
     ? { motivo: accion.motivo }
     : (accion.tipo === "checkin" || accion.tipo === "cobrar-saldo") && accion.metodoPago
       ? { metodo_pago_saldo: accion.metodoPago }

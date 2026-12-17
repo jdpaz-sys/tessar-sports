@@ -21,13 +21,31 @@ function errorCamara(error: unknown): string {
   return "No se pudo iniciar el escaneo. Reintenta o usa el código manual.";
 }
 
-export function CamaraQR({ detectar, autoIniciar = false, bloqueada = false }: {
+async function solicitarCamara(frontal: boolean, signal: AbortSignal) {
+  const preferida = frontal ? "user" : "environment";
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { exact: preferida }, width: { ideal: 1280 } },
+    });
+  } catch (error) {
+    if (!(error instanceof DOMException) || !["NotFoundError", "OverconstrainedError"].includes(error.name)) {
+      throw error;
+    }
+    signal.throwIfAborted();
+    return navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: preferida }, width: { ideal: 1280 } },
+    });
+  }
+}
+
+export function CamaraQR({ detectar, bloqueada = false }: {
   detectar: (codigo: string) => void;
-  autoIniciar?: boolean;
   bloqueada?: boolean;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [activa, setActiva] = useState(autoIniciar);
+  const [activa, setActiva] = useState(true);
   const [lista, setLista] = useState(false);
   const [frontal, setFrontal] = useState(false);
   const [error, setError] = useState("");
@@ -36,13 +54,13 @@ export function CamaraQR({ detectar, autoIniciar = false, bloqueada = false }: {
     const elemento = video.current;
     if (!activa || bloqueada || !elemento) return;
 
-    let cancelada = false;
+    const apertura = new AbortController();
     let stream: MediaStream | undefined;
     let frame = 0;
     let ultimaLectura = -Infinity;
 
     function detener() {
-      cancelada = true;
+      apertura.abort();
       cancelAnimationFrame(frame);
       stream?.getTracks().forEach((track) => track.stop());
       if (elemento) elemento.srcObject = null;
@@ -76,14 +94,9 @@ export function CamaraQR({ detectar, autoIniciar = false, bloqueada = false }: {
           return;
         }
 
-        const { default: leerQR } = await import("jsqr");
-        if (cancelada) return;
-        const nuevoStream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: { facingMode: { ideal: frontal ? "user" : "environment" }, width: { ideal: 1280 } },
-        });
+        const nuevoStream = await solicitarCamara(frontal, apertura.signal);
 
-        if (cancelada) {
+        if (apertura.signal.aborted) {
           nuevoStream.getTracks().forEach((track) => track.stop());
           return;
         }
@@ -91,7 +104,9 @@ export function CamaraQR({ detectar, autoIniciar = false, bloqueada = false }: {
         stream.getVideoTracks().forEach((track) => track.addEventListener("ended", alDesconectar, { once: true }));
         preview.srcObject = stream;
         await preview.play();
-        if (cancelada) return;
+        if (apertura.signal.aborted) return;
+        const { default: leerQR } = await import("jsqr");
+        if (apertura.signal.aborted) return;
         setLista(true);
 
         const lienzo = document.createElement("canvas");
@@ -99,7 +114,7 @@ export function CamaraQR({ detectar, autoIniciar = false, bloqueada = false }: {
         if (!contexto) throw new Error("Vista de cámara no disponible.");
 
         function leer(tiempo: number) {
-          if (cancelada || !contexto) return;
+          if (apertura.signal.aborted || !contexto) return;
           if (tiempo - ultimaLectura >= 150 && preview.readyState >= 2 && preview.videoWidth && preview.videoHeight) {
             ultimaLectura = tiempo;
             const escala = Math.min(1, 640 / Math.max(preview.videoWidth, preview.videoHeight));
@@ -120,14 +135,16 @@ export function CamaraQR({ detectar, autoIniciar = false, bloqueada = false }: {
         }
         frame = requestAnimationFrame(leer);
       } catch (err) {
-        if (!cancelada) {
+        if (!apertura.signal.aborted) {
           setError(errorCamara(err));
           pausar();
         }
       }
     }
 
-    void iniciar(elemento);
+    queueMicrotask(() => {
+      if (!apertura.signal.aborted) void iniciar(elemento);
+    });
     return () => {
       document.removeEventListener("visibilitychange", alOcultar);
       window.removeEventListener("pagehide", pausar);

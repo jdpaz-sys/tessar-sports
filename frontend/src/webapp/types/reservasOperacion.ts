@@ -9,6 +9,13 @@ export type ReservasOperativasList = Omit<DuenoReservasListResponse, "items"> & 
   items: ReservaOperativaItem[];
 };
 
+type AuditoriaInasistencia = {
+  motivo?: string;
+  registrada_at: string;
+  responsable?: string;
+  automatica: boolean;
+};
+
 export type ReservaOperativaDetalle = Omit<
   ReservaOperativaItem,
   "cancha_id" | "cancha_nombre" | "cancha_modalidad" | "minutos_espera_validacion"
@@ -28,6 +35,8 @@ export type ReservaOperativaDetalle = Omit<
   saldo_por_cobrar: number;
   responsable_llegada?: string;
   responsable_cobro?: string;
+  inasistencia?: AuditoriaInasistencia;
+  correccion_inasistencia?: AuditoriaInasistencia;
   comprobantes: DuenoComprobanteInfo[];
   faltas_complejo?: number;
   alerta_faltas?: boolean;

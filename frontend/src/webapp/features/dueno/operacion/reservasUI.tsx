@@ -211,14 +211,17 @@ export function ResumenEconomicoReserva({
     | "saldo_pagado_at"
     | "metodo_pago_saldo"
     | "checkin_at"
+    | "correccion_inasistencia"
     | "responsable_cobro"
   >;
   destacado?: boolean;
 }) {
   const previaConfirmacion = reserva.estado === "POR_VALIDAR" || reserva.estado === "PENDIENTE_PAGO";
   const activaOCompletada = reserva.estado === "CONFIRMADA" || reserva.estado === "COMPLETADA";
+  const inasistencia = reserva.estado === "NO_SHOW";
   const pendienteCancha = reserva.saldo_por_cobrar;
   const totalRecibido = reserva.adelanto_recibido + reserva.saldo_cobrado;
+  const noCobrado = Math.max(0, toCentimos(reserva.monto_total) - toCentimos(totalRecibido)) / 100;
   const tienePactadoCancha = toCentimos(reserva.saldo_pendiente) > 0;
   const pagoCompleto = activaOCompletada && toCentimos(pendienteCancha) === 0;
 
@@ -244,7 +247,9 @@ export function ResumenEconomicoReserva({
             <div className="min-w-0">
               <p className="text-xs font-bold text-slate-700">
                 {pendienteCancha > 0
-                  ? reserva.checkin_at
+                  ? reserva.correccion_inasistencia
+                    ? "Asistencia corregida · Falta registrar cobro"
+                    : reserva.checkin_at
                     ? "Llegada confirmada · Falta registrar cobro"
                     : "Pendiente de pago en cancha"
                   : reserva.saldo_pagado_at
@@ -266,7 +271,7 @@ export function ResumenEconomicoReserva({
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 p-3.5 text-sm sm:grid-cols-4 sm:p-4">
         <div>
-          <dt className="text-xs font-semibold text-slate-600">Total</dt>
+          <dt className="text-xs font-semibold text-slate-600">{inasistencia ? "Precio acordado" : "Total"}</dt>
           <dd className="mt-0.5 font-extrabold">{formatSoles(reserva.monto_total)}</dd>
         </div>
         <div>
@@ -283,10 +288,10 @@ export function ResumenEconomicoReserva({
         </div>
         <div>
           <dt className="text-xs font-semibold text-slate-600">
-            {previaConfirmacion ? "Previsto en cancha" : "Pendiente de pago en cancha"}
+            {inasistencia ? "Importe no cobrado" : previaConfirmacion ? "Previsto en cancha" : "Pendiente de pago en cancha"}
           </dt>
           <dd className={`mt-0.5 font-extrabold ${pendienteCancha > 0 ? "text-amber-950" : "text-[#0B2239]"}`}>
-            {formatSoles(previaConfirmacion ? reserva.saldo_pendiente : pendienteCancha)}
+            {formatSoles(inasistencia ? noCobrado : previaConfirmacion ? reserva.saldo_pendiente : pendienteCancha)}
           </dd>
         </div>
       </dl>
@@ -295,14 +300,14 @@ export function ResumenEconomicoReserva({
         <div className="border-t border-slate-200/80 bg-white px-3.5 py-2.5 text-xs font-medium text-slate-600 sm:px-4">
           {reserva.saldo_pagado_at ? (
             <p>
-              Importe pactado en cancha: <strong className="font-bold text-[#0B2239]">{formatSoles(reserva.saldo_pendiente)}</strong>
+              Importe acordado para pagar en cancha: <strong className="font-bold text-[#0B2239]">{formatSoles(reserva.saldo_pendiente)}</strong>
               {" · "}Cobrado el {formatDateTimeLima(reserva.saldo_pagado_at)}
               {reserva.metodo_pago_saldo ? ` (${formatearMetodoPago(reserva.metodo_pago_saldo)})` : ""}
               {reserva.responsable_cobro ? ` · ${reserva.responsable_cobro}` : ""}
             </p>
           ) : (
             <p>
-              Importe histórico pactado en cancha:{" "}
+              Importe acordado para pagar en cancha:{" "}
               <strong className="font-bold text-[#0B2239]">{formatSoles(reserva.saldo_pendiente)}</strong>
             </p>
           )}

@@ -2,19 +2,19 @@ import type { ContextualHelpItem } from "@/webapp/components/planes/ContextualHe
 
 export const GUIA_GENERAL_DASHBOARD_ITEMS: readonly ContextualHelpItem[] = [
   {
-    title: "Ingresos registrados",
-    body: "Son ingresos brutos. Incluyen los adelantos de la app en su fecha de validación, los externos en su fecha de registro y los saldos en su fecha de cobro. Los comprobantes por validar todavía no forman parte del total.",
+    title: "Dinero recibido durante el período",
+    body: "Son ingresos brutos registrados en la sede. Cada adelanto validado, adelanto externo registrado o cobro en cancha cuenta como un movimiento en su fecha de confirmación.",
   },
   {
     title: "Por cobrar en cancha",
-    body: "Es el importe pendiente de cobro de la sede, independientemente del período elegido. La lista distingue las llegadas registradas, los turnos de hoy, los anteriores y los futuros.",
+    body: "Es el saldo operativo de toda la sede. Incluye turnos confirmados y llegadas con saldo. El importe no recibido de las inasistencias se consulta en el detalle por fecha del turno.",
   },
   {
     title: "Conciliación por turno",
-    body: "El detalle por turno y Reportes usan la fecha del partido. En una reserva de S/ 100 con S/ 60 de adelanto, el importe restante acordado sigue siendo S/ 40 después del cobro. El pendiente de cobro pasa a S/ 0.",
+    body: "El detalle por turno y Reportes agrupan los pagos según la fecha del partido, aunque se hayan recibido otro día. Agenda conserva el importe acordado para pagar en cancha en cada reserva.",
   },
   {
     title: "Adelantos retenidos",
-    body: "Los adelantos aprobados que se retienen tras cancelaciones o inasistencias siguen en ingresos. La papelera personal del jugador conserva los movimientos de la sede.",
+    body: "Los adelantos aprobados que se retienen tras cancelaciones o inasistencias siguen formando parte del dinero recibido.",
   },
 ];

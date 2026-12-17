@@ -95,7 +95,7 @@ function FichaReserva({
   const esBloqueoHorario = reserva.origen === "BLOQUEO_MANTENIMIENTO";
   const activa = reserva.estado === "CONFIRMADA" && !esBloqueoHorario;
   const puedeCobrarPosterior =
-    reserva.estado === "COMPLETADA" && Boolean(reserva.checkin_at) && saldo > 0 && !esBloqueoHorario;
+    reserva.estado === "COMPLETADA" && Boolean(reserva.checkin_at || reserva.correccion_inasistencia) && saldo > 0 && !esBloqueoHorario;
   const desdeCheckin = Date.parse(reserva.inicio) - MEDIA_HORA;
   const fin = Date.parse(reserva.fin);
   const enVentanaCheckin = ahora >= desdeCheckin;
@@ -184,6 +184,9 @@ function FichaReserva({
         )}
 
         {/* Resumen económico unificado */}
+        {reserva.correccion_inasistencia && (
+          <p className="text-sm font-semibold text-[#0B2239]">Asistencia confirmada por corrección en Agenda.</p>
+        )}
         {!esBloqueoHorario && <ResumenEconomicoReserva reserva={reserva} destacado />}
 
         {reserva.estado === "NO_SHOW" && (
@@ -469,7 +472,7 @@ function PanelRecuperacionHoy({
     (item) =>
       item.origen !== "BLOQUEO_MANTENIMIENTO" &&
       item.estado === "COMPLETADA" &&
-      Boolean(item.checkin_at) &&
+      Boolean(item.checkin_at || item.asistencia_corregida) &&
       saldoPorCobrar(item) > 0
   );
   const llegadasPorAtender = items.filter(
@@ -621,7 +624,7 @@ export function EscanearReservaView() {
   const [avisoExito, setAvisoExito] = useState("");
   const [requiereValidacion, setRequiereValidacion] = useState(false);
   const [bloqueo, setBloqueo] = useState(false);
-  const [camaraAutomatica, setCamaraAutomatica] = useState(false);
+  const [restaurando, setRestaurando] = useState(true);
   const [pendientesHoy, setPendientesHoy] = useState<ReservaOperativaItem[]>([]);
   const [cargandoHoy, setCargandoHoy] = useState(false);
   const [errorHoy, setErrorHoy] = useState("");
@@ -651,7 +654,6 @@ export function EscanearReservaView() {
       if (!opciones?.mantenerEnError) {
         setBloqueo(false);
       }
-      setCamaraAutomatica(false);
 
       try {
         const detalle = await obtenerDetalleAgenda(reservaId, controller.signal);
@@ -689,7 +691,7 @@ export function EscanearReservaView() {
         queueMicrotask(() => {
           // El cierre de la ficha puede haber actualizado la URL antes que el router.
           if (new URLSearchParams(window.location.search).get("reserva") === reservaParam) {
-            void abrirPorId(reservaParam);
+            void abrirPorId(reservaParam).finally(() => setRestaurando(false));
           }
         });
       }
@@ -698,11 +700,13 @@ export function EscanearReservaView() {
     if (!restauradoInicial.current) {
       restauradoInicial.current = true;
       const guardado = leerTurnoRecepcionActivo();
-      if (guardado) {
-        queueMicrotask(() => {
-          void abrirPorId(guardado, { silenciosoSiNoExiste: true });
-        });
-      }
+      queueMicrotask(() => {
+        if (guardado) {
+          void abrirPorId(guardado, { silenciosoSiNoExiste: true }).finally(() => setRestaurando(false));
+        } else {
+          setRestaurando(false);
+        }
+      });
     }
   }, [abrirPorId, reserva?.id, reservaParam]);
 
@@ -757,7 +761,6 @@ export function EscanearReservaView() {
       setRequiereValidacion(false);
       setReserva(undefined);
       setBloqueo(false);
-      setCamaraAutomatica(false);
       try {
         const detalle = await buscarReservaPorQR(normalizado, controller.signal);
         if (!controller.signal.aborted) {
@@ -829,7 +832,6 @@ export function EscanearReservaView() {
     setAvisoExito("");
     setBloqueo(false);
     setRevisionHoy((valor) => valor + 1);
-    setCamaraAutomatica(modo === "camara");
     if (modo === "manual") requestAnimationFrame(() => entrada.current?.focus());
   }
 
@@ -901,10 +903,7 @@ export function EscanearReservaView() {
                     : "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold text-slate-600 hover:text-[#0B2239] focus-visible:outline-2 focus-visible:outline-[#124696]"
                 }
                 aria-pressed={modo === "camara"}
-                onClick={() => {
-                  setModo("camara");
-                  setCamaraAutomatica(false);
-                }}
+                onClick={() => setModo("camara")}
               >
                 <Camera className="size-4 shrink-0" aria-hidden="true" />
                 <span>Cámara QR</span>
@@ -919,7 +918,6 @@ export function EscanearReservaView() {
                 aria-pressed={modo === "manual"}
                 onClick={() => {
                   setModo("manual");
-                  setCamaraAutomatica(false);
                   requestAnimationFrame(() => entrada.current?.focus());
                 }}
               >
@@ -929,7 +927,7 @@ export function EscanearReservaView() {
             </div>
 
             {modo === "camara" ? (
-              <CamaraQR autoIniciar={camaraAutomatica} bloqueada={ocupado} detectar={buscar} />
+              <CamaraQR bloqueada={restaurando || ocupado || esUuidValido(reservaParam)} detectar={buscar} />
             ) : (
               <form
                 className="space-y-3"

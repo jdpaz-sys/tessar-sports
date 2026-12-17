@@ -25,7 +25,7 @@ export function DashboardBalance({ data, query, onChangeQuery, pending, onShowPe
       <div className="grid gap-x-6 gap-y-2.5 bg-linear-to-br from-[#EFF5FC] via-[#F7FAFD] to-white px-4 py-4 sm:px-6 sm:py-5 md:grid-cols-[minmax(0,1fr)_auto]">
         <div className="flex min-w-0 items-center gap-2 self-start">
           <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#E3EDF9] text-[#124696]"><Wallet className="size-4" aria-hidden="true" /></span>
-          <h2 id="dashboard-balance" className="text-sm font-semibold text-[#173C67]">Ingresos registrados</h2>
+          <h2 id="dashboard-balance" className="text-sm font-semibold text-[#173C67]">Dinero recibido durante el período</h2>
         </div>
         <div className="row-start-3 md:col-start-2 md:row-span-2 md:row-start-1">
           <DashboardPeriodoBar query={query} periodo={data?.periodo} onChange={onChangeQuery} />
@@ -35,7 +35,7 @@ export function DashboardBalance({ data, query, onChangeQuery, pending, onShowPe
             {data ? formatSoles(data.cobros_periodo.ingresos_recibidos_total) : <span className="text-slate-500">—</span>}
           </p>
           <p className="mt-1 text-xs font-medium leading-relaxed text-slate-600 sm:text-sm">
-            {data ? `${describirRangoActivo(data.periodo, query)} · Ingresos brutos` : pending ? "Consultando el período…" : "Importe no disponible"}
+            {data ? `${describirRangoActivo(data.periodo, query)} · Ingresos brutos por fecha de cobro` : pending ? "Consultando el período…" : "Importe no disponible"}
           </p>
         </div>
       </div>
@@ -82,7 +82,7 @@ function DashboardDesglose({ data }: { data: DuenoDashboardResponse }) {
     { title: "Por fecha de cobro", items: [
       ["Adelantos recibidos", cobros_periodo.adelantos_validados],
       ["Cobros en cancha", cobros_periodo.saldos_cobrados],
-      ["Cobros registrados", cobros_periodo.operaciones_count, true],
+      ["Número de cobros confirmados", cobros_periodo.operaciones_count, true],
     ] },
     { title: "Cobros de hoy · Hora de Lima", items: [
       ["Adelantos recibidos hoy", cobros_hoy.adelantos_validados],
@@ -90,11 +90,12 @@ function DashboardDesglose({ data }: { data: DuenoDashboardResponse }) {
       ["Ingresos de los turnos de hoy", cobros_hoy.ingresos_turnos_hoy],
     ] },
     { title: "Por fecha del turno", items: [
-      ["Ingresos de los turnos", turnos_periodo.ingresos_confirmados_total],
+      ["Ingresos asociados a los turnos del período", turnos_periodo.ingresos_confirmados_total],
       ["Adelantos recibidos", turnos_periodo.adelantos_validados],
-      ["Importe restante acordado", turnos_periodo.saldos_pactados],
+      ["Cobrado y por cobrar en cancha", turnos_periodo.saldos_pactados],
       ["Cobros en cancha", turnos_periodo.saldos_cobrados],
       ["Pendiente de cobro", turnos_periodo.saldos_por_cobrar],
+      ["Importe no cobrado de inasistencias", turnos_periodo.inasistencias_no_cobradas],
       ["Reservas efectivas", turnos_periodo.reservas_efectivas, true],
       ["Cancelaciones e inasistencias con adelanto", turnos_periodo.canceladas_con_adelanto, true],
     ] },
