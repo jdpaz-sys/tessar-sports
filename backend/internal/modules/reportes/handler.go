@@ -31,6 +31,7 @@ func NewHandler(service *Service, logger *slog.Logger) *Handler {
 
 // RegisterDuenoRoutes monta las rutas protegidas por RequireAuth + RequireRole("DUENO") + RequireTenant.
 func (h *Handler) RegisterDuenoRoutes(dueno chi.Router) {
+	dueno.Get("/dashboard", h.handleGetDashboard)
 	dueno.Get("/reportes/resumen", h.handleGetResumen)
 	dueno.Get("/reportes/resumen/exportar", h.handleExportarResumen)
 }

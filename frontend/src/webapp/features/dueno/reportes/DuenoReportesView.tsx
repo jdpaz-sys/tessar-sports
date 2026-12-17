@@ -2,6 +2,7 @@
 
 import { CalendarRange, Download, LockKeyhole } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { comprobarSedeReportes, exportarResumenReportes, getResumenReportes } from "@/webapp/api/duenoReportes";
 import { useSedeActiva } from "@/webapp/features/dueno/sedes/SedeActivaContext";
@@ -20,19 +21,42 @@ const dateInput = "mt-1 min-h-11 w-full min-w-0 rounded-lg border border-slate-3
 
 export function DuenoReportesView() {
   const { sedeActiva } = useSedeActiva();
-  return sedeActiva ? <ReportesSede key={sedeActiva.id} sede={sedeActiva} /> : null;
+  const searchParams = useSearchParams();
+  const desde = searchParams.get("desde");
+  const hasta = searchParams.get("hasta");
+  return sedeActiva ? (
+    <ReportesSede key={JSON.stringify([sedeActiva.id, desde, hasta])} sede={sedeActiva} desde={desde} hasta={hasta} />
+  ) : null;
 }
 
-function ReportesSede({ sede }: { sede: SedeDueno }) {
+function resolverPeriodoInicialReportes(
+  desdeUrl: string | null,
+  hastaUrl: string | null
+): { rango: RangoReportes; preset: Preset | undefined } {
+  if (desdeUrl && hastaUrl) {
+    const candidato = { desde: desdeUrl, hasta: hastaUrl };
+    if (!validarRango(candidato, NIVELES.COMPLETO.maxDias)) {
+      const coincidencia = PRESETS.find(({ id }) => {
+        const ref = rangoPreset(id);
+        return ref.desde === desdeUrl && ref.hasta === hastaUrl;
+      });
+      return { rango: candidato, preset: coincidencia?.id };
+    }
+  }
+  return { rango: rangoPreset("mes"), preset: "mes" };
+}
+
+function ReportesSede({ sede, desde, hasta }: { sede: SedeDueno; desde: string | null; hasta: string | null }) {
   const { resumen, actualizarResumen } = useSedeActiva();
   const nivelContexto = resumen?.plan_actual?.nivel_reportes;
   const permiteExportar = resumen?.plan_actual?.permite_exportar_reportes;
   const clavePlan = `${nivelContexto}:${permiteExportar}`;
+  const [inicial] = useState(() => resolverPeriodoInicialReportes(desde, hasta));
   const [politica, setPolitica] = useState<{ clave: string; datos: Politica }>();
-  const [consulta, setConsulta] = useState(() => ({ rango: rangoPreset("mes"), intento: 0 }));
-  const [fechas, setFechas] = useState(consulta.rango);
+  const [consulta, setConsulta] = useState(() => ({ rango: inicial.rango, intento: 0 }));
+  const [fechas, setFechas] = useState(inicial.rango);
   const [error, setError] = useState<string>();
-  const [preset, setPreset] = useState<Preset | undefined>("mes");
+  const [preset, setPreset] = useState<Preset | undefined>(inicial.preset);
   const politicaVigente = politica?.clave === clavePlan ? politica.datos : undefined;
   const nivel = politicaVigente?.nivel_reportes ?? (esNivelReportes(nivelContexto) ? nivelContexto : undefined);
   const maxDias = politicaVigente?.max_dias_rango ?? (nivel ? NIVELES[nivel].maxDias : 366);
@@ -61,7 +85,7 @@ function ReportesSede({ sede }: { sede: SedeDueno }) {
     aplicar(fechas);
   }
 
-  const errorPlan = consulta.intento > 0 ? validarRango(consulta.rango, maxFechas) : undefined;
+  const errorPlan = validarRango(consulta.rango, maxFechas);
 
   return (
     <div className="space-y-5 tabular-nums">

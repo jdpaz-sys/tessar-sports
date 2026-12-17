@@ -77,14 +77,14 @@ export function ResumenReportesPanel({ resumen }: { resumen: ResumenReportes }) 
     {
       label: "Ingresos cobrados",
       valor: formatSoles(finanzas.ingresos_confirmados_total, 0),
-      detalle: "Adelantos más saldos cobrados",
+      detalle: "Adelantos recibidos y cobros en cancha",
       icono: CircleDollarSign,
       tono: "bg-green-50 text-green-800",
     },
     {
-      label: "Saldos por cobrar",
+      label: "Pendiente de cobro",
       valor: formatSoles(finanzas.saldos_pendientes_por_cobrar, 0),
-      detalle: "De reservas confirmadas",
+      detalle: "De turnos confirmados y llegadas registradas",
       icono: Clock3,
       tono: "bg-amber-50 text-amber-800",
     },
@@ -128,14 +128,14 @@ export function ResumenReportesPanel({ resumen }: { resumen: ResumenReportes }) 
       </dl>
 
       <section aria-labelledby="cobros-reportes" className={`${cardClass} px-5 py-4`}>
-        <h2 id="cobros-reportes" className="font-semibold text-[#0B2239]">Detalle de cobros</h2>
+        <h2 id="cobros-reportes" className="font-semibold text-[#0B2239]">Detalle de ingresos</h2>
         <dl className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="flex flex-wrap justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-sm">
-            <dt className="text-slate-700">Adelantos cobrados</dt>
+            <dt className="text-slate-700">Adelantos recibidos</dt>
             <dd className="font-semibold text-[#0B2239]">{formatSoles(finanzas.adelantos_cobrados, 0)}</dd>
           </div>
           <div className="flex flex-wrap justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-sm">
-            <dt className="text-slate-700">Saldos cobrados</dt>
+            <dt className="text-slate-700">Cobros en cancha</dt>
             <dd className="font-semibold text-[#0B2239]">{formatSoles(finanzas.saldos_cobrados, 0)}</dd>
           </div>
         </dl>

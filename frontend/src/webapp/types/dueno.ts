@@ -342,4 +342,5 @@ export type DuenoConfigTabId =
   | "cupones"
   | "recepcionistas";
 
+export type * from "@/webapp/types/duenoDashboard";
 export type * from "@/webapp/types/duenoOperacionConfig";

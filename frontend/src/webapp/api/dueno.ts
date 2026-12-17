@@ -5,6 +5,8 @@ import { ApiClientError, isAbortError } from "@/webapp/types/api";
 import type {
   ComplejoFotoItem,
   DuenoComplejoPerfil,
+  DuenoDashboardQuery,
+  DuenoDashboardResponse,
   DuenoOperativoHoyBundle,
   DuenoReporteResumenResponse,
   DuenoReservaItem,
@@ -32,6 +34,10 @@ export const DUENO_CACHE_KEYS = {
   get recepcionistas() { return duenoCacheKey("recepcionistas"); },
   get porValidar() { return duenoCacheKey("reservas:por-validar"); },
   operativoHoy: (fechaLima: string) => duenoCacheKey(`operativo:hoy:${fechaLima}`),
+  dashboard: (query: DuenoDashboardQuery) =>
+    duenoCacheKey(
+      `operativo:dashboard:${query.periodo}:${query.desde ?? ""}:${query.hasta ?? ""}`
+    ),
 } as const;
 
 const inFlightMap = new Map<string, Promise<unknown>>();
@@ -354,6 +360,229 @@ export function getDuenoOperativoHoyBundle(
             ? extractMessage(resumenSettled.reason)
             : null,
       };
+    },
+    signal
+  );
+}
+
+function normalizeDashboardResponse(
+  raw: DuenoDashboardResponse
+): DuenoDashboardResponse {
+  return {
+    ...raw,
+    cobros_periodo: {
+      ingresos_recibidos_total: toFiniteNumber(
+        raw.cobros_periodo?.ingresos_recibidos_total,
+        0
+      ),
+      adelantos_validados: toFiniteNumber(
+        raw.cobros_periodo?.adelantos_validados,
+        0
+      ),
+      saldos_cobrados: toFiniteNumber(raw.cobros_periodo?.saldos_cobrados, 0),
+      operaciones_count: toFiniteNumber(
+        raw.cobros_periodo?.operaciones_count,
+        0
+      ),
+    },
+    cobros_historico: {
+      ingresos_recibidos_total: toFiniteNumber(
+        raw.cobros_historico?.ingresos_recibidos_total,
+        0
+      ),
+      adelantos_validados: toFiniteNumber(
+        raw.cobros_historico?.adelantos_validados,
+        0
+      ),
+      saldos_cobrados: toFiniteNumber(raw.cobros_historico?.saldos_cobrados, 0),
+      operaciones_count: toFiniteNumber(
+        raw.cobros_historico?.operaciones_count,
+        0
+      ),
+    },
+    cobros_hoy: {
+      fecha: raw.cobros_hoy?.fecha ?? raw.fecha_hoy,
+      ingresos_recibidos_total: toFiniteNumber(
+        raw.cobros_hoy?.ingresos_recibidos_total,
+        0
+      ),
+      adelantos_validados: toFiniteNumber(
+        raw.cobros_hoy?.adelantos_validados,
+        0
+      ),
+      saldos_cobrados: toFiniteNumber(raw.cobros_hoy?.saldos_cobrados, 0),
+      operaciones_count: toFiniteNumber(raw.cobros_hoy?.operaciones_count, 0),
+      ingresos_turnos_hoy: toFiniteNumber(
+        raw.cobros_hoy?.ingresos_turnos_hoy,
+        0
+      ),
+    },
+    serie_cobros: {
+      agrupacion: raw.serie_cobros?.agrupacion === "MES" ? "MES" : "DIA",
+      puntos: Array.isArray(raw.serie_cobros?.puntos)
+        ? raw.serie_cobros.puntos.map((pt) => ({
+            clave: pt.clave,
+            etiqueta: pt.etiqueta,
+            total: toFiniteNumber(pt.total, 0),
+            adelantos: toFiniteNumber(pt.adelantos, 0),
+            saldos: toFiniteNumber(pt.saldos, 0),
+          }))
+        : [],
+    },
+    turnos_periodo: {
+      ingresos_confirmados_total: toFiniteNumber(
+        raw.turnos_periodo?.ingresos_confirmados_total,
+        0
+      ),
+      adelantos_validados: toFiniteNumber(
+        raw.turnos_periodo?.adelantos_validados,
+        0
+      ),
+      saldos_pactados: toFiniteNumber(raw.turnos_periodo?.saldos_pactados, 0),
+      saldos_cobrados: toFiniteNumber(raw.turnos_periodo?.saldos_cobrados, 0),
+      saldos_por_cobrar: toFiniteNumber(
+        raw.turnos_periodo?.saldos_por_cobrar,
+        0
+      ),
+      reservas_efectivas: toFiniteNumber(
+        raw.turnos_periodo?.reservas_efectivas,
+        0
+      ),
+      canceladas_con_adelanto: toFiniteNumber(
+        raw.turnos_periodo?.canceladas_con_adelanto,
+        0
+      ),
+    },
+    por_cobrar: {
+      total_monto: toFiniteNumber(raw.por_cobrar?.total_monto, 0),
+      total_reservas: toFiniteNumber(raw.por_cobrar?.total_reservas, 0),
+      con_llegada: {
+        monto: toFiniteNumber(raw.por_cobrar?.con_llegada?.monto, 0),
+        reservas_count: toFiniteNumber(
+          raw.por_cobrar?.con_llegada?.reservas_count,
+          0
+        ),
+      },
+      turnos_hoy: {
+        monto: toFiniteNumber(raw.por_cobrar?.turnos_hoy?.monto, 0),
+        reservas_count: toFiniteNumber(
+          raw.por_cobrar?.turnos_hoy?.reservas_count,
+          0
+        ),
+      },
+      turnos_anteriores: {
+        monto: toFiniteNumber(raw.por_cobrar?.turnos_anteriores?.monto, 0),
+        reservas_count: toFiniteNumber(
+          raw.por_cobrar?.turnos_anteriores?.reservas_count,
+          0
+        ),
+      },
+      reservas_futuras: {
+        monto: toFiniteNumber(raw.por_cobrar?.reservas_futuras?.monto, 0),
+        reservas_count: toFiniteNumber(
+          raw.por_cobrar?.reservas_futuras?.reservas_count,
+          0
+        ),
+      },
+      items: Array.isArray(raw.por_cobrar?.items)
+        ? raw.por_cobrar.items.map((item) => ({
+            ...item,
+            monto_total: toFiniteNumber(item.monto_total, 0),
+            adelanto_recibido: toFiniteNumber(item.adelanto_recibido, 0),
+            saldo_pactado: toFiniteNumber(item.saldo_pactado, 0),
+            saldo_por_cobrar: toFiniteNumber(item.saldo_por_cobrar, 0),
+          }))
+        : [],
+    },
+    operacion: {
+      atencion: {
+        por_validar_count: toFiniteNumber(
+          raw.operacion?.atencion?.por_validar_count,
+          0
+        ),
+        por_validar_demoradas_count: toFiniteNumber(
+          raw.operacion?.atencion?.por_validar_demoradas_count,
+          0
+        ),
+        por_validar_monto_declarado: toFiniteNumber(
+          raw.operacion?.atencion?.por_validar_monto_declarado,
+          0
+        ),
+        cobros_tras_llegada_count: toFiniteNumber(
+          raw.operacion?.atencion?.cobros_tras_llegada_count,
+          0
+        ),
+        cobros_tras_llegada_monto: toFiniteNumber(
+          raw.operacion?.atencion?.cobros_tras_llegada_monto,
+          0
+        ),
+        turnos_por_cerrar_count: toFiniteNumber(
+          raw.operacion?.atencion?.turnos_por_cerrar_count,
+          0
+        ),
+        proxima_fecha_por_cerrar:
+          raw.operacion?.atencion?.proxima_fecha_por_cerrar,
+      },
+      actividad: {
+        turnos_hoy_total: toFiniteNumber(
+          raw.operacion?.actividad?.turnos_hoy_total,
+          0
+        ),
+        turnos_hoy_completados: toFiniteNumber(
+          raw.operacion?.actividad?.turnos_hoy_completados,
+          0
+        ),
+        turnos_hoy_confirmados: toFiniteNumber(
+          raw.operacion?.actividad?.turnos_hoy_confirmados,
+          0
+        ),
+        turnos_hoy_por_validar: toFiniteNumber(
+          raw.operacion?.actividad?.turnos_hoy_por_validar,
+          0
+        ),
+        bloqueos_hoy: toFiniteNumber(raw.operacion?.actividad?.bloqueos_hoy, 0),
+        reservas_confirmadas_vigentes: toFiniteNumber(
+          raw.operacion?.actividad?.reservas_confirmadas_vigentes,
+          0
+        ),
+      },
+      proximas_reservas: Array.isArray(raw.operacion?.proximas_reservas)
+        ? raw.operacion.proximas_reservas.map((item) => ({
+            ...item,
+            monto_total: toFiniteNumber(item.monto_total, 0),
+            adelanto_recibido: toFiniteNumber(item.adelanto_recibido, 0),
+            saldo_por_cobrar: toFiniteNumber(item.saldo_por_cobrar, 0),
+            faltas_complejo: toFiniteNumber(item.faltas_complejo, 0),
+          }))
+        : [],
+    },
+  };
+}
+
+export function getDuenoDashboard(
+  query: DuenoDashboardQuery,
+  signal?: AbortSignal
+): Promise<DuenoDashboardResponse> {
+  const expectedSedeId = getDuenoComplejoId();
+  return dedupeDuenoGet(
+    DUENO_CACHE_KEYS.dashboard(query),
+    async () => {
+      const params = new URLSearchParams({ periodo: query.periodo });
+      if (query.periodo === "personalizado") {
+        if (query.desde) params.set("desde", query.desde);
+        if (query.hasta) params.set("hasta", query.hasta);
+      }
+      const raw = await apiRequest<DuenoDashboardResponse>(
+        `/dueno/dashboard?${params.toString()}`
+      );
+      if (expectedSedeId && raw.complejo_id !== expectedSedeId) {
+        throw new ApiClientError({
+          status: 403,
+          code: "TENANT_MISMATCH",
+          message: "La información recibida pertenece a otra sede.",
+        });
+      }
+      return normalizeDashboardResponse(raw);
     },
     signal
   );

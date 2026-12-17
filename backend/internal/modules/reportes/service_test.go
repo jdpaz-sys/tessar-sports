@@ -23,8 +23,19 @@ type fakeReportesStore struct {
 	gotComplejoID       uuid.UUID
 	gotStart            time.Time
 	gotEnd              time.Time
+	gotDashboardParams  DashboardQueryParams
 	agg                 PeriodoAggregates
+	dashboardAgg        DashboardRawAggregates
 	err                 error
+}
+
+func (f *fakeReportesStore) GetDashboardAggregates(_ context.Context, complejoID uuid.UUID, params DashboardQueryParams) (DashboardRawAggregates, error) {
+	f.gotComplejoID = complejoID
+	f.gotDashboardParams = params
+	if f.err != nil {
+		return DashboardRawAggregates{}, f.err
+	}
+	return f.dashboardAgg, nil
 }
 
 func (f *fakeReportesStore) GetReportPlan(_ context.Context, _ uuid.UUID) (reportPlan, error) {

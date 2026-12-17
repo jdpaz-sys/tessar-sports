@@ -14,6 +14,7 @@ interface ContextualHelpProps {
   heading: string;
   subtitle?: string;
   items: readonly ContextualHelpItem[];
+  tone?: "light" | "dark";
 }
 
 export const PLANES_HELP_ITEMS: readonly ContextualHelpItem[] = [
@@ -44,10 +45,12 @@ export function ContextualHelp({
   heading,
   subtitle,
   items,
+  tone = "light",
 }: ContextualHelpProps) {
   const dialogId = useId();
   const titleId = `${dialogId}-title`;
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number }>({
@@ -101,6 +104,16 @@ export function ContextualHelp({
         event.stopPropagation();
         close(true);
       }
+      if (event.key === "Tab") {
+        const buttons = [...(dialogRef.current?.querySelectorAll("button") ?? [])]
+          .filter((button) => !button.disabled && button.getClientRects().length > 0);
+        const first = buttons[0];
+        const last = buttons.at(-1);
+        const focused = document.activeElement;
+        if (buttons.some((button) => button === focused) && focused !== (event.shiftKey ? first : last)) return;
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
     };
     const onViewportChange = () => updateAnchorPosition();
     window.addEventListener("keydown", onKeyDown, true);
@@ -124,10 +137,14 @@ export function ContextualHelp({
         aria-haspopup="dialog"
         aria-controls={open ? dialogId : undefined}
         title={label}
-        className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#124696] ${
-          open
-            ? "border-[#124696] bg-[#124696]/10 text-[#124696]"
-            : "border-slate-200 bg-white text-slate-600 hover:border-[#124696]/40 hover:bg-slate-50 hover:text-[#124696]"
+        className={`inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${
+          tone === "dark"
+            ? open
+              ? "border-white/50 bg-white/20 text-white focus-visible:outline-white"
+              : "border-white/20 bg-white/10 text-slate-200 hover:border-white/40 hover:bg-white/15 hover:text-white focus-visible:outline-white"
+            : open
+              ? "border-[#124696] bg-[#124696]/10 text-[#124696] focus-visible:outline-[#124696]"
+              : "border-slate-200 bg-white text-slate-600 hover:border-[#124696]/40 hover:bg-slate-50 hover:text-[#124696] focus-visible:outline-[#124696]"
         }`}
       >
         <CircleHelp className="size-4.5" aria-hidden="true" />
@@ -144,6 +161,7 @@ export function ContextualHelp({
               className="fixed inset-0 bg-slate-950/35 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none"
             />
             <div
+              ref={dialogRef}
               id={dialogId}
               role="dialog"
               aria-modal="true"
@@ -154,7 +172,7 @@ export function ContextualHelp({
                   "--help-left": `${coords.left}px`,
                 } as React.CSSProperties
               }
-              className="fixed inset-x-3 bottom-3 z-[71] max-h-[82dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 text-[#0B2239] shadow-2xl sm:inset-auto sm:top-[var(--help-top)] sm:left-[var(--help-left)] sm:w-[23rem] sm:p-5 sm:shadow-[0_16px_40px_-12px_rgba(11,34,57,0.28)]"
+              className="fixed inset-x-3 bottom-3 z-[71] max-h-[82dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 text-[#0B2239] shadow-2xl sm:inset-auto sm:top-[var(--help-top)] sm:left-[var(--help-left)] sm:max-h-[calc(100dvh_-_var(--help-top)_-_1rem)] sm:w-[23rem] sm:p-5 sm:shadow-[0_16px_40px_-12px_rgba(11,34,57,0.28)]"
             >
               <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
                 <div className="min-w-0">

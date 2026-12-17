@@ -14,6 +14,7 @@ type Store interface {
 	GetReportPlan(ctx context.Context, complejoID uuid.UUID) (reportPlan, error)
 	GetPeriodoAggregates(ctx context.Context, complejoID uuid.UUID, rangeStart, rangeEnd time.Time) (PeriodoAggregates, error)
 	GetPeriodoTotals(ctx context.Context, complejoID uuid.UUID, rangeStart, rangeEnd time.Time) (PeriodoAggregates, error)
+	GetDashboardAggregates(ctx context.Context, complejoID uuid.UUID, params DashboardQueryParams) (DashboardRawAggregates, error)
 }
 
 // PostgresRepository implementa Store sobre PostgreSQL 16 mediante pgx/v5.
@@ -34,6 +35,30 @@ func (r *PostgresRepository) GetReportPlan(ctx context.Context, complejoID uuid.
 		WHERE c.id = $1`, complejoID).Scan(&plan.nivel, &plan.permiteExportar)
 	return plan, err
 }
+
+// Criterios económicos compartidos por Reportes y el dashboard. Ambas consultas usan reservas r.
+const saldoAbiertoSQL = `(r.estado = 'CONFIRMADA' OR (r.estado = 'COMPLETADA' AND r.checkin_at IS NOT NULL))
+	AND r.saldo_pagado_at IS NULL AND r.origen <> 'BLOQUEO_MANTENIMIENTO'`
+
+const finanzasTurnoJoins = `
+		CROSS JOIN LATERAL (
+			SELECT CASE
+				WHEN r.origen = 'EXTERNA' THEN COALESCE(r.monto_adelanto_externo_cobrado, r.monto_adelanto)
+				WHEN r.origen = 'APP' THEN COALESCE((
+					SELECT SUM(c.monto_conciliado) FROM comprobantes_pago c
+					WHERE c.reserva_id = r.id AND c.complejo_id = r.complejo_id
+					  AND c.estado_revision = 'APROBADO'
+				), 0)
+				ELSE 0
+			END AS adelanto
+		) p
+		CROSS JOIN LATERAL (
+			SELECT CASE
+				WHEN r.estado = 'COMPLETADA' AND r.origen IN ('APP', 'EXTERNA')
+				     AND r.saldo_pagado_at IS NOT NULL THEN r.saldo_pendiente
+				ELSE 0
+			END AS saldo
+		) s`
 
 // GetPeriodoAggregates obtiene finanzas, conteos por estado/origen, horarios semanales y ocupación
 // por cancha filtrados estrictamente por complejo_id (RN-01) en [rangeStart, rangeEnd).
@@ -60,27 +85,9 @@ func (r *PostgresRepository) getPeriodoAggregates(ctx context.Context, complejoI
 			COALESCE(SUM(p.adelanto), 0)::float8,
 			COALESCE(SUM(s.saldo), 0)::float8,
 			COALESCE(SUM(r.saldo_pendiente) FILTER (
-				WHERE (r.estado = 'CONFIRMADA' OR (r.estado='COMPLETADA' AND r.checkin_at IS NOT NULL))
-                  AND r.saldo_pagado_at IS NULL AND r.origen <> 'BLOQUEO_MANTENIMIENTO'), 0)::float8
+				WHERE ` + saldoAbiertoSQL + `), 0)::float8
 		FROM reservas r
-		CROSS JOIN LATERAL (
-			SELECT CASE
-				WHEN r.origen = 'EXTERNA' THEN COALESCE(r.monto_adelanto_externo_cobrado, r.monto_adelanto)
-				WHEN r.origen = 'APP' THEN COALESCE((
-					SELECT SUM(c.monto_conciliado) FROM comprobantes_pago c
-					WHERE c.reserva_id = r.id AND c.complejo_id = r.complejo_id
-					  AND c.estado_revision = 'APROBADO'
-				), 0)
-				ELSE 0
-			END AS adelanto
-		) p
-		CROSS JOIN LATERAL (
-			SELECT CASE
-				WHEN r.estado = 'COMPLETADA' AND r.origen IN ('APP', 'EXTERNA')
-				     AND r.saldo_pagado_at IS NOT NULL THEN r.saldo_pendiente
-				ELSE 0
-			END AS saldo
-		) s
+` + finanzasTurnoJoins + `
 		WHERE r.complejo_id = $1
 		  AND lower(r.rango_horario) >= $2::timestamptz
 		  AND lower(r.rango_horario) < $3::timestamptz`
