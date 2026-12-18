@@ -404,13 +404,20 @@ func (s *Service) cancelReservaJugador(ctx context.Context, jugadorID, reservaID
 			Fields:  map[string]string{"motivo": "motivo no puede exceder 500 caracteres"},
 		}
 	}
-	if !aviso {
-		return s.repo.CancelReservaJugadorTx(ctx, jugadorID, reservaID, motivo)
+	var detail JugadorReservaDetail
+	var err error
+	if aviso {
+		detail, err = s.repo.AvisarNoAsistenciaTx(ctx, jugadorID, reservaID, motivo)
+	} else {
+		detail, err = s.repo.CancelReservaJugadorTx(ctx, jugadorID, reservaID, motivo)
 	}
-	detail, err := s.repo.AvisarNoAsistenciaTx(ctx, jugadorID, reservaID, motivo)
 	if err == nil && detail.DuenoNotificacionID != uuid.Nil {
-		s.dispatchPushAsync(ctx, PushMessage{UsuarioID: detail.DuenoNotificacionID, ReservaID: &reservaID,
-			Tipo: NotifReservaCancelada, Titulo: "Reserva cancelada por jugador", Mensaje: "El jugador avisó que no podrá asistir. La cancha está disponible."})
+		mensaje := "El jugador canceló su reserva. La cancha está disponible."
+		if aviso {
+			mensaje = "El jugador avisó que no podrá asistir. La cancha está disponible."
+		}
+		s.dispatchPushAsync(ctx, PushMessage{UsuarioID: detail.DuenoNotificacionID, ComplejoID: &detail.Complejo.ID, ReservaID: &reservaID,
+			Tipo: NotifReservaCancelada, Titulo: "Reserva cancelada por jugador", Mensaje: mensaje})
 	}
 	return detail, err
 }
@@ -446,6 +453,10 @@ func (s *Service) CancelReservaDueno(ctx context.Context, complejoID, reservaID,
 
 // ReprogramarJugador reprograma in-place una reserva confirmada del jugador dentro de la ventana RN-13.
 func (s *Service) ReprogramarJugador(ctx context.Context, jugadorID, reservaID uuid.UUID, req ReprogramarReservaRequest) (JugadorReservaDetail, error) {
+	return s.reprogramarJugador(ctx, jugadorID, reservaID, req, false)
+}
+
+func (s *Service) reprogramarJugador(ctx context.Context, jugadorID, reservaID uuid.UUID, req ReprogramarReservaRequest, cotizar bool) (JugadorReservaDetail, error) {
 	in, err := parseReprogramRequest(req)
 	if err != nil {
 		return JugadorReservaDetail{}, err
@@ -454,7 +465,15 @@ func (s *Service) ReprogramarJugador(ctx context.Context, jugadorID, reservaID u
 	in.JugadorID = &jugadorID
 	in.ActorID = jugadorID
 	in.IsDueno = false
-	return s.repo.ReprogramarJugadorTx(ctx, in)
+	in.SoloCotizar = cotizar
+	in.ImportesEsperados = req.ImportesEsperados
+	in.ReprogramacionesEsperadas = req.ReprogramacionesEsperadas
+	detail, err := s.repo.ReprogramarJugadorTx(ctx, in)
+	if err == nil && !cotizar && detail.DuenoNotificacionID != uuid.Nil {
+		s.dispatchPushAsync(ctx, PushMessage{UsuarioID: detail.DuenoNotificacionID, ComplejoID: &detail.Complejo.ID, ReservaID: &reservaID,
+			Tipo: NotifReservaReprogramada, Titulo: "Reserva reprogramada por jugador", Mensaje: "Consulta el horario actualizado en la agenda."})
+	}
+	return detail, err
 }
 
 // ReprogramarDueno reprograma in-place una reserva confirmada del complejo (Decisión 4).

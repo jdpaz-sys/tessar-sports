@@ -509,14 +509,14 @@ func CalculateExternaPricing(
 
 // ReprogramPricingResult agrupa los montos recalculados tras reprogramar una reserva (Decisión 4).
 type ReprogramPricingResult struct {
-	Inicio         time.Time
-	Fin            time.Time
-	DuracionMin    int
-	PrecioBase     float64
-	MontoDescuento float64
-	MontoTotal     float64
-	MontoAdelanto  float64
-	SaldoPendiente float64
+	Inicio         time.Time `json:"inicio"`
+	Fin            time.Time `json:"fin"`
+	DuracionMin    int       `json:"duracion_min"`
+	PrecioBase     float64   `json:"precio_base"`
+	MontoDescuento float64   `json:"monto_descuento"`
+	MontoTotal     float64   `json:"monto_total"`
+	MontoAdelanto  float64   `json:"monto_adelanto"`
+	SaldoPendiente float64   `json:"saldo_pendiente"`
 }
 
 // CalculateReprogramPricing recalcula la tarifa para el nuevo rango/cancha conservando el adelanto

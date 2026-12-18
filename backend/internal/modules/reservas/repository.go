@@ -751,7 +751,10 @@ func (r *PostgresRepository) ListJugadorReservas(ctx context.Context, jugadorID 
 		WHERE r.jugador_id = $1
 		  AND ($2::varchar IS NULL OR r.estado = $2)
 		  AND (r.papelera_jugador_at IS NOT NULL) = $5
-		ORDER BY COALESCE(r.papelera_jugador_at, r.created_at) DESC, r.id DESC
+		ORDER BY
+			CASE WHEN NOT $5 AND r.estado IN ('PENDIENTE_PAGO', 'POR_VALIDAR', 'CONFIRMADA') THEN 0 ELSE 1 END,
+			CASE WHEN NOT $5 AND r.estado IN ('PENDIENTE_PAGO', 'POR_VALIDAR', 'CONFIRMADA') THEN lower(r.rango_horario) END ASC,
+			COALESCE(r.papelera_jugador_at, r.created_at) DESC, r.id DESC
 		LIMIT $3 OFFSET $4`
 
 	rows, err := r.pool.Query(ctx, listSQL, jugadorID, estadoParam, filter.Limit, filter.Offset, filter.Papelera)

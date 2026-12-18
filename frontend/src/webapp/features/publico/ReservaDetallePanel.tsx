@@ -43,6 +43,7 @@ import { CelebracionDeportiva, MICRO_CLICK } from "./CelebracionDeportiva";
 import { etiquetaSuperficie, pagoLabels } from "./fichaHelpers";
 import { PagoDirectoComprobanteForm } from "./PagoDirectoComprobanteForm";
 import { QrCodeSvg } from "./QrCodeSvg";
+import { ReprogramarReservaForm } from "./ReprogramarReservaForm";
 import { ResenaVerificadaForm } from "./ResenaVerificadaForm";
 import { VisorEvidenciaJugador } from "./VisorEvidenciaJugador";
 
@@ -221,7 +222,7 @@ export function ReservaDetallePanel({
 }: {
   reservaId: string;
   modoPagina?: boolean;
-  onActualizada?: () => void;
+  onActualizada?: (actualizada?: JugadorReservaDetail) => void;
   onCerrarMovil?: () => void;
 }) {
   const acquire = useSubmitLock();
@@ -234,7 +235,7 @@ export function ReservaDetallePanel({
   }>();
   const detalle = consultaDetalle?.data?.id === reservaId.toLowerCase() ? consultaDetalle.data : null;
   const cargando = consultaDetalle?.clave !== claveDetalle;
-  const estadoConsultadoRef = useRef<EstadoReservaJugador | undefined>(undefined);
+  const detalleConsultadoRef = useRef<JugadorReservaDetail | undefined>(undefined);
   const error =
     consultaDetalle?.clave === claveDetalle
       ? (consultaDetalle.error ?? "")
@@ -265,6 +266,9 @@ export function ReservaDetallePanel({
 
   const [motivoCancelacion, setMotivoCancelacion] = useState("");
   const [cancelando, setCancelando] = useState(false);
+  const [reprogramando, setReprogramando] = useState(false);
+  const [confirmarCancelacion, setConfirmarCancelacion] = useState(false);
+  const [mensajeGestion, setMensajeGestion] = useState("");
   const [enviandoComprobante, setEnviandoComprobante] = useState(false);
   const [errorCancelacion, setErrorCancelacion] = useState("");
   const [ahoraVistaMs, setAhoraVistaMs] = useState(() => Date.now());
@@ -282,16 +286,16 @@ export function ReservaDetallePanel({
   }, []);
 
   useEffect(() => {
-    if (cancelando || enviandoComprobante) return;
+    if (cancelando || enviandoComprobante || reprogramando) return;
     const controller = new AbortController();
 
     void obtenerDetalleMiReserva(reservaId, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
-          const estadoAnterior = estadoConsultadoRef.current;
-          estadoConsultadoRef.current = res.estado;
+          const anterior = detalleConsultadoRef.current;
+          detalleConsultadoRef.current = res;
           setConsultaDetalle({ clave: claveDetalle, data: res });
-          if (estadoAnterior && estadoAnterior !== res.estado) onActualizada?.();
+          if (anterior && (anterior.estado !== res.estado || anterior.reprogramaciones_count !== res.reprogramaciones_count || anterior.saldo_pagado_at !== res.saldo_pagado_at)) onActualizada?.(res);
         }
       })
       .catch((err: unknown) => {
@@ -308,10 +312,10 @@ export function ReservaDetallePanel({
       });
 
     return () => controller.abort();
-  }, [reservaId, claveDetalle, onActualizada, cancelando, enviandoComprobante]);
+  }, [reservaId, claveDetalle, onActualizada, cancelando, enviandoComprobante, reprogramando]);
 
   useEffect(() => {
-    if (detalle?.estado !== "POR_VALIDAR" && detalle?.estado !== "PENDIENTE_PAGO") return;
+    if (detalle?.estado !== "POR_VALIDAR" && detalle?.estado !== "PENDIENTE_PAGO" && detalle?.estado !== "CONFIRMADA") return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         setIntento((n) => n + 1);
@@ -339,7 +343,7 @@ export function ReservaDetallePanel({
   }
 
   function ejecutarCancelacion(avisoFueraDeVentana: boolean) {
-    if (!detalle || enviandoComprobante) return;
+    if (!detalle || enviandoComprobante || reprogramando) return;
     const release = acquire();
     if (!release) return;
 
@@ -351,11 +355,15 @@ export function ReservaDetallePanel({
       avisoFueraDeVentana,
     })
       .then((actualizada) => {
-        estadoConsultadoRef.current = actualizada.estado;
+        detalleConsultadoRef.current = actualizada;
+        setConfirmarCancelacion(false);
+        setMensajeGestion("Reserva cancelada. El horario ha quedado liberado.");
         setDetalle(actualizada);
-        onActualizada?.();
+        onActualizada?.(actualizada);
       })
       .catch((err: unknown) => {
+        recargar();
+        setConfirmarCancelacion(false);
         setErrorCancelacion(
           mensajeErrorJugador(
             err,
@@ -433,6 +441,9 @@ export function ReservaDetallePanel({
   const adelantoValidado = detalle.comprobantes.some(
     (comprobante) => comprobante.estado_revision === "APROBADO"
   );
+  const adelantoRecibido = detalle.comprobantes
+    .filter((comprobante) => comprobante.estado_revision === "APROBADO")
+    .reduce((total, comprobante) => total + (comprobante.monto_conciliado ?? comprobante.monto_declarado), 0);
   const solicitudTerminada = ["RECHAZADA", "EXPIRADA", "CANCELADA"].includes(detalle.estado);
   const etiquetaSaldo = detalle.saldo_pagado_at
     ? "Pago en cancha registrado"
@@ -516,6 +527,7 @@ export function ReservaDetallePanel({
         </div>
       </div>
 
+      {mensajeGestion && <p role="status" className="rounded-xl bg-[#16A34A]/10 p-3 text-sm font-semibold text-[#0B2239]">{mensajeGestion}</p>}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error} Se muestra el último estado consultado.</p>}
 
       <div role="status">
@@ -637,7 +649,7 @@ export function ReservaDetallePanel({
                       {etiquetaSaldo}
                     </p>
                     <p className="text-[11px] font-semibold text-slate-700">
-                      {adelantoValidado ? "Adelanto recibido" : "Adelanto previsto"}: {formatSoles(detalle.monto_adelanto)}
+                      {adelantoValidado ? "Adelanto recibido" : "Adelanto previsto"}: {formatSoles(adelantoValidado ? adelantoRecibido : detalle.monto_adelanto)}
                     </p>
                   </div>
                   <strong className="text-lg font-extrabold text-[#0B2239]">
@@ -722,13 +734,13 @@ export function ReservaDetallePanel({
           requiereCasillaPolitica
           onEnviandoCambio={setEnviandoComprobante}
           onEstadoActualizado={(actualizada) => {
-            estadoConsultadoRef.current = actualizada.estado;
+            detalleConsultadoRef.current = actualizada;
             setDetalle(actualizada);
             onActualizada?.();
           }}
-          operacionBloqueada={cancelando}
+          operacionBloqueada={cancelando || reprogramando}
           onComprobanteEnviado={(respuesta) => {
-            estadoConsultadoRef.current = respuesta.estado_reserva;
+            detalleConsultadoRef.current = { ...detalle, estado: respuesta.estado_reserva };
             setDetalle((actual) => actual && {
               ...actual,
               estado: respuesta.estado_reserva,
@@ -866,8 +878,14 @@ export function ReservaDetallePanel({
           </div>
           <div className="flex justify-between text-slate-700">
             <dt>{adelantoValidado ? "Adelanto validado" : "Adelanto pactado"}</dt>
-            <dd className="font-semibold">{formatSoles(detalle.monto_adelanto)}</dd>
+            <dd className="font-semibold">{formatSoles(adelantoValidado ? adelantoRecibido : detalle.monto_adelanto)}</dd>
           </div>
+          {adelantoValidado && adelantoRecibido > detalle.monto_adelanto && (
+            <div className="flex justify-between text-slate-700">
+              <dt>Adelanto aplicado al turno vigente</dt>
+              <dd className="font-semibold">{formatSoles(detalle.monto_adelanto)}</dd>
+            </div>
+          )}
           {importeSaldo && (
             <div className="flex justify-between border-t border-slate-100 pt-1.5 font-bold text-[#0B2239]">
               <dt>{etiquetaSaldo}</dt>
@@ -963,6 +981,39 @@ export function ReservaDetallePanel({
         </div>
       </section>
 
+      {detalle.estado === "CONFIRMADA" && aunNoInicia && (
+        <>
+          {!fueraDeVentanaDirecta && detalle.reprogramaciones_count < 2 ? (
+            <ReprogramarReservaForm
+              key={`${detalle.id}:${detalle.reprogramaciones_count}`}
+              detalle={detalle}
+              bloqueado={cancelando || enviandoComprobante || Boolean(error)}
+              acquire={acquire}
+              onBusy={setReprogramando}
+              onError={recargar}
+              onActualizada={(actualizada) => {
+                detalleConsultadoRef.current = actualizada;
+                setDetalle(actualizada);
+                setQrAmpliado(false);
+                setConfirmarCancelacion(false);
+                setMensajeGestion("Reserva reprogramada. Tu ticket muestra el horario vigente.");
+                onActualizada?.(actualizada);
+              }}
+            />
+          ) : (
+            <p className="rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-700">
+              {detalle.reprogramaciones_count >= 2
+                ? "Has utilizado las dos reprogramaciones permitidas."
+                : "Venció el plazo para reprogramar esta reserva."}
+            </p>
+          )}
+        </>
+      )}
+      {!aunNoInicia && ["PENDIENTE_PAGO", "POR_VALIDAR", "CONFIRMADA"].includes(detalle.estado) && (
+        <p className="rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-700">
+          El turno ya inició. Consulta al complejo si necesitas gestionar esta reserva.
+        </p>
+      )}
       {/* POLÍTICA DE NO DEVOLUCIÓN Y CANCELACIÓN / AVISO DE INASISTENCIA */}
       {puedeGestionarCancelacion && (
         <details className="group rounded-2xl border border-slate-200 bg-white px-3.5 py-1">
@@ -987,7 +1038,17 @@ export function ReservaDetallePanel({
                 tiempo libera la cancha y cuida tu historial como jugador.
               </span>
             </p>
+            <p>
+              {detalle.estado === "PENDIENTE_PAGO"
+                ? "Cancelar libera el bloqueo temporal."
+                : fueraDeVentanaDirecta
+                  ? "Venció el plazo de cancelación directa. Puedes avisar que no asistirás y liberar el horario antes del inicio."
+                  : `Puedes cancelar directamente hasta el ${formatDateTimeLima(new Date(msLimiteCancelacion).toISOString())}.`}
+              {" "}Tu ticket se desactiva y la reserva queda en el historial.
+            </p>
             <input
+              aria-label="Motivo opcional de cancelación"
+              disabled={cancelando || reprogramando}
               type="text"
               maxLength={240}
               placeholder="Motivo opcional para el complejo"
@@ -1004,8 +1065,8 @@ export function ReservaDetallePanel({
             )}
             <button
               type="button"
-              disabled={cancelando || enviandoComprobante}
-              onClick={() => ejecutarCancelacion(fueraDeVentanaDirecta)}
+              disabled={cancelando || enviandoComprobante || reprogramando || Boolean(error)}
+              onClick={() => setConfirmarCancelacion(true)}
               className={`inline-flex min-h-10 items-center justify-center rounded-full border border-red-200 bg-red-50 px-4 text-xs font-bold text-red-600 hover:bg-red-100 disabled:opacity-50 ${focus} ${MICRO_CLICK}`}
             >
               {cancelando
@@ -1014,6 +1075,20 @@ export function ReservaDetallePanel({
                   ? "Avisar que no podré asistir y liberar cancha"
                   : "Cancelar mi reserva"}
             </button>
+            {confirmarCancelacion && (
+              <div className="space-y-2 rounded-xl border border-red-200 p-3">
+                <p className="font-semibold">¿Confirmas liberar este horario? La reserva quedará cancelada.</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={cancelando || enviandoComprobante || reprogramando || Boolean(error)}
+                    onClick={() => ejecutarCancelacion(fueraDeVentanaDirecta)}
+                    className="min-h-11 rounded-full bg-red-600 px-4 font-bold text-white disabled:opacity-50">
+                    {cancelando ? "Procesando…" : "Confirmar cancelación"}
+                  </button>
+                  <button type="button" disabled={cancelando} onClick={() => setConfirmarCancelacion(false)}
+                    className="min-h-11 rounded-full border border-slate-300 px-4 font-bold">Conservar reserva</button>
+                </div>
+              </div>
+            )}
           </div>
         </details>
       )}

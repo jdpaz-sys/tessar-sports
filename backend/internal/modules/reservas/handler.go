@@ -68,6 +68,7 @@ func (h *Handler) RegisterJugadorRoutes(jugador chi.Router) {
 	jugador.Post("/reservas/limpiar", h.handleLimpiarHistorialJugador)
 	jugador.Post("/reservas/{reservaID}/no-podre-asistir", h.handleAvisoNoAsistencia)
 	jugador.Post("/reservas/{reservaID}/reprogramar", h.handleReprogramarJugador)
+	jugador.Post("/reservas/{reservaID}/reprogramar/cotizar", h.handleCotizarReprogramarJugador)
 }
 
 // RegisterAuthenticatedRoutes monta comprobantes y Web Push para los roles habilitados.

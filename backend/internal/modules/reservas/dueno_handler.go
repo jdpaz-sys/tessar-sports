@@ -429,6 +429,14 @@ func (h *Handler) cancelReservaJugador(w http.ResponseWriter, r *http.Request, a
 }
 
 func (h *Handler) handleReprogramarJugador(w http.ResponseWriter, r *http.Request) {
+	h.reprogramarJugador(w, r, false)
+}
+
+func (h *Handler) handleCotizarReprogramarJugador(w http.ResponseWriter, r *http.Request) {
+	h.reprogramarJugador(w, r, true)
+}
+
+func (h *Handler) reprogramarJugador(w http.ResponseWriter, r *http.Request, cotizar bool) {
 	user, ok := apphttp.AuthUserFromContext(r.Context())
 	if !ok {
 		apphttp.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Autenticación requerida")
@@ -446,7 +454,13 @@ func (h *Handler) handleReprogramarJugador(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	res, err := h.service.ReprogramarJugador(r.Context(), user.UserID, reservaID, req)
+	var res JugadorReservaDetail
+	var err error
+	if cotizar {
+		res, err = h.service.reprogramarJugador(r.Context(), user.UserID, reservaID, req, true)
+	} else {
+		res, err = h.service.ReprogramarJugador(r.Context(), user.UserID, reservaID, req)
+	}
 	if err != nil {
 		h.writeServiceError(w, r, "jugador_reprogramar_reserva_error", err)
 		return

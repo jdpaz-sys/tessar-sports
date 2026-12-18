@@ -543,6 +543,8 @@ type JugadorReservaDetail struct {
 	MetodosPago             []MetodoPagoPublico `json:"metodos_pago,omitempty"`
 	CreatedAt               time.Time           `json:"created_at"`
 	UpdatedAt               time.Time           `json:"updated_at"`
+
+	CotizacionReprogramacion *ReprogramPricingResult `json:"cotizacion_reprogramacion,omitempty"`
 }
 
 // CreateResenaRequest representa el cuerpo de POST /api/v1/jugador/reservas/{reservaID}/resena.
@@ -777,10 +779,12 @@ type CancelarReservaRequest struct {
 
 // ReprogramarReservaRequest representa el cuerpo de reprogramación para jugador o dueño (Decisión 4).
 type ReprogramarReservaRequest struct {
-	CanchaID    string `json:"cancha_id,omitempty"`
-	NuevoInicio string `json:"nuevo_inicio"`
-	NuevoFin    string `json:"nuevo_fin"`
-	Motivo      string `json:"motivo,omitempty"`
+	CanchaID                  string             `json:"cancha_id,omitempty"`
+	NuevoInicio               string             `json:"nuevo_inicio"`
+	NuevoFin                  string             `json:"nuevo_fin"`
+	Motivo                    string             `json:"motivo,omitempty"`
+	ImportesEsperados         *ImportesEsperados `json:"importes_esperados,omitempty"`
+	ReprogramacionesEsperadas *int16             `json:"reprogramaciones_esperadas,omitempty"`
 }
 
 // ---------- Parámetros transaccionales adicionales (Fase 3B) ----------
@@ -812,15 +816,18 @@ type CreateBloqueoTxInput struct {
 
 // ReprogramarTxInput encapsula los datos validados para reprogramar una reserva en el sitio (Decisión 4).
 type ReprogramarTxInput struct {
-	ReservaID   uuid.UUID
-	ComplejoID  *uuid.UUID // Presente cuando ejecuta el dueño
-	JugadorID   *uuid.UUID // Presente cuando ejecuta el jugador
-	ActorID     uuid.UUID
-	IsDueno     bool
-	CanchaID    *uuid.UUID // Nil = conservar cancha actual
-	NuevoInicio time.Time
-	NuevoFin    time.Time
-	Motivo      string
+	ReservaID                 uuid.UUID
+	ComplejoID                *uuid.UUID // Presente cuando ejecuta el dueño
+	JugadorID                 *uuid.UUID // Presente cuando ejecuta el jugador
+	ActorID                   uuid.UUID
+	IsDueno                   bool
+	CanchaID                  *uuid.UUID // Nil = conservar cancha actual
+	NuevoInicio               time.Time
+	NuevoFin                  time.Time
+	Motivo                    string
+	SoloCotizar               bool
+	ImportesEsperados         *ImportesEsperados
+	ReprogramacionesEsperadas *int16
 }
 
 // ---------- Parámetros de escritura transaccional ----------

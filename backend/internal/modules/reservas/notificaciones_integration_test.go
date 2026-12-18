@@ -649,4 +649,146 @@ func TestT56B1NotificacionesRecepcionPostgres(t *testing.T) {
 		t.Fatalf("se emitieron avisos para asignaciones inactivas: %d, %v", excluded, err)
 	}
 	t.Log("La baja bloqueó listas, conteos y mutaciones con el token simulado, y excluyó al destinatario de avisos posteriores.")
+
+	t.Run("T63GestionJugador", func(t *testing.T) {
+		before, err := service.GetJugadorReservaDetail(ctx, player, approvedWithAdvance)
+		if err != nil || before.CodigoQR == nil || before.MontoAdelanto != 30 {
+			t.Fatalf("reserva inicial: %+v, %v", before, err)
+		}
+		path := "/jugador/reservas/" + approvedWithAdvance.String()
+		payload := func(hour int, expected int16, total float64, advance float64) string {
+			start := fixtureDay.Add(time.Duration(hour) * time.Hour)
+			return fmt.Sprintf(`{"cancha_id":%q,"nuevo_inicio":%q,"nuevo_fin":%q,"reprogramaciones_esperadas":%d,"importes_esperados":{"monto_total":%f,"monto_adelanto":%f}}`,
+				court, start.Format(time.RFC3339), start.Add(time.Hour).Format(time.RFC3339), expected, total, advance)
+		}
+		var quote JugadorReservaDetail
+		request("player", http.MethodPost, path+"/reprogramar/cotizar", payload(16, 0, 100, 30), http.StatusConflict, nil)
+		request("player", http.MethodPost, path+"/reprogramar", payload(16, 0, 100, 30), http.StatusConflict, nil)
+		request("owner", http.MethodPost, path+"/reprogramar/cotizar", payload(18, 0, 100, 30), http.StatusForbidden, nil)
+		request("player", http.MethodPost, path+"/reprogramar/cotizar", payload(18, 0, 100, 30), http.StatusOK, &quote)
+		if quote.CotizacionReprogramacion == nil || quote.CotizacionReprogramacion.SaldoPendiente != 70 ||
+			quote.ReprogramacionesCount != 0 || !quote.Inicio.Equal(before.Inicio) {
+			t.Fatalf("cotización alteró la reserva: %+v", quote)
+		}
+		otherPlayer := user(apphttp.RoleJugador, "t63-other")
+		if _, err := repo.ReprogramarJugadorTx(ctx, ReprogramarTxInput{ReservaID: approvedWithAdvance,
+			JugadorID: &otherPlayer, ActorID: otherPlayer, SoloCotizar: true,
+			NuevoInicio: fixtureDay.Add(18 * time.Hour), NuevoFin: fixtureDay.Add(19 * time.Hour)}); !errors.Is(err, ErrReservaForbidden) {
+			t.Fatalf("cotización ajena: %v", err)
+		}
+		request("player", http.MethodPost, path+"/reprogramar", payload(18, 0, 99, 30), http.StatusConflict, nil)
+		afterQuote, err := service.GetJugadorReservaDetail(ctx, player, approvedWithAdvance)
+		if err != nil || !afterQuote.Inicio.Equal(before.Inicio) || afterQuote.ReprogramacionesCount != 0 {
+			t.Fatalf("cotización o precio obsoleto modificó el turno: %+v, %v", afterQuote, err)
+		}
+
+		// Dos confirmaciones desde la misma versión no pueden consumir ambas reprogramaciones.
+		count := int16(0)
+		moves := make(chan error, 2)
+		for _, hour := range []int{18, 19} {
+			go func(hour int) {
+				_, err := repo.ReprogramarJugadorTx(ctx, ReprogramarTxInput{
+					ReservaID: approvedWithAdvance, JugadorID: &player, ActorID: player,
+					NuevoInicio: fixtureDay.Add(time.Duration(hour) * time.Hour), NuevoFin: fixtureDay.Add(time.Duration(hour+1) * time.Hour),
+					ReprogramacionesEsperadas: &count, ImportesEsperados: &ImportesEsperados{MontoTotal: 100, MontoAdelanto: 30},
+				})
+				moves <- err
+			}(hour)
+		}
+		success := 0
+		for i := 0; i < 2; i++ {
+			if err := <-moves; err == nil {
+				success++
+			} else if !errors.Is(err, ErrInvalidReservaState) {
+				t.Fatal(err)
+			}
+		}
+		moved, err := service.GetJugadorReservaDetail(ctx, player, approvedWithAdvance)
+		if err != nil || success != 1 || moved.ReprogramacionesCount != 1 || moved.CodigoQR == nil ||
+			*moved.CodigoQR != *before.CodigoQR || moved.SaldoPendiente != 70 || moved.Inicio.Equal(before.Inicio) {
+			t.Fatalf("cambios concurrentes o ticket: %d, %+v, %v", success, moved, err)
+		}
+		// La franja anterior queda disponible. El nuevo turno más barato conserva la transferencia original.
+		var overlaps int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM reservas WHERE cancha_id=$1
+			AND rango_horario && tstzrange($2,$3,'[)') AND estado IN ('PENDIENTE_PAGO','POR_VALIDAR','CONFIRMADA','COMPLETADA')`,
+			court, before.Inicio, before.Fin).Scan(&overlaps); err != nil || overlaps != 0 {
+			t.Fatalf("turno anterior ocupado: %d, %v", overlaps, err)
+		}
+		exec(`UPDATE tarifas_franja SET precio_hora=20 WHERE complejo_id=$1`, site)
+		request("player", http.MethodPost, path+"/reprogramar", payload(20, 1, 100, 30), http.StatusConflict, nil)
+		request("player", http.MethodPost, path+"/reprogramar/cotizar", payload(20, 1, 20, 20), http.StatusOK, &quote)
+		if quote.CotizacionReprogramacion == nil || quote.CotizacionReprogramacion.SaldoPendiente != 0 {
+			t.Fatalf("cotización inferior al adelanto: %+v", quote)
+		}
+		request("player", http.MethodPost, path+"/reprogramar", payload(20, 1, 20, 20), http.StatusOK, &moved)
+		if moved.Estado != EstadoConfirmada || moved.MontoTotal != 20 || moved.MontoAdelanto != 20 || moved.SaldoPendiente != 0 ||
+			len(moved.Comprobantes) != 1 || moved.Comprobantes[0].MontoConciliado == nil || *moved.Comprobantes[0].MontoConciliado != 30 ||
+			moved.CodigoQR == nil || *moved.CodigoQR != *before.CodigoQR || moved.ReprogramacionesCount != 2 || moved.ReembolsoPendiente {
+			t.Fatalf("integridad económica y ticket: %+v", moved)
+		}
+		ownerDetail, err := repo.GetDuenoReservaDetail(ctx, site, approvedWithAdvance)
+		if err != nil || ownerDetail.AdelantoRecibido != 30 || ownerDetail.SaldoPendiente != 0 {
+			t.Fatalf("conciliación del dueño: %+v, %v", ownerDetail, err)
+		}
+		request("player", http.MethodPost, path+"/reprogramar", payload(21, 2, 20, 20), http.StatusUnprocessableEntity, nil)
+		var canceled JugadorReservaDetail
+		request("player", http.MethodPost, path+"/cancelar", "", http.StatusOK, &canceled)
+		if canceled.Estado != EstadoCancelada || canceled.CodigoQR != nil || canceled.ReembolsoPendiente || len(canceled.Comprobantes) != 1 {
+			t.Fatalf("cancelación del turno reprogramado: %+v", canceled)
+		}
+		request("player", http.MethodPost, path+"/cancelar", "", http.StatusConflict, nil)
+		request("player", http.MethodPost, path+"/papelera", "", http.StatusNoContent, nil)
+		request("player", http.MethodPost, path+"/restaurar", "", http.StatusNoContent, nil)
+		restored, err := service.GetJugadorReservaDetail(ctx, player, approvedWithAdvance)
+		if err != nil || restored.Estado != EstadoCancelada || restored.CodigoQR != nil || restored.ReprogramacionesCount != 2 {
+			t.Fatalf("restauración alteró el turno: %+v, %v", restored, err)
+		}
+		var audits, ownerAlerts, receptionAlerts int
+		if err := pool.QueryRow(ctx, `SELECT
+			(SELECT count(*) FROM reserva_auditoria WHERE reserva_id=$1 AND accion IN ('RESERVA_REPROGRAMADA_JUGADOR','RESERVA_CANCELADA_JUGADOR')),
+			(SELECT count(*) FROM notificaciones WHERE reserva_id=$1 AND usuario_id=$2 AND tipo IN ('RESERVA_REPROGRAMADA','RESERVA_CANCELADA')),
+			(SELECT count(*) FROM notificaciones WHERE reserva_id=$1 AND usuario_id=$3 AND tipo IN ('RESERVA_REPROGRAMADA','RESERVA_CANCELADA'))`,
+			approvedWithAdvance, owner, second).Scan(&audits, &ownerAlerts, &receptionAlerts); err != nil || audits != 3 || ownerAlerts != 3 || receptionAlerts != 3 {
+			t.Fatalf("historial y avisos: auditorías=%d dueño=%d recepción=%d error=%v", audits, ownerAlerts, receptionAlerts, err)
+		}
+		// Dos reservas distintas compiten por una misma cancha y franja.
+		competitor := hold(site, court, 22)
+		for _, booking := range []uuid.UUID{after, competitor} {
+			if err := approve(booking); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, booking := range []uuid.UUID{after, competitor} {
+			go func(booking uuid.UUID) {
+				_, err := repo.ReprogramarJugadorTx(ctx, ReprogramarTxInput{ReservaID: booking, JugadorID: &player, ActorID: player,
+					NuevoInicio: fixtureDay.Add(23 * time.Hour), NuevoFin: fixtureDay.Add(24 * time.Hour)})
+				moves <- err
+			}(booking)
+		}
+		success = 0
+		for i := 0; i < 2; i++ {
+			if err := <-moves; err == nil {
+				success++
+			} else if !errors.Is(err, ErrSlotNotAvailable) {
+				t.Fatal(err)
+			}
+		}
+		if success != 1 {
+			t.Fatalf("solapamiento concurrente: %d confirmaciones", success)
+		}
+
+		// Un historial grande no oculta las reservas vigentes y todas siguen paginables.
+		exec(`INSERT INTO reservas (complejo_id,cancha_id,jugador_id,estado,rango_horario,terminos_aceptados_at)
+			SELECT $1,$2,$3,'CANCELADA',tstzrange($4,$5,'[)'),now() FROM generate_series(1,55)`, site, court, player, before.Inicio, before.Fin)
+		page, total, _, err := repo.ListJugadorReservas(ctx, player, ListJugadorReservasFilter{Limit: 50})
+		if err != nil || len(page) != 50 || total <= 50 || esEstadoTerminal(page[0].Estado) {
+			t.Fatalf("página activa inicial: total=%d error=%v", total, err)
+		}
+		next, _, _, err := repo.ListJugadorReservas(ctx, player, ListJugadorReservasFilter{Limit: 50, Offset: 50})
+		if err != nil || len(page)+len(next) != total {
+			t.Fatalf("paginación: %d+%d de %d, error=%v", len(page), len(next), total, err)
+		}
+	})
+
 }

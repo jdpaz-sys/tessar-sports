@@ -10,6 +10,7 @@ import type {
   FiltroMisReservas,
   JugadorReservaDetail,
   JugadorReservasListResponse,
+  ReprogramarReservaPayload,
   ResenaCreadaJugador,
   SubirComprobanteJugadorInput,
   SubirComprobanteJugadorResponse,
@@ -254,6 +255,18 @@ export function cancelarReservaJugador(
   );
 }
 
+export function reprogramarReservaJugador(
+  reservaId: string,
+  payload: ReprogramarReservaPayload,
+  cotizar: boolean
+): Promise<JugadorReservaDetail> {
+  const accion = cotizar ? "reprogramar/cotizar" : "reprogramar";
+  return apiRequest<JugadorReservaDetail>(
+    `/api/v1/jugador/reservas/${encodeURIComponent(reservaId)}/${accion}`,
+    { method: "POST", body: { ...payload }, auth: true }
+  );
+}
+
 const MENSAJES_POR_CODIGO: Record<string, string> = {
   PRICE_CHANGED:
     "El importe o adelanto del turno cambió. Revisa la cotización actualizada antes de confirmar.",
@@ -303,8 +316,8 @@ const MENSAJES_POR_CODIGO: Record<string, string> = {
     "Esta reserva ya cuenta con una reseña verificada publicada.",
   CANCELLATION_WINDOW_EXPIRED:
     "Ya venció la ventana de anticipación para cancelar directamente, pero puedes avisar al complejo que no podrás asistir.",
-  RESERVA_NO_RESTAURABLE:
-    "El plazo de 3 días para restaurar esta reserva ya venció.",
+  LIMITE_REPROGRAMACIONES:
+    "Ya agotaste las dos reprogramaciones permitidas para esta reserva.",
   TOO_MANY_ACTIVE_HOLDS:
     "Ya tienes reservas pendientes de pago. Paga o cancela una antes de reservar otra.",
   HOLD_COOLDOWN:

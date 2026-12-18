@@ -259,6 +259,7 @@ export interface JugadorReservaDetail {
   reembolso_pendiente: boolean;
   reembolso_resuelto_at?: string;
   reprogramaciones_count: number;
+  cotizacion_reprogramacion?: CotizacionReprogramacion;
   puede_calificar: boolean;
   resena: ResenaResumenJugador | null;
   complejo: ComplejoRutaJugador;
@@ -267,6 +268,22 @@ export interface JugadorReservaDetail {
   metodos_pago?: MetodoPagoPublicoComplejo[];
   created_at: string;
   updated_at: string;
+}
+
+export interface CotizacionReprogramacion {
+  inicio: string;
+  fin: string;
+  monto_total: number;
+  monto_adelanto: number;
+  saldo_pendiente: number;
+}
+
+export interface ReprogramarReservaPayload {
+  cancha_id: string;
+  nuevo_inicio: string;
+  nuevo_fin: string;
+  reprogramaciones_esperadas: number;
+  importes_esperados?: Pick<CotizacionReprogramacion, "monto_total" | "monto_adelanto">;
 }
 
 export interface CrearResenaJugadorPayload {

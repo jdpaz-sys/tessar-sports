@@ -1336,7 +1336,11 @@ func (r *PostgresRepository) ReprogramarJugadorTx(ctx context.Context, in Reprog
 		_ = tx.Rollback(ctx)
 	}()
 
-	if err := executeReprogramTx(ctx, tx, in); err != nil {
+	var quote *ReprogramPricingResult
+	if in.SoloCotizar {
+		quote = &ReprogramPricingResult{}
+	}
+	if err := executeReprogramTx(ctx, tx, in, quote); err != nil {
 		return JugadorReservaDetail{}, err
 	}
 
@@ -1345,6 +1349,13 @@ func (r *PostgresRepository) ReprogramarJugadorTx(ctx context.Context, in Reprog
 		return JugadorReservaDetail{}, err
 	}
 
+	if quote != nil {
+		detail.CotizacionReprogramacion = quote
+		return detail, nil
+	}
+	if err := tx.QueryRow(ctx, `SELECT dueno_id FROM complejos WHERE id = $1`, detail.Complejo.ID).Scan(&detail.DuenoNotificacionID); err != nil {
+		return JugadorReservaDetail{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return JugadorReservaDetail{}, fmt.Errorf("error confirmando reprogramación del jugador: %w", err)
 	}
@@ -1362,7 +1373,7 @@ func (r *PostgresRepository) ReprogramarDuenoTx(ctx context.Context, in Reprogra
 		_ = tx.Rollback(ctx)
 	}()
 
-	if err := executeReprogramTx(ctx, tx, in); err != nil {
+	if err := executeReprogramTx(ctx, tx, in, nil); err != nil {
 		return DuenoReservaDetail{}, err
 	}
 
@@ -1378,7 +1389,7 @@ func (r *PostgresRepository) ReprogramarDuenoTx(ctx context.Context, in Reprogra
 	return detail, nil
 }
 
-func executeReprogramTx(ctx context.Context, tx pgx.Tx, in ReprogramarTxInput) error {
+func executeReprogramTx(ctx context.Context, tx pgx.Tx, in ReprogramarTxInput, quote *ReprogramPricingResult) error {
 	var (
 		locked lockedReservaRow
 		err    error
@@ -1410,6 +1421,12 @@ func executeReprogramTx(ctx context.Context, tx pgx.Tx, in ReprogramarTxInput) e
 	}
 
 	if !in.IsDueno {
+		if !locked.DBNow.Before(locked.Inicio) {
+			return ErrSlotEnPasado
+		}
+		if in.ReprogramacionesEsperadas != nil && *in.ReprogramacionesEsperadas != locked.ReprogramacionesCount {
+			return ErrInvalidReservaState
+		}
 		if err := ValidateCancellationWindow(locked.Inicio, locked.HorasMinCancelacion, locked.DBNow); err != nil {
 			return err
 		}
@@ -1518,6 +1535,28 @@ func executeReprogramTx(ctx context.Context, tx pgx.Tx, in ReprogramarTxInput) e
 		montoTotal = recalc.MontoTotal
 		montoAdelanto = recalc.MontoAdelanto
 		saldoPendiente = recalc.SaldoPendiente
+		if in.ImportesEsperados != nil &&
+			(toCents(in.ImportesEsperados.MontoTotal) != toCents(montoTotal) ||
+				toCents(in.ImportesEsperados.MontoAdelanto) != toCents(montoAdelanto)) {
+			return ErrPriceChanged
+		}
+		if quote != nil {
+			var occupied bool
+			err := tx.QueryRow(ctx, `SELECT EXISTS (
+				SELECT 1 FROM reservas WHERE cancha_id = $1 AND id <> $2
+				AND rango_horario && tstzrange($3::timestamptz, $4::timestamptz, '[)')
+				AND (estado IN ('POR_VALIDAR', 'CONFIRMADA', 'COMPLETADA')
+				     OR (estado = 'PENDIENTE_PAGO' AND hold_expira_at > $5))
+			)`, targetCancha.ID, locked.ID, normInicio, normFin, locked.DBNow).Scan(&occupied)
+			if err != nil {
+				return err
+			}
+			if occupied {
+				return ErrSlotNotAvailable
+			}
+			*quote = recalc
+			return nil
+		}
 	}
 
 	if err := expireOverlappingStaleHoldsTx(ctx, tx, targetCancha.ID, normInicio, normFin, locked.DBNow); err != nil {

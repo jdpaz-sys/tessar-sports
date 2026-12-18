@@ -36,6 +36,7 @@ import {
 import type {
   EstadoReservaJugador,
   JugadorReservaItem,
+  JugadorReservaDetail,
 } from "@/webapp/types/jugador";
 import { MICRO_CLICK } from "./CelebracionDeportiva";
 import { etiquetaFecha } from "./fichaHelpers";
@@ -108,12 +109,16 @@ function MisReservasJugador() {
   const searchParams = useSearchParams();
   const reservaQueryRaw = searchParams.get("reserva");
   const reservaInicialUrl = esUuidValido(reservaQueryRaw)
-    ? reservaQueryRaw.trim()
+    ? reservaQueryRaw.trim().toLowerCase()
     : null;
 
   const [intento, setIntento] = useState(0);
+  const [offsetReservas, setOffsetReservas] = useState(0);
   const [consulta, setConsulta] = useState<{
     intento: number;
+    offset: number;
+    total?: number;
+    siguienteOffset?: number;
     items?: JugadorReservaItem[];
     error?: string;
   }>();
@@ -131,7 +136,7 @@ function MisReservasJugador() {
   const [accionEnCurso, setAccionEnCurso] = useState(false);
   const [errorAccion, setErrorAccion] = useState("");
   const [confirmandoLimpieza, setConfirmandoLimpieza] = useState(false);
-  const cargando = consulta?.intento !== intento;
+  const cargando = consulta?.intento !== intento || consulta?.offset !== offsetReservas;
   const error = consulta?.intento === intento ? (consulta.error ?? "") : "";
 
   const [tab, setTab] = useState<FiltroTab>("activas");
@@ -160,6 +165,7 @@ function MisReservasJugador() {
   }, []);
 
   const recargarReservas = useCallback(() => {
+    setOffsetReservas(0);
     setIntento((n) => n + 1);
   }, []);
 
@@ -203,14 +209,29 @@ function MisReservasJugador() {
     return () => controller.abort();
   }, [paginaPapelera]);
 
+  const primeraConsultaRef = useRef(true);
+  const ultimaReservaUrlRef = useRef(reservaInicialUrl);
   useEffect(() => {
     const controller = new AbortController();
 
-    void listarMisReservas({ limit: 50, offset: 0 }, controller.signal)
+    void listarMisReservas({ limit: 50, offset: offsetReservas }, controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return;
-        setConsulta({ intento, items: res.items });
+        setConsulta((prev) => {
+          const items = new Map((offsetReservas === 0 ? [] : prev?.items ?? []).map((item) => [item.id, item]));
+          for (const item of res.items) items.set(item.id, item);
+          return {
+            intento,
+            offset: offsetReservas,
+            items: [...items.values()],
+            total: res.total,
+            siguienteOffset: res.offset + res.limit < res.total ? res.offset + res.limit : undefined,
+          };
+        });
 
+        if (!primeraConsultaRef.current && ultimaReservaUrlRef.current === reservaInicialUrl) return;
+        primeraConsultaRef.current = false;
+        ultimaReservaUrlRef.current = reservaInicialUrl;
         if (reservaInicialUrl) {
           setSeleccionadaId(reservaInicialUrl);
           setAbiertaMovilId(reservaInicialUrl);
@@ -230,7 +251,9 @@ function MisReservasJugador() {
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
           setConsulta((prev) => ({
+            ...prev,
             intento,
+            offset: offsetReservas,
             items: prev?.items,
             error: mensajeErrorJugador(
               err,
@@ -241,7 +264,34 @@ function MisReservasJugador() {
       });
 
     return () => controller.abort();
-  }, [intento, reservaInicialUrl]);
+  }, [intento, offsetReservas, reservaInicialUrl]);
+
+  const reservaActualizada = useCallback((detalle?: JugadorReservaDetail) => {
+    if (detalle) {
+      setConsulta((actual) => actual?.items ? {
+        ...actual,
+        items: actual.items.map((item) => item.id === detalle.id ? {
+          ...item,
+          estado: detalle.estado,
+          cancha_id: detalle.cancha.id,
+          cancha_nombre: detalle.cancha.nombre,
+          cancha_modalidad: detalle.cancha.modalidad,
+          inicio: detalle.inicio,
+          fin: detalle.fin,
+          duracion_min: detalle.duracion_min,
+          monto_total: detalle.monto_total,
+          monto_adelanto: detalle.monto_adelanto,
+          saldo_pendiente: detalle.saldo_pendiente,
+          codigo_qr: detalle.codigo_qr,
+        } : item),
+      } : actual);
+      if (!esActiva(detalle.estado)) {
+        setSeleccionadaId(detalle.id);
+        setTab((actual) => actual === "activas" ? "historial" : actual);
+      }
+    }
+    recargar();
+  }, [recargar]);
 
   const mostrarModalMovil = Boolean(esMovil && abiertaMovilId);
 
@@ -260,8 +310,11 @@ function MisReservasJugador() {
       if (esActiva(r.estado)) activas += 1;
       else historial += 1;
     }
-    return { activas, historial, todas: lista.length };
+    return { activas, historial };
   }, [reservas]);
+
+  const conteoCompletoActivas = !cargando && !error &&
+    (consulta?.siguienteOffset === undefined || conteos.historial > 0);
 
   const filtradas = useMemo(() => {
     if (tab === "papelera") return papelera.items;
@@ -275,12 +328,10 @@ function MisReservasJugador() {
     !error && !cargandoPapelera && !errorPapelera && papelera.total === 0;
 
   const idEfectivaPc = useMemo(() => {
-    if (filtradas.length === 0) return null;
-    if (seleccionadaId && filtradas.some((r) => r.id === seleccionadaId)) {
-      return seleccionadaId;
-    }
-    return filtradas[0].id;
-  }, [filtradas, seleccionadaId]);
+    if (seleccionadaId && (filtradas.some((r) => r.id === seleccionadaId) ||
+      !reservas?.some((r) => r.id === seleccionadaId))) return seleccionadaId;
+    return filtradas[0]?.id ?? null;
+  }, [filtradas, seleccionadaId, reservas]);
 
   const handoffSinConfirmar = useMemo(() => {
     if (!handoffGuardado || !reservas) return null;
@@ -302,6 +353,7 @@ function MisReservasJugador() {
     const qs = params.toString();
     const destino = `${window.location.pathname}${qs ? `?${qs}` : ""}`;
     if (esRutaRelativaSegura(destino)) {
+      ultimaReservaUrlRef.current = id;
       window.history.replaceState(window.history.state, "", destino);
     }
   }
@@ -349,8 +401,7 @@ function MisReservasJugador() {
             Mis reservas
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Consulta tus Tickets QR de ingreso, el estado de validación de tus
-            pagos y califica tus partidos.
+            Consulta el estado de tus pagos, abre tus tickets QR y gestiona tus horarios.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -425,7 +476,7 @@ function MisReservasJugador() {
       )}
 
       {/* Error de red */}
-      {tab !== "papelera" && error && !reservas && (
+      {tab !== "papelera" && error && (
         <div
           role="alert"
           className="rounded-[24px] border border-slate-200 bg-white p-6 text-center shadow-xs"
@@ -478,14 +529,14 @@ function MisReservasJugador() {
                 {
                   key: "activas",
                   label: "Activas y próximas",
-                  count: conteos.activas,
+                  count: conteoCompletoActivas ? conteos.activas : undefined,
                 },
                 {
                   key: "historial",
-                  label: "Completadas y pasadas",
-                  count: conteos.historial,
+                  label: "Historial",
+                  count: conteoCompletoActivas && consulta?.total !== undefined ? consulta.total - conteos.activas : undefined,
                 },
-                { key: "todas", label: "Todas", count: conteos.todas },
+                { key: "todas", label: "Todas", count: consulta?.total },
                 { key: "papelera", label: "Papelera", count: papelera.total },
               ] as const
             ).map((opcion) => {
@@ -496,7 +547,7 @@ function MisReservasJugador() {
                   type="button"
                   role="tab"
                   aria-selected={activa}
-                  onClick={() => setTab(opcion.key)}
+                  onClick={() => { setTab(opcion.key); setSeleccionadaId(null); sincronizarUrlReserva(null); setConfirmandoLimpieza(false); }}
                   className={`inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-xs font-semibold tabular-nums sm:text-sm ${
                     activa
                       ? "bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
@@ -519,7 +570,7 @@ function MisReservasJugador() {
               {confirmandoLimpieza ? (
                 <>
                   <p className="text-sm text-slate-600">
-                    ¿Enviar {conteos.historial} reservas a la papelera? Podrás restaurarlas.
+                    ¿Enviar todas las reservas del historial a la papelera? Podrás restaurar su visibilidad.
                   </p>
                   <div className="flex gap-2">
                     <button
@@ -557,7 +608,7 @@ function MisReservasJugador() {
           )}
           {tab === "papelera" && papelera.items.length > 0 && (
             <p className="px-1 text-sm text-slate-500">
-              Puedes restaurar estas reservas al historial del jugador en cualquier momento.
+              Puedes devolver estas reservas al historial en cualquier momento. Se conserva su estado actual, incluidos los turnos cancelados.
             </p>
           )}
           {errorAccion && (
@@ -590,13 +641,16 @@ function MisReservasJugador() {
             </div>
           )}
           {filtradas.length === 0 && !sinReservas && (
-            tab === "papelera" ? !cargandoPapelera && !errorPapelera && papelera.total === 0 : Boolean(reservas)
+            tab === "papelera" ? !cargandoPapelera && !errorPapelera && papelera.total === 0 : Boolean(reservas) && !cargando && !error
           ) && (
             <p className="rounded-3xl bg-white p-6 text-center text-sm text-slate-600 ring-1 ring-black/5">
-              {tab === "papelera" ? "La papelera está vacía." : "No tienes reservas en esta sección actualmente."}
+              {tab === "papelera" ? "La papelera está vacía."
+                : tab === "historial" && consulta?.siguienteOffset !== undefined && !conteoCompletoActivas
+                  ? "Carga más reservas para consultar el historial."
+                  : "No tienes reservas en esta sección actualmente."}
             </p>
           )}
-          {filtradas.length > 0 && (
+          {(filtradas.length > 0 || (tab !== "papelera" && idEfectivaPc)) && (
             <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_450px] xl:grid-cols-[minmax(0,1fr)_490px]">
               {/* Columna izquierda: tarjetas claras */}
               <ul className="space-y-3" aria-label="Listado de reservas">
@@ -712,9 +766,7 @@ function MisReservasJugador() {
                         <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-2">
                           <span className="text-xs text-slate-500">
                             {tab === "papelera"
-                              ? item.papelera_elimina_at
-                                ? `Se elimina el ${formatDateLima(item.papelera_elimina_at)}`
-                                : "Se conserva en el historial del complejo"
+                              ? "Se conserva en el historial del complejo"
                               : ""}
                           </span>
                           <button
@@ -748,11 +800,20 @@ function MisReservasJugador() {
                   <ReservaDetallePanel
                     key={idEfectivaPc}
                     reservaId={idEfectivaPc}
-                    onActualizada={recargar}
+                    onActualizada={reservaActualizada}
                   />
                 </div>
               )}
             </div>
+          )}
+          {tab !== "papelera" && !error && consulta?.siguienteOffset !== undefined && (
+            <button type="button" disabled={cargando || accionEnCurso}
+              onClick={() => {
+                if (consulta.siguienteOffset !== undefined) setOffsetReservas(consulta.siguienteOffset);
+              }}
+              className={`inline-flex min-h-11 items-center rounded-full border border-slate-300 bg-white px-4 text-sm font-bold text-[#0B2239] hover:bg-slate-50 disabled:opacity-50 ${focus}`}>
+              {cargando ? "Cargando…" : "Cargar más reservas"}
+            </button>
           )}
           {tab === "papelera" && !cargandoPapelera && !errorPapelera && papelera.siguienteOffset !== undefined && (
             <button
@@ -788,7 +849,7 @@ function MisReservasJugador() {
           <ReservaDetallePanel
             key={abiertaMovilId}
             reservaId={abiertaMovilId}
-            onActualizada={recargar}
+            onActualizada={reservaActualizada}
             onCerrarMovil={cerrarDetalleMovil}
           />
         </dialog>
