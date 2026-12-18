@@ -37,7 +37,6 @@ import { etiquetaFecha, pagoLabels, tituloCancha } from "./fichaHelpers";
 import { PagoDirectoComprobanteForm } from "./PagoDirectoComprobanteForm";
 import {
   limpiarRangoSeleccionTurno,
-  type CotizacionTurnoFicha,
   type HandoffReservaF4B,
 } from "./seleccionTurno";
 import { PublicLegalLink } from "./PublicLegalLink";
@@ -85,11 +84,12 @@ function reservaDesdeDetalle(detalle: JugadorReservaDetail, ficha: ComplejoFicha
   };
 }
 
-function PasosCheckout({ etapa }: { etapa: EtapaCheckout }) {
-  const actual = PASOS_CHECKOUT.findIndex((paso) => paso.id === etapa);
+function PasosCheckout({ etapa, requiereAdelanto }: { etapa: EtapaCheckout; requiereAdelanto: boolean }) {
+  const pasos = requiereAdelanto ? PASOS_CHECKOUT : PASOS_CHECKOUT.filter((paso) => paso.id !== "pago");
+  const actual = pasos.findIndex((paso) => paso.id === etapa);
   return (
     <ol aria-label="Progreso de la reserva" className="mt-3 flex items-center gap-2">
-      {PASOS_CHECKOUT.map((paso, indice) => {
+      {pasos.map((paso, indice) => {
         const hecho = indice < actual || etapa === "exito";
         const activo = indice === actual && etapa !== "exito";
         return (
@@ -115,7 +115,7 @@ function PasosCheckout({ etapa }: { etapa: EtapaCheckout }) {
               {paso.label}
               <span className="sr-only">{hecho ? " (completado)" : activo ? " (paso actual)" : ""}</span>
             </span>
-            {indice < PASOS_CHECKOUT.length - 1 && (
+            {indice < pasos.length - 1 && (
               <span
                 aria-hidden="true"
                 className={`h-px min-w-3 flex-1 rounded-full ${hecho ? "bg-[#16A34A]" : "bg-black/10"}`}
@@ -132,7 +132,6 @@ export function CheckoutReservaDialog({
   ficha,
   cancha,
   handoff,
-  cotizacionInicial,
   reservaRecuperada,
   onClose,
   onConflictoTurno,
@@ -143,7 +142,6 @@ export function CheckoutReservaDialog({
   ficha: ComplejoFichaPublica;
   cancha: CanchaPublica;
   handoff: HandoffReservaF4B;
-  cotizacionInicial?: CotizacionTurnoFicha;
   onClose: () => void;
   onConflictoTurno: () => void;
   /** Reserva en PENDIENTE_PAGO recuperada del servidor para retomar el pago sin perder el bloqueo. */
@@ -162,7 +160,8 @@ export function CheckoutReservaDialog({
   const [cuponActivo, setCuponActivo] = useState<string | undefined>(undefined);
   const [errorCupon, setErrorCupon] = useState("");
 
-  const claveCotizacion = `${handoff.slug}:${handoff.cancha_id}:${handoff.inicio}:${handoff.fin}:${cuponActivo ?? ""}`;
+  const [intentoCotizacion, setIntentoCotizacion] = useState(0);
+  const claveCotizacion = `${handoff.slug}:${handoff.cancha_id}:${handoff.inicio}:${handoff.fin}:${cuponActivo ?? ""}:${intentoCotizacion}`;
   const [estadoCotizacion, setEstadoCotizacion] = useState<{
     clave: string;
     data?: CotizacionJugadorResponse;
@@ -172,7 +171,7 @@ export function CheckoutReservaDialog({
 
   const cotizacionActual =
     estadoCotizacion?.clave === claveCotizacion ? estadoCotizacion : undefined;
-  const cotizacion = cotizacionActual?.data ?? estadoCotizacion?.data ?? null;
+  const cotizacion = cotizacionActual?.data ?? null;
   const cargandoCotizacion = etapa === "resumen" && !cotizacionActual;
   const errorCotizacion = cotizacionActual?.error ?? "";
   const [conflictoCreacion, setConflictoCreacion] = useState(false);
@@ -183,6 +182,8 @@ export function CheckoutReservaDialog({
   const [errorTerminos, setErrorTerminos] = useState("");
   const [creandoReserva, setCreandoReserva] = useState(false);
   const [errorCreacion, setErrorCreacion] = useState("");
+  const [resultadoIncierto, setResultadoIncierto] = useState(false);
+  const [enviandoComprobante, setEnviandoComprobante] = useState(false);
   const [confirmandoCancelacion, setConfirmandoCancelacion] = useState(false);
   const [cancelando, setCancelando] = useState(false);
   const [errorCancelacion, setErrorCancelacion] = useState("");
@@ -221,7 +222,7 @@ export function CheckoutReservaDialog({
           data: res,
           conflicto: !res.disponible,
         });
-        setErrorCupon("");
+        if (cuponActivo) setErrorCupon("");
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -259,17 +260,13 @@ export function CheckoutReservaDialog({
   ]);
 
   const horarioTexto = `${formatTimeLima(handoff.inicio)} – ${formatTimeLima(handoff.fin)}`;
-  const montoTotal =
-    cotizacion?.monto_total ?? cotizacionInicial?.monto_total ?? 0;
-  const montoAdelanto =
-    cotizacion?.monto_adelanto ?? cotizacionInicial?.monto_adelanto ?? 0;
-  const saldoPendiente =
-    cotizacion?.saldo_pendiente ?? cotizacionInicial?.saldo_pendiente ?? 0;
+  const montoTotal = cotizacion?.monto_total ?? 0;
+  const montoAdelanto = cotizacion?.monto_adelanto ?? 0;
+  const saldoPendiente = cotizacion?.saldo_pendiente ?? 0;
   const precioBase = cotizacion?.precio_base ?? montoTotal;
   const montoDescuento = cotizacion?.monto_descuento ?? 0;
   const holdDuracionMin =
     cotizacion?.hold_duracion_min ??
-    cotizacionInicial?.hold_duracion_min ??
     ficha.reglas_reserva?.hold_duracion_min ??
     10;
   const horasMinCancelacion =
@@ -289,11 +286,19 @@ export function CheckoutReservaDialog({
     const limpio = inputCupon.trim().toUpperCase();
     if (!limpio) return;
     setErrorCupon("");
+    setAceptaTerminos(false);
     setCuponActivo(limpio);
   }
 
+  function actualizarCotizacion() {
+    setAceptaTerminos(false);
+    setErrorTerminos("");
+    setErrorCreacion("");
+    setIntentoCotizacion((n) => n + 1);
+  }
+
   function confirmarReserva() {
-    if (conflictoHorario) return;
+    if (conflictoHorario || !cotizacion?.disponible || resultadoIncierto) return;
     if (!aceptaTerminos) {
       setErrorTerminos(
         "Marca la casilla para confirmar que aceptas las reglas y la política de no devolución."
@@ -313,8 +318,12 @@ export function CheckoutReservaDialog({
       cancha_id: handoff.cancha_id,
       inicio: handoff.inicio,
       fin: handoff.fin,
-      codigo_cupon: cotizacion?.cupon_aplicado?.codigo,
+      codigo_cupon: cotizacion.cupon_aplicado?.codigo,
       acepta_terminos: true,
+      importes_esperados: {
+        monto_total: cotizacion.monto_total,
+        monto_adelanto: cotizacion.monto_adelanto,
+      },
     })
       .then((res) => {
         limpiarRangoSeleccionTurno(handoff.slug);
@@ -334,6 +343,14 @@ export function CheckoutReservaDialog({
           setConflictoCreacion(true);
           return;
         }
+        if (err instanceof ApiClientError && (err.code === "PRICE_CHANGED" || err.code.startsWith("COUPON_"))) {
+          actualizarCotizacion();
+          setErrorCreacion(mensajeErrorJugador(err, "El importe cambió. Revisa la nueva cotización."));
+          return;
+        }
+        if (err instanceof ApiClientError && (err.isNetworkError || err.status >= 500)) {
+          setResultadoIncierto(true);
+        }
         setErrorCreacion(
           mensajeErrorJugador(
             err,
@@ -348,7 +365,7 @@ export function CheckoutReservaDialog({
   }
 
   function cancelarBloqueo() {
-    if (!reservaCreada || cancelando) return;
+    if (!reservaCreada || cancelando || enviandoComprobante) return;
     const release = acquire();
     if (!release) return;
     setCancelando(true);
@@ -366,6 +383,11 @@ export function CheckoutReservaDialog({
       });
   }
 
+  const operacionEnCurso = creandoReserva || cancelando || enviandoComprobante;
+  const importesVerificados = Boolean(reservaCreada || cotizacion);
+  const totalTexto = importesVerificados
+    ? `Total ${formatSoles(reservaCreada?.reserva.monto_total ?? montoTotal)}`
+    : cargandoCotizacion ? "Calculando total…" : "Total por verificar";
   const tituloEtapa =
     etapa === "resumen"
       ? "Confirmar turno y pago directo"
@@ -379,10 +401,10 @@ export function CheckoutReservaDialog({
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        if (!creandoReserva) onClose();
+        if (!operacionEnCurso) onClose();
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget && !creandoReserva) onClose();
+        if (event.target === event.currentTarget && !operacionEnCurso) onClose();
       }}
       className="fixed inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-[94dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-t-[32px] bg-[#F5F5F7] p-0 text-[#1D1D1F] antialiased shadow-[0_30px_80px_-20px_rgba(0,0,0,0.45)] backdrop:bg-black/40 backdrop:backdrop-blur-sm md:inset-y-0 md:my-auto md:w-[calc(100%-2rem)] md:rounded-[32px]"
     >
@@ -394,15 +416,18 @@ export function CheckoutReservaDialog({
           </p>
           <h2
             id={titleId}
-            className="truncate text-xl font-semibold tracking-[-0.02em] sm:text-2xl"
+            className="text-xl leading-tight font-semibold tracking-[-0.02em] sm:text-2xl"
           >
             {tituloEtapa}
           </h2>
-          <PasosCheckout etapa={etapa} />
+          <PasosCheckout
+            etapa={etapa}
+            requiereAdelanto={(reservaCreada?.reserva.monto_adelanto ?? montoAdelanto) > 0}
+          />
         </div>
         <button
           type="button"
-          disabled={creandoReserva}
+          disabled={operacionEnCurso}
           onClick={onClose}
           aria-label="Cerrar ventana de reserva"
           className={`grid size-9 shrink-0 place-items-center rounded-full bg-black/[0.06] text-slate-600 hover:bg-black/10 disabled:opacity-50 ${focus}`}
@@ -437,19 +462,17 @@ export function CheckoutReservaDialog({
               </div>
             </div>
             <span className="rounded-full bg-[#F5F5F7] px-3 py-1 text-sm font-semibold text-[#1D1D1F] tabular-nums">
-              Total {formatSoles(reservaCreada?.reserva.monto_total ?? montoTotal)}
+              {totalTexto}
             </span>
           </div>
 
-          <div className={`mt-4 grid-cols-2 gap-3 border-t border-black/5 pt-4 tabular-nums ${etapa === "resumen" ? "grid" : "hidden sm:grid"}`}>
+          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-black/5 pt-4 tabular-nums">
             <div className="rounded-2xl bg-[#F5F5F7] p-3.5">
               <p className="text-xs font-medium text-slate-500">
-                Adelanto ahora
+                {etapa === "exito" && comprobanteEnviado ? "Adelanto por validar" : "Adelanto requerido"}
               </p>
               <p className="mt-1 text-xl font-semibold tracking-tight text-[#124696] sm:text-2xl">
-                {formatSoles(
-                  reservaCreada?.reserva.monto_adelanto ?? montoAdelanto
-                )}
+                {importesVerificados ? formatSoles(reservaCreada?.reserva.monto_adelanto ?? montoAdelanto) : "—"}
               </p>
             </div>
             <div className="rounded-2xl bg-[#F5F5F7] p-3.5">
@@ -457,9 +480,7 @@ export function CheckoutReservaDialog({
                 Saldo en cancha al llegar
               </p>
               <p className="mt-1 text-xl font-semibold tracking-tight text-[#1D1D1F] sm:text-2xl">
-                {formatSoles(
-                  reservaCreada?.reserva.saldo_pendiente ?? saldoPendiente
-                )}
+                {importesVerificados ? formatSoles(reservaCreada?.reserva.saldo_pendiente ?? saldoPendiente) : "—"}
               </p>
             </div>
           </div>
@@ -474,12 +495,10 @@ export function CheckoutReservaDialog({
                 className="space-y-3 rounded-3xl bg-amber-50 p-5"
               >
                 <p className="text-sm font-extrabold text-[#0B2239]">
-                  Este horario acaba de ocuparse
+                  El horario ya no está disponible
                 </p>
                 <p className="text-xs leading-relaxed text-slate-700">
-                  Otro jugador reservó este bloque hace unos instantes. Tu cancha
-                  y fecha seleccionadas se mantienen listas para que elijas otro
-                  turno libre.
+                  Tu cancha y fecha seleccionadas se mantienen para elegir otro turno o consultar tus reservas.
                 </p>
                 <button
                   type="button"
@@ -488,10 +507,35 @@ export function CheckoutReservaDialog({
                 >
                   Elegir otro turno libre
                 </button>
+                <Link
+                  href="/mis-reservas"
+                  prefetch={false}
+                  className={`block min-h-10 py-2 text-sm font-semibold text-[#124696] underline ${focus}`}
+                >
+                  Consultar Mis reservas
+                </Link>
+              </div>
+            ) : !cotizacion ? (
+              <div
+                role={errorCotizacion ? "alert" : "status"}
+                className="space-y-2 rounded-3xl bg-white p-5 text-sm ring-1 ring-black/5"
+              >
+                <p className={errorCotizacion ? "font-semibold text-red-700" : "text-slate-600"}>
+                  {errorCotizacion || "Consultando la disponibilidad y el importe actualizado de tu turno…"}
+                </p>
+                {errorCotizacion && (
+                  <button
+                    type="button"
+                    onClick={actualizarCotizacion}
+                    className={`inline-flex min-h-12 items-center justify-center rounded-full bg-[#124696] px-5 font-semibold text-white hover:bg-[#0E3A7D] ${focus} ${MICRO_CLICK}`}
+                  >
+                    Reintentar cotización
+                  </button>
+                )}
               </div>
             ) : (
               <>
-                {montoDescuento > 0 && cotizacion?.cupon_aplicado && (
+                {montoDescuento > 0 && cotizacion.cupon_aplicado && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#16A34A]/30 bg-[#F8FAFC] px-3.5 py-2.5 text-xs font-semibold tabular-nums">
                     <span className="inline-flex items-center gap-1.5 text-[#16A34A]">
                       <Tag aria-hidden="true" className="size-4 shrink-0" />
@@ -501,7 +545,9 @@ export function CheckoutReservaDialog({
                     </span>
                     <button
                       type="button"
+                      disabled={creandoReserva || resultadoIncierto}
                       onClick={() => {
+                        setAceptaTerminos(false);
                         setCuponActivo(undefined);
                         setInputCupon("");
                       }}
@@ -534,6 +580,8 @@ export function CheckoutReservaDialog({
                         type="text"
                         maxLength={40}
                         placeholder="Código del cupón"
+                        aria-label="Código del cupón"
+                        disabled={creandoReserva || resultadoIncierto}
                         value={inputCupon}
                         onChange={(event) =>
                           setInputCupon(event.currentTarget.value.toUpperCase())
@@ -542,7 +590,7 @@ export function CheckoutReservaDialog({
                       />
                       <button
                         type="submit"
-                        disabled={!inputCupon.trim() || cargandoCotizacion}
+                        disabled={!inputCupon.trim() || cargandoCotizacion || creandoReserva || resultadoIncierto}
                         className={`inline-flex min-h-11 items-center rounded-full bg-[#124696]/10 px-5 text-sm font-semibold text-[#124696] hover:bg-[#124696]/15 disabled:opacity-40 ${focus} ${MICRO_CLICK}`}
                       >
                         Aplicar
@@ -635,6 +683,7 @@ export function CheckoutReservaDialog({
                     <input
                       type="checkbox"
                       checked={aceptaTerminos}
+                      disabled={!cotizacion?.disponible || creandoReserva || resultadoIncierto}
                       onChange={(event) => {
                         setAceptaTerminos(event.currentTarget.checked);
                         if (errorTerminos) setErrorTerminos("");
@@ -679,10 +728,15 @@ export function CheckoutReservaDialog({
                   </div>
                 </div>
 
-                {(errorCotizacion || errorCreacion) && (
-                  <p role="alert" className="text-xs font-semibold text-red-600">
-                    {errorCreacion || errorCotizacion}
-                  </p>
+                {errorCreacion && (
+                  <div role="alert" className="space-y-2 rounded-2xl bg-red-50 p-3 text-sm text-red-700">
+                    <p>{resultadoIncierto ? "No hemos podido confirmar si se registró la solicitud. Consulta Mis reservas antes de intentarlo nuevamente." : errorCreacion}</p>
+                    {resultadoIncierto && (
+                      <Link href="/mis-reservas" prefetch={false} className={`inline-flex min-h-11 items-center font-semibold underline ${focus}`}>
+                        Consultar Mis reservas
+                      </Link>
+                    )}
+                  </div>
                 )}
 
                 <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -696,7 +750,7 @@ export function CheckoutReservaDialog({
                   </button>
                   <button
                     type="button"
-                    disabled={creandoReserva || cargandoCotizacion}
+                    disabled={creandoReserva || !cotizacion?.disponible || resultadoIncierto}
                     onClick={confirmarReserva}
                     className={`inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[#16A34A] px-6 text-[15px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(22,163,74,0.5)] hover:bg-[#15803D] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none sm:flex-none ${focus} ${MICRO_CLICK}`}
                   >
@@ -727,6 +781,8 @@ export function CheckoutReservaDialog({
               holdSegundosIniciales={reservaCreada.hold_segundos_restantes}
               metodosPago={reservaCreada.metodos_pago}
               requiereCasillaPolitica
+              onEnviandoCambio={setEnviandoComprobante}
+              operacionBloqueada={cancelando || confirmandoCancelacion}
               onComprobanteEnviado={(respuesta) => {
                 setComprobanteEnviado(respuesta);
                 setEtapa("exito");
@@ -761,7 +817,7 @@ export function CheckoutReservaDialog({
                     </button>
                     <button
                       type="button"
-                      disabled={cancelando}
+                      disabled={cancelando || enviandoComprobante}
                       onClick={cancelarBloqueo}
                       className={`inline-flex min-h-11 items-center justify-center rounded-full bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60 ${focus} ${MICRO_CLICK}`}
                     >
@@ -772,6 +828,7 @@ export function CheckoutReservaDialog({
               ) : (
                 <button
                   type="button"
+                  disabled={enviandoComprobante}
                   onClick={() => setConfirmandoCancelacion(true)}
                   className={`min-h-10 rounded-full px-4 text-sm font-medium text-red-600 hover:bg-red-50 ${focus}`}
                 >

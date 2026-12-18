@@ -653,6 +653,15 @@ func intervalOverlapsAny(inicio, fin time.Time, ocupaciones []OcupacionIntervalo
 	return false
 }
 
+// verificarImportesEsperados evita crear una reserva con importes distintos a los aceptados.
+// Los clientes anteriores pueden omitir la comprobación; los importes persistidos siempre se calculan en Go.
+func verificarImportesEsperados(esperados *ImportesEsperados, pricing PricingResult) error {
+	if esperados != nil && (esperados.MontoTotal != pricing.MontoTotal || esperados.MontoAdelanto != pricing.MontoAdelanto) {
+		return ErrPriceChanged
+	}
+	return nil
+}
+
 func toCents(amount float64) int64 {
 	return int64(math.Round(amount * 100.0))
 }

@@ -25,6 +25,7 @@ type CreateHoldTxInput struct {
 	Fin                     time.Time
 	CodigoCupon             string
 	TerminosGlobalesVersion string
+	ImportesEsperados       *ImportesEsperados
 }
 
 // CreateHoldTxOutput devuelve los resultados persistidos dentro de la transacción de Hold.
@@ -219,6 +220,10 @@ func (r *PostgresRepository) CreateHoldTx(ctx context.Context, in CreateHoldTxIn
 	}
 	pricing, err := CalculatePricing(complejo, cancha.ID, horario, tarifas, in.Inicio, in.Fin, cuponPtr, dbNow)
 	if err != nil {
+		return CreateHoldTxOutput{}, err
+	}
+
+	if err := verificarImportesEsperados(in.ImportesEsperados, pricing); err != nil {
 		return CreateHoldTxOutput{}, err
 	}
 

@@ -264,6 +264,7 @@ export function ReservaDetallePanel({
 
   const [motivoCancelacion, setMotivoCancelacion] = useState("");
   const [cancelando, setCancelando] = useState(false);
+  const [enviandoComprobante, setEnviandoComprobante] = useState(false);
   const [errorCancelacion, setErrorCancelacion] = useState("");
   const [ahoraVistaMs, setAhoraVistaMs] = useState(() => Date.now());
   const copyTimerRef = useRef<number | undefined>(undefined);
@@ -326,7 +327,7 @@ export function ReservaDetallePanel({
   }
 
   function ejecutarCancelacion(avisoFueraDeVentana: boolean) {
-    if (!detalle) return;
+    if (!detalle || enviandoComprobante) return;
     const release = acquire();
     if (!release) return;
 
@@ -498,6 +499,8 @@ export function ReservaDetallePanel({
           )}
         </div>
       </div>
+
+      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error} Se muestra el último estado consultado.</p>}
 
       {modoPagina && (
         <div>
@@ -704,7 +707,19 @@ export function ReservaDetallePanel({
           holdSegundosIniciales={detalle.hold_segundos_restantes}
           metodosPago={detalle.metodos_pago ?? []}
           requiereCasillaPolitica
-          onComprobanteEnviado={() => {
+          onEnviandoCambio={setEnviandoComprobante}
+          onEstadoActualizado={(actualizada) => {
+            setDetalle(actualizada);
+            onActualizada?.();
+          }}
+          operacionBloqueada={cancelando}
+          onComprobanteEnviado={(respuesta) => {
+            setDetalle((actual) => actual && {
+              ...actual,
+              estado: respuesta.estado_reserva,
+              por_validar_desde: respuesta.por_validar_desde,
+              comprobantes: [respuesta.comprobante, ...actual.comprobantes.filter((c) => c.id !== respuesta.comprobante.id)],
+            });
             setCelebracionComprobante(true);
             recargar();
             onActualizada?.();
@@ -968,7 +983,7 @@ export function ReservaDetallePanel({
             )}
             <button
               type="button"
-              disabled={cancelando}
+              disabled={cancelando || enviandoComprobante}
               onClick={() => ejecutarCancelacion(fueraDeVentanaDirecta)}
               className={`inline-flex min-h-10 items-center justify-center rounded-full border border-red-200 bg-red-50 px-4 text-xs font-bold text-red-600 hover:bg-red-100 disabled:opacity-50 ${focus} ${MICRO_CLICK}`}
             >

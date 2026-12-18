@@ -265,6 +265,10 @@ func (f *fakeStore) CreateHoldTx(_ context.Context, in CreateHoldTxInput) (Creat
 		return CreateHoldTxOutput{}, err
 	}
 
+	if err := verificarImportesEsperados(in.ImportesEsperados, pricing); err != nil {
+		return CreateHoldTxOutput{}, err
+	}
+
 	// Simula restricción GIST ex_reservas_cancha_no_solape
 	for _, existing := range f.reservas {
 		if existing.CanchaID != cancha.ID {
@@ -1046,13 +1050,38 @@ func TestCreateReservaRequiresTermsAndDetectsOverlap(t *testing.T) {
 		t.Fatalf("sin aceptar términos se espera 400 y ninguna reserva, obtenido %d: %s", rec1.Code, rec1.Body.String())
 	}
 
+	// La aceptación del precio debe corresponder a la cotización vigente.
+	inicio := time.Date(2026, 11, 26, 17, 0, 0, 0, loc).Format(time.RFC3339)
+	fin := time.Date(2026, 11, 26, 19, 0, 0, 0, loc).Format(time.RFC3339)
+	quote, err := svc.Cotizar(context.Background(), complejo.Slug, CotizarRequest{CanchaID: cancha.ID.String(), Inicio: inicio, Fin: fin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	montoEsperado := &ImportesEsperados{MontoTotal: quote.MontoTotal, MontoAdelanto: quote.MontoAdelanto}
+	for _, importes := range []ImportesEsperados{
+		{MontoTotal: quote.MontoTotal + 1, MontoAdelanto: quote.MontoAdelanto},
+		{MontoTotal: quote.MontoTotal, MontoAdelanto: quote.MontoAdelanto + 1},
+	} {
+		body, _ := json.Marshal(CreateReservaRequest{ComplejoID: complejo.ID.String(), CanchaID: cancha.ID.String(),
+			Inicio: inicio, Fin: fin, AceptaTerminos: true, ImportesEsperados: &importes})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/jugador/reservas", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer tok-j1")
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "PRICE_CHANGED") || len(store.reservas) != 0 {
+			t.Fatalf("se esperaba rechazar el importe cambiado sin persistir reservas: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+
 	// 2) Jugador 1 acepta términos -> 201 Created
 	bodyOK, _ := json.Marshal(CreateReservaRequest{
-		ComplejoID:     complejo.ID.String(),
-		CanchaID:       cancha.ID.String(),
-		Inicio:         time.Date(2026, 11, 26, 17, 0, 0, 0, loc).Format(time.RFC3339),
-		Fin:            time.Date(2026, 11, 26, 19, 0, 0, 0, loc).Format(time.RFC3339),
-		AceptaTerminos: true,
+		ComplejoID:        complejo.ID.String(),
+		CanchaID:          cancha.ID.String(),
+		Inicio:            time.Date(2026, 11, 26, 17, 0, 0, 0, loc).Format(time.RFC3339),
+		Fin:               time.Date(2026, 11, 26, 19, 0, 0, 0, loc).Format(time.RFC3339),
+		AceptaTerminos:    true,
+		ImportesEsperados: montoEsperado,
 	})
 	req2 := httptest.NewRequest(http.MethodPost, "/api/v1/jugador/reservas", bytes.NewReader(bodyOK))
 	req2.Header.Set("Authorization", "Bearer tok-j1")
@@ -1087,6 +1116,15 @@ func TestCreateReservaRequiresTermsAndDetectsOverlap(t *testing.T) {
 	}
 	if errResp.Error.Code != "SLOT_NOT_AVAILABLE" {
 		t.Errorf("code = %q, esperado SLOT_NOT_AVAILABLE", errResp.Error.Code)
+	}
+	// Repetir la misma solicitud del jugador tampoco debe crear una segunda reserva.
+	retry := httptest.NewRequest(http.MethodPost, "/api/v1/jugador/reservas", bytes.NewReader(bodyOK))
+	retry.Header.Set("Authorization", "Bearer tok-j1")
+	retry.Header.Set("Content-Type", "application/json")
+	retryRec := httptest.NewRecorder()
+	router.ServeHTTP(retryRec, retry)
+	if retryRec.Code != http.StatusConflict || len(store.reservas) != 1 {
+		t.Fatalf("reintento duplicado: %d %s", retryRec.Code, retryRec.Body.String())
 	}
 	_ = now
 }

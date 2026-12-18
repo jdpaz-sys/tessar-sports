@@ -65,9 +65,12 @@ export function leerReservaPendiente(slug: string, jugadorId: string): string | 
   return data.reserva_id;
 }
 
-export function limpiarReservaPendiente(): void {
+export function limpiarReservaPendiente(reservaId: string, jugadorId: string): void {
   try {
-    window.localStorage.removeItem(STORAGE_KEY);
+    const actual = leer();
+    if (actual?.reserva_id === reservaId && actual.jugador_id === jugadorId) {
+      window.localStorage.removeItem(STORAGE_KEY);
+    }
   } catch {
     // Sin acceso a almacenamiento: nada que limpiar.
   }

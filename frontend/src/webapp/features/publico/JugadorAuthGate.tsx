@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { getHomeRouteForRole, useAuth } from "@/webapp/features/auth/AuthContext";
 import { MICRO_CLICK } from "./CelebracionDeportiva";
 import { playerAccessRoleLabels } from "./JugadorAccessDialog";
@@ -36,7 +36,7 @@ function ProtectedContent({
   return (
     <main className={containerClass}>
       {isPlayer ? (
-        children
+        <Fragment key={user.id}>{children}</Fragment>
       ) : (
         <section className="max-w-2xl rounded-[24px] border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
           <h1 className="text-2xl font-extrabold tracking-tight text-[#0B2239] sm:text-3xl">

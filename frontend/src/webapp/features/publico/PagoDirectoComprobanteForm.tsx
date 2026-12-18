@@ -14,10 +14,13 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   MAX_EVIDENCIA_BYTES,
   mensajeErrorJugador,
+  obtenerDetalleMiReserva,
+  rutaDetalleReserva,
   sanitizarUrlImagenPublica,
   subirComprobanteJugador,
   TIPOS_IMAGEN_COMPROBANTE,
@@ -26,6 +29,7 @@ import { useSubmitLock } from "@/webapp/hooks/useSubmitLock";
 import { formatSoles } from "@/webapp/lib/peruFormat";
 import { ApiClientError } from "@/webapp/types/api";
 import type {
+  JugadorReservaDetail,
   MetodoPagoPublicoComplejo,
   SubirComprobanteJugadorResponse,
 } from "@/webapp/types/jugador";
@@ -123,6 +127,9 @@ export function PagoDirectoComprobanteForm({
   metodosPago,
   requiereCasillaPolitica = true,
   onComprobanteEnviado,
+  onEnviandoCambio,
+  onEstadoActualizado,
+  operacionBloqueada = false,
   onElegirOtroTurno,
 }: {
   reservaId: string;
@@ -134,6 +141,9 @@ export function PagoDirectoComprobanteForm({
   metodosPago: MetodoPagoPublicoComplejo[];
   requiereCasillaPolitica?: boolean;
   onComprobanteEnviado: (respuesta: SubirComprobanteJugadorResponse) => void;
+  onEnviandoCambio?: (enviando: boolean) => void;
+  onEstadoActualizado?: (detalle: JugadorReservaDetail) => void;
+  operacionBloqueada?: boolean;
   onElegirOtroTurno?: () => void;
 }) {
   const id = useId();
@@ -186,6 +196,8 @@ export function PagoDirectoComprobanteForm({
   const [aceptaPolitica, setAceptaPolitica] = useState(!requiereCasillaPolitica);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
+  const [resultadoIncierto, setResultadoIncierto] = useState(false);
+  const [consultandoEstado, setConsultandoEstado] = useState(false);
   const [erroresCampo, setErroresCampo] = useState<{
     evidencia?: string;
     codigo_operacion?: string;
@@ -238,7 +250,7 @@ export function PagoDirectoComprobanteForm({
 
   function enviarFormulario(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (bloqueoVencido || !metodoActivo) return;
+    if (bloqueoVencido || !metodoActivo || operacionBloqueada || resultadoIncierto) return;
 
     const nuevosErrores: typeof erroresCampo = {};
     const codigoLimpio = codigoOperacion.trim();
@@ -264,6 +276,7 @@ export function PagoDirectoComprobanteForm({
     if (!release) return;
 
     setEnviando(true);
+    onEnviandoCambio?.(true);
     setError("");
 
     void subirComprobanteJugador({
@@ -280,6 +293,9 @@ export function PagoDirectoComprobanteForm({
         if (err instanceof ApiClientError && err.code === "HOLD_EXPIRED") {
           setExpiradoServidor(true);
         }
+        if (err instanceof ApiClientError && (err.isNetworkError || err.status >= 500 || err.code === "INVALID_RESERVA_STATE")) {
+          setResultadoIncierto(true);
+        }
         setError(
           mensajeErrorJugador(
             err,
@@ -290,10 +306,38 @@ export function PagoDirectoComprobanteForm({
       .finally(() => {
         release();
         setEnviando(false);
+        onEnviandoCambio?.(false);
       });
   }
 
-  if (bloqueoVencido) {
+  async function comprobarEstado() {
+    if (!onEstadoActualizado || consultandoEstado) return;
+    setConsultandoEstado(true);
+    try {
+      const detalle = await obtenerDetalleMiReserva(reservaId);
+      onEstadoActualizado(detalle);
+      if (detalle.estado === "PENDIENTE_PAGO" && (detalle.hold_segundos_restantes ?? 0) > 0) {
+        setResultadoIncierto(false);
+        setError("El comprobante sigue pendiente. Puedes volver a enviarlo.");
+      }
+    } catch (err) {
+      setError(mensajeErrorJugador(err, "No pudimos consultar el estado de tu reserva."));
+    } finally {
+      setConsultandoEstado(false);
+    }
+  }
+
+  const consultarEstado = onEstadoActualizado ? (
+    <button type="button" disabled={consultandoEstado} onClick={comprobarEstado} className={`min-h-11 font-semibold text-[#124696] underline ${focus}`}>
+      {consultandoEstado ? "Consultando estado…" : "Consultar estado de mi reserva"}
+    </button>
+  ) : (
+    <Link href={rutaDetalleReserva(reservaId)} prefetch={false} className={`inline-flex min-h-11 items-center font-semibold text-[#124696] underline ${focus}`}>
+      Consultar estado de mi reserva
+    </Link>
+  );
+
+  if (bloqueoVencido && !enviando) {
     return (
       <div
         role="alert"
@@ -306,11 +350,12 @@ export function PagoDirectoComprobanteForm({
               El tiempo de bloqueo temporal finalizó
             </p>
             <p className="text-xs leading-relaxed text-slate-700">
-              Para proteger la disponibilidad de las canchas, el horario volvió a
-              liberarse al no registrarse el comprobante a tiempo.
+              Consulta el estado actualizado de tu reserva. Si ya realizaste el pago, conserva tu constancia para comunicarte con el complejo.
             </p>
           </div>
         </div>
+        {consultarEstado}
+        {error && <p className="text-sm text-red-700">{error}</p>}
         {onElegirOtroTurno && (
           <button
             type="button"
@@ -585,7 +630,7 @@ export function PagoDirectoComprobanteForm({
         </div>
 
         <fieldset
-          disabled={enviando || metodosPago.length === 0}
+          disabled={enviando || operacionBloqueada || metodosPago.length === 0}
           className="space-y-3.5"
         >
           <div>
@@ -760,15 +805,17 @@ export function PagoDirectoComprobanteForm({
             </div>
           </div>
 
-          {error && (
-            <p role="alert" className="text-xs font-semibold text-red-600">
-              {error}
-            </p>
+          {(error || resultadoIncierto) && (
+            <div role="alert" className="space-y-2 text-sm font-semibold text-red-700">
+              <p>{resultadoIncierto ? "No pudimos confirmar el registro del comprobante. Consulta tu reserva antes de volver a enviarlo." : error}</p>
+              {resultadoIncierto && consultarEstado}
+              {resultadoIncierto && error && <p className="text-xs font-normal">{error}</p>}
+            </div>
           )}
 
           <button
             type="submit"
-            disabled={enviando || metodosPago.length === 0}
+            disabled={enviando || operacionBloqueada || resultadoIncierto || metodosPago.length === 0}
             className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#16A34A] px-6 text-[15px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(22,163,74,0.5)] hover:bg-[#15803D] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none ${focus} ${MICRO_CLICK}`}
           >
             <Upload aria-hidden="true" className="size-4 shrink-0" />

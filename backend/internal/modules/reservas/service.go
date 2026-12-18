@@ -354,6 +354,7 @@ func (s *Service) CreateReserva(ctx context.Context, jugadorID uuid.UUID, req Cr
 		Fin:                     fin,
 		CodigoCupon:             codigoCupon,
 		TerminosGlobalesVersion: auth.TerminosGlobalesVersionActual,
+		ImportesEsperados:       req.ImportesEsperados,
 	})
 	if err != nil {
 		return CreateReservaResponse{}, err

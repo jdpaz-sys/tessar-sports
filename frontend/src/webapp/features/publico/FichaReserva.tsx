@@ -15,6 +15,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { resolvePublicMediaUrl } from "@/webapp/api/duenoConfig";
 import { obtenerDetalleMiReserva } from "@/webapp/api/jugador";
+import { getSession } from "@/webapp/api/storage";
 import { obtenerDisponibilidad } from "@/webapp/api/publico";
 import { useAuth } from "@/webapp/features/auth/AuthContext";
 import { formatSoles, getTodayIsoDateLima } from "@/webapp/lib/peruFormat";
@@ -46,7 +47,6 @@ import {
 } from "./reservaPendiente";
 import {
   cotizarTurnoFicha,
-  leerHandoffReservaF4B,
   resolverIndicesRango,
   resolverSeleccionInicial,
   sincronizarSeleccionTurno,
@@ -146,8 +146,9 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
   const [disponibilidad, setDisponibilidad] = useState<{ clave: string; data?: DisponibilidadPublica }>();
   const [cotizacion, setCotizacion] = useState<CotizacionEstado>();
   const [handoff, setHandoff] = useState<HandoffReservaF4B | null>(null);
+  const [handoffJugadorId, setHandoffJugadorId] = useState<string>();
 
-  const [pendiente, setPendiente] = useState<{ id: string; expiraMs: number } | null>(null);
+  const [pendiente, setPendiente] = useState<{ id: string; expiraMs: number; jugadorId: string } | null>(null);
   const [recuperada, setRecuperada] = useState<JugadorReservaDetail | null>(null);
   const [retomando, setRetomando] = useState(false);
 
@@ -188,7 +189,7 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
   const precio = cotizacionActual?.data;
   const hora = inicio && fin ? `${inicio.hora_inicio} – ${fin.hora_fin}` : "";
   const foto = resolvePublicMediaUrl(cancha?.foto_url);
-  const panelAbierto = Boolean(handoff && esJugador);
+  const panelAbierto = Boolean(handoff && esJugador && handoffJugadorId === user?.id);
   const siguienteDiaAbierto = proximaFechaConAtencion(ficha, hoy, canchaId, fecha);
 
   useEffect(() => {
@@ -254,7 +255,7 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
       if (!user) return;
       try {
         const detalle = await obtenerDetalleMiReserva(reservaId, signal);
-        if (signal?.aborted) return;
+        if (signal?.aborted || getSession()?.user.id !== user.id) return;
         const vigente =
           detalle.estado === "PENDIENTE_PAGO" &&
           detalle.jugador_id === user.id &&
@@ -262,7 +263,7 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
           (detalle.hold_segundos_restantes ?? 0) > 0 &&
           (detalle.metodos_pago?.length ?? 0) > 0;
         if (!vigente) {
-          limpiarReservaPendiente();
+          limpiarReservaPendiente(reservaId, user.id);
           setPendiente(null);
           setRecuperada(null);
           return;
@@ -272,9 +273,11 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
         );
         setPendiente({
           id: detalle.id,
+          jugadorId: user.id,
           expiraMs: Date.now() + (detalle.hold_segundos_restantes ?? 0) * 1000,
         });
         setRecuperada(detalle);
+        setHandoffJugadorId(user.id);
         setHandoff({
           slug: ficha.slug,
           complejo_id: ficha.id,
@@ -304,18 +307,17 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
   }, [esJugador, user, ficha.slug, retomarPago]);
 
   useEffect(() => {
-    if (!pendiente) return;
+    if (!pendiente || pendiente.jugadorId !== user?.id) return;
     const restante = pendiente.expiraMs - Date.now();
     const timer = window.setTimeout(
       () => {
-        limpiarReservaPendiente();
+        limpiarReservaPendiente(pendiente.id, pendiente.jugadorId);
         setPendiente(null);
-        setRecuperada(null);
       },
       Math.max(0, restante)
     );
     return () => window.clearTimeout(timer);
-  }, [pendiente]);
+  }, [pendiente, user?.id]);
 
   function cambiarConsulta(siguienteCancha: string | undefined, siguienteFecha: string) {
     if (canchaId === siguienteCancha && fecha === siguienteFecha) return;
@@ -330,11 +332,11 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
     setIntento((actual) => actual + 1);
   }
 
-  function refrescarTurnos() {
+  function refrescarTurnos(conservarRango = false) {
     setConsulta((actual) => ({
       ...actual,
-      seleccionManual: null,
-      rangoPendiente: null,
+      seleccionManual: conservarRango ? undefined : null,
+      rangoPendiente: conservarRango ? actual.rangoPendiente : null,
     }));
     setCotizacion(undefined);
     setIntento((actual) => actual + 1);
@@ -360,8 +362,8 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
     });
     requireJugador("reservar", () => {
       setRecuperada(null);
-      const recuperado = leerHandoffReservaF4B(ficha.slug, getTodayIsoDateLima());
-      setHandoff(recuperado ?? payload);
+      setHandoffJugadorId(getSession()?.user.id);
+      setHandoff(payload);
     });
   }
 
@@ -495,7 +497,7 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
               ) : !resultado.data ? (
                 <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
                   <p className="text-red-600">No pudimos consultar los horarios.</p>
-                  <button type="button" onClick={refrescarTurnos} className={`${pill} border-slate-200`}>
+                  <button type="button" onClick={() => refrescarTurnos(true)} className={`${pill} border-slate-200`}>
                     Reintentar
                   </button>
                 </div>
@@ -647,7 +649,7 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
               {precio?.disponible && (
                 <>
                   <p className="mt-0.5 truncate text-slate-600 lg:hidden">
-                    {adelanto ? `Separas con ${importeCorto(precio.monto_adelanto)}` : "Pagas al llegar"} · Validación directa
+                    {adelanto ? `Separas con ${importeCorto(precio.monto_adelanto)}` : "Pagas al llegar"} · Por confirmar
                   </p>
                   <div className="mt-3 hidden items-start gap-2.5 rounded-2xl bg-[#F8FAFC] p-3 text-sm leading-snug text-slate-700 lg:flex">
                     <Info aria-hidden="true" className="size-5 shrink-0 text-[#124696]" />
@@ -685,7 +687,7 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
         </aside>
       )}
 
-      {pendiente && !panelAbierto && esJugador && (
+      {pendiente && pendiente.jugadorId === user?.id && !panelAbierto && esJugador && (
         <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-4 md:bottom-6">
           <button
             type="button"
@@ -708,7 +710,6 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
           ficha={ficha}
           cancha={(recuperada ? canchas.find((c) => c.id === recuperada.cancha.id) : cancha)!}
           handoff={handoff}
-          cotizacionInicial={recuperada ? undefined : precio}
           reservaRecuperada={recuperada ?? undefined}
           onClose={() => {
             setHandoff(null);
@@ -727,7 +728,7 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
                 jugadorId: user.id,
                 expiraAtMs: expiraMs,
               });
-              setPendiente({ id: res.reserva.id, expiraMs });
+              setPendiente({ id: res.reserva.id, expiraMs, jugadorId: user.id });
             }
             setConsulta((actual) => ({
               ...actual,
@@ -738,14 +739,14 @@ export function FichaReserva({ ficha }: { ficha: ComplejoFichaPublica }) {
             setIntento((n) => n + 1);
           }}
           onReservaCancelada={() => {
-            limpiarReservaPendiente();
+            if (pendiente) limpiarReservaPendiente(pendiente.id, pendiente.jugadorId);
             setPendiente(null);
             setRecuperada(null);
             setHandoff(null);
             refrescarTurnos();
           }}
           onPagoEnviado={() => {
-            limpiarReservaPendiente();
+            if (pendiente) limpiarReservaPendiente(pendiente.id, pendiente.jugadorId);
             setPendiente(null);
           }}
         />

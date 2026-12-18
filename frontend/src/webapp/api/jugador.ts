@@ -118,6 +118,7 @@ export function crearReservaJugador(
     inicio: payload.inicio,
     fin: payload.fin,
     acepta_terminos: payload.acepta_terminos,
+    ...(payload.importes_esperados ? { importes_esperados: payload.importes_esperados } : {}),
     ...(cupon ? { codigo_cupon: cupon } : {}),
   };
   return apiRequest<CrearReservaJugadorResponse>("/api/v1/jugador/reservas", {
@@ -254,6 +255,8 @@ export function cancelarReservaJugador(
 }
 
 const MENSAJES_POR_CODIGO: Record<string, string> = {
+  PRICE_CHANGED:
+    "El importe o adelanto del turno cambió. Revisa la cotización actualizada antes de confirmar.",
   SLOT_NOT_AVAILABLE:
     "Este horario acaba de ocuparse por otro jugador. Elige otro turno libre.",
   HOLD_EXPIRED:

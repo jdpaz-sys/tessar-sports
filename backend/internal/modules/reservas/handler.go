@@ -455,6 +455,8 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, even
 		apphttp.WriteError(w, http.StatusUnprocessableEntity, "COUPON_EXHAUSTED", err.Error())
 	case errors.Is(err, ErrCuponNotStackableDeadHour):
 		apphttp.WriteError(w, http.StatusUnprocessableEntity, "COUPON_NOT_STACKABLE_DEAD_HOUR", err.Error())
+	case errors.Is(err, ErrPriceChanged):
+		apphttp.WriteError(w, http.StatusConflict, "PRICE_CHANGED", err.Error())
 	case errors.Is(err, ErrSlotNotAvailable):
 		apphttp.WriteError(w, http.StatusConflict, "SLOT_NOT_AVAILABLE", err.Error())
 	case errors.Is(err, ErrTooManyActiveHolds):

@@ -1,4 +1,4 @@
-import { apiRequest } from "@/webapp/api/client";
+import { cotizarTurnoJugador } from "@/webapp/api/jugador";
 import { cotizarTurnoPublico } from "@/webapp/api/publico";
 import type {
   ComplejoFichaPublica,
@@ -323,19 +323,7 @@ export async function cotizarTurnoFicha(
   signal?: AbortSignal
 ): Promise<CotizacionTurnoFicha> {
   if (autenticadoJugador) {
-    try {
-      return await apiRequest<CotizacionTurnoFicha>(
-        `/api/v1/jugador/complejos/${encodeURIComponent(slug)}/cotizar`,
-        {
-          method: "POST",
-          body: { ...rango },
-          auth: true,
-          signal,
-        }
-      );
-    } catch (err) {
-      if (signal?.aborted) throw err;
-    }
+    return cotizarTurnoJugador(slug, rango, signal);
   }
   return cotizarTurnoPublico(slug, rango, signal);
 }

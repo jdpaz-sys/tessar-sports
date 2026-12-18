@@ -110,6 +110,7 @@ var (
 	ErrCuponExpired              = errors.New("el cupón ha expirado")
 	ErrCuponExhausted            = errors.New("el cupón alcanzó su límite máximo de usos")
 	ErrCuponNotStackableDeadHour = errors.New("el cupón no es acumulable con tarifas de hora muerta")
+	ErrPriceChanged              = errors.New("el importe o adelanto cambió desde la última cotización")
 	ErrSlotNotAvailable          = errors.New("el horario seleccionado ya no está disponible")
 	ErrReservaNotFound           = errors.New("reserva no encontrada")
 	ErrReservaForbidden          = errors.New("no tienes permisos para acceder a esta reserva")
@@ -342,14 +343,21 @@ type CotizacionResponse struct {
 
 // ---------- Contratos API: Crear Reserva (Hold) ----------
 
+// ImportesEsperados contiene los montos mostrados y aceptados en el checkout.
+type ImportesEsperados struct {
+	MontoTotal    float64 `json:"monto_total"`
+	MontoAdelanto float64 `json:"monto_adelanto"`
+}
+
 // CreateReservaRequest representa el cuerpo de POST /api/v1/jugador/reservas.
 type CreateReservaRequest struct {
-	ComplejoID     string `json:"complejo_id"`
-	CanchaID       string `json:"cancha_id"`
-	Inicio         string `json:"inicio"`
-	Fin            string `json:"fin"`
-	CodigoCupon    string `json:"codigo_cupon,omitempty"`
-	AceptaTerminos bool   `json:"acepta_terminos"`
+	ComplejoID        string             `json:"complejo_id"`
+	CanchaID          string             `json:"cancha_id"`
+	Inicio            string             `json:"inicio"`
+	Fin               string             `json:"fin"`
+	CodigoCupon       string             `json:"codigo_cupon,omitempty"`
+	AceptaTerminos    bool               `json:"acepta_terminos"`
+	ImportesEsperados *ImportesEsperados `json:"importes_esperados,omitempty"`
 }
 
 // ReservaResumen contiene los datos principales de la reserva creada con Hold.

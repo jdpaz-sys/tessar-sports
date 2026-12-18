@@ -76,6 +76,7 @@ export interface CrearReservaJugadorPayload {
   fin: string;
   codigo_cupon?: string;
   acepta_terminos: boolean;
+  importes_esperados?: Pick<CotizacionJugadorResponse, "monto_total" | "monto_adelanto">;
 }
 
 export interface MetodoPagoPublicoComplejo {

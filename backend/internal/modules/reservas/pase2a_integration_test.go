@@ -145,6 +145,15 @@ func TestPase2APostgresReservaYRecepcion(t *testing.T) {
 	if result := view(); len(result.Disponibles) != 1 {
 		t.Fatalf("horario libre no listado: %+v", result)
 	}
+	// El precio aceptado por el jugador se contrasta dentro de la transacción real.
+	stale := CreateHoldTxInput{ComplejoID: venue, CanchaID: court, JugadorID: player,
+		Inicio: start, Fin: start.Add(time.Hour), ImportesEsperados: &ImportesEsperados{MontoTotal: 99, MontoAdelanto: 0}}
+	if _, err := repo.CreateHoldTx(ctx, stale); !errors.Is(err, ErrPriceChanged) {
+		t.Fatalf("precio desactualizado: %v", err)
+	}
+	if result := view(); len(result.Disponibles) != 1 {
+		t.Fatal("la cotización desactualizada consumió disponibilidad")
+	}
 	onsite := newBooking()
 	if onsite.Reserva.Estado != EstadoPorValidar || onsite.Reserva.MontoAdelanto != 0 || onsite.Reserva.SaldoPendiente != 100 ||
 		!onsite.Reserva.HoldExpiraAt.IsZero() {
@@ -205,6 +214,10 @@ func TestPase2APostgresReservaYRecepcion(t *testing.T) {
 	}
 
 	exec(`UPDATE complejos SET exigir_adelanto_si_4_faltas = true, valor_adelanto = 100 WHERE id = $1`, venue)
+	stale.ImportesEsperados = &ImportesEsperados{MontoTotal: 100, MontoAdelanto: 0}
+	if _, err := repo.CreateHoldTx(ctx, stale); !errors.Is(err, ErrPriceChanged) {
+		t.Fatalf("adelanto desactualizado: %v", err)
+	}
 	hold := newBooking()
 	if hold.Reserva.Estado != EstadoPendientePago || hold.Reserva.MontoAdelanto != 100 || hold.Reserva.SaldoPendiente != 0 {
 		t.Fatalf("adelanto por faltas incorrecto: %+v", hold.Reserva)
