@@ -300,6 +300,7 @@ func TestT56B1NotificacionesRecepcionPostgres(t *testing.T) {
 		},
 		MountNotificaciones: handler.RegisterNotificacionesRoutes,
 		MountAuthenticated:  handler.RegisterAuthenticatedRoutes,
+		MountJugador:        handler.RegisterJugadorRoutes,
 		MountRecepcionista:  handler.RegisterRecepcionistaRoutes,
 		MountDueno:          handler.RegisterDuenoRoutes,
 	})
@@ -519,6 +520,97 @@ func TestT56B1NotificacionesRecepcionPostgres(t *testing.T) {
 		t.Fatalf("avisos del jugador: %+v", got)
 	}
 	t.Log("Eventos, actualización de contador, privacidad del contenido y reintentos verificados, incluida la aprobación concurrente.")
+
+	// T6.2: comprobar la recuperación de un rechazo y las copias de revisión por rol.
+	pending, err := repo.GetDuenoReservaDetail(ctx, site, payable)
+	if err != nil || pending.Estado != EstadoPorValidar || pending.AdelantoRecibido != 0 {
+		t.Fatalf("comprobante en revisión contabilizado: %+v, %v", pending, err)
+	}
+	const motivoPago = "La referencia no coincide"
+	if _, err := repo.RechazarComprobanteTx(ctx, site, payable, second, motivoPago); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.RechazarComprobanteTx(ctx, site, payable, second, motivoPago); !errors.Is(err, ErrInvalidReservaState) {
+		t.Fatalf("rechazo repetido: %v", err)
+	}
+	if _, err := repo.RegisterComprobanteTx(ctx, comp); !errors.Is(err, ErrInvalidReservaState) {
+		t.Fatalf("reenvío en reserva rechazada: %v", err)
+	}
+	service := NewService(repo, nil, nil)
+	checkRejected := func(booking uuid.UUID, motivo string, hasVoucher bool) {
+		t.Helper()
+		detail, err := service.GetJugadorReservaDetail(ctx, player, booking)
+		if err != nil || detail.Estado != EstadoRechazada || detail.MotivoRechazo == nil || *detail.MotivoRechazo != motivo || detail.CodigoQR != nil {
+			t.Fatalf("detalle recuperado: %+v, %v", detail, err)
+		}
+		operational, err := repo.GetDuenoReservaDetail(ctx, site, booking)
+		if err != nil || operational.AdelantoRecibido != 0 {
+			t.Fatalf("reserva rechazada contabilizada: %+v, %v", operational, err)
+		}
+		var recovered JugadorReservaDetail
+		request("player", http.MethodGet, "/jugador/reservas/"+booking.String(), "", http.StatusOK, &recovered)
+		if recovered.MotivoRechazo == nil || *recovered.MotivoRechazo != motivo || recovered.Estado != EstadoRechazada {
+			t.Fatalf("motivo ausente de la respuesta HTTP: %+v", recovered)
+		}
+		if hasVoucher && (len(detail.Comprobantes) != 1 || detail.Comprobantes[0].EstadoRevision != "RECHAZADO") {
+			t.Fatalf("comprobante rechazado: %+v", detail.Comprobantes)
+		}
+		if !hasVoucher && len(detail.Comprobantes) != 0 {
+			t.Fatal("solicitud sin adelanto con comprobante")
+		}
+		if _, err := service.GetJugadorReservaDetail(ctx, owner, booking); !errors.Is(err, ErrReservaForbidden) {
+			t.Fatalf("detalle ajeno expuesto: %v", err)
+		}
+		for _, token := range []string{"first", "second", "owner", "player"} {
+			count := 0
+			for _, item := range list(token, "").Items {
+				if item.ReservaID != nil && *item.ReservaID == booking && item.Tipo == NotifComprobanteRechazado {
+					count++
+					if token != "player" && strings.Contains(item.Mensaje, motivo) {
+						t.Fatalf("motivo difundido a la bandeja operativa: %+v", item)
+					}
+				}
+			}
+			if count != 1 {
+				t.Fatalf("avisos de rechazo para %s: %d", token, count)
+			}
+		}
+	}
+	checkRejected(payable, motivoPago, true)
+	exec(`UPDATE complejos SET modalidad_pago = 'SIN_ADELANTO' WHERE id = $1`, site)
+	withoutAdvance := hold(site, court, 15)
+	const motivoSolicitud = "Horario no disponible por mantenimiento"
+	if _, err := repo.RechazarComprobanteTx(ctx, site, withoutAdvance, second, motivoSolicitud); err != nil {
+		t.Fatal(err)
+	}
+	checkRejected(withoutAdvance, motivoSolicitud, false)
+	exec(`UPDATE complejos SET modalidad_pago = 'CON_ADELANTO', valor_adelanto = 30 WHERE id = $1`, site)
+	approvedWithAdvance := hold(site, court, 17)
+	comp.ComprobanteID, comp.ReservaID, comp.CodigoOperacion = uuid.New(), approvedWithAdvance, "t62-aprobado"
+	if _, err := repo.RegisterComprobanteTx(ctx, comp); err != nil {
+		t.Fatal(err)
+	}
+	if detail, err := service.GetJugadorReservaDetail(ctx, player, approvedWithAdvance); err != nil || detail.Estado != EstadoPorValidar || detail.CodigoQR != nil {
+		t.Fatalf("recuperación pendiente: %+v, %v", detail, err)
+	}
+	if detail, err := repo.AprobarComprobanteTx(ctx, site, approvedWithAdvance, second, uuid.NewString()); err != nil || detail.AdelantoRecibido != 30 {
+		t.Fatalf("aprobación del adelanto: %+v, %v", detail, err)
+	}
+	if detail, err := service.GetJugadorReservaDetail(ctx, player, approvedWithAdvance); err != nil || detail.Estado != EstadoConfirmada || detail.CodigoQR == nil {
+		t.Fatalf("recuperación confirmada: %+v, %v", detail, err)
+	}
+	for _, token := range []string{"first", "second", "owner", "player"} {
+		count := 0
+		for _, item := range list(token, "").Items {
+			if item.ReservaID != nil && *item.ReservaID == approvedWithAdvance && item.Tipo == NotifReservaConfirmada {
+				count++
+			}
+		}
+		if count != 1 {
+			t.Fatalf("avisos de aprobación por recepción para %s: %d", token, count)
+		}
+	}
+	check("other", foreignReserva)
 
 	// Simula un token aún aceptado por la capa de autenticación después de la baja.
 	exec(`UPDATE recepcionistas_complejo SET activo = false WHERE usuario_id = $1`, first)

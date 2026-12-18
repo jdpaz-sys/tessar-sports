@@ -531,6 +531,7 @@ type JugadorReservaDetail struct {
 	CheckinAt               *time.Time          `json:"checkin_at,omitempty"`
 	CanceladoAt             *time.Time          `json:"cancelado_at,omitempty"`
 	MotivoCancelacion       *string             `json:"motivo_cancelacion,omitempty"`
+	MotivoRechazo           *string             `json:"motivo_rechazo,omitempty"`
 	ReembolsoPendiente      bool                `json:"reembolso_pendiente"`
 	ReembolsoResueltoAt     *time.Time          `json:"reembolso_resuelto_at,omitempty"`
 	ReprogramacionesCount   int16               `json:"reprogramaciones_count"`

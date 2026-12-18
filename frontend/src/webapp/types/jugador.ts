@@ -255,6 +255,7 @@ export interface JugadorReservaDetail {
   checkin_at?: string;
   cancelado_at?: string;
   motivo_cancelacion?: string;
+  motivo_rechazo?: string;
   reembolso_pendiente: boolean;
   reembolso_resuelto_at?: string;
   reprogramaciones_count: number;

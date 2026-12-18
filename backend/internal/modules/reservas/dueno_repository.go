@@ -399,6 +399,12 @@ func (r *PostgresRepository) AprobarComprobanteTx(ctx context.Context, complejoI
 			return DuenoReservaDetail{}, err
 		}
 	}
+	if locked.DuenoID != duenoUserID {
+		if err := insertNotificacionTx(ctx, tx, locked.DuenoID, &complejoID, &reservaID, NotifReservaConfirmada,
+			"Reserva confirmada", "Recepción aprobó una solicitud de reserva."); err != nil {
+			return DuenoReservaDetail{}, err
+		}
+	}
 	if err := insertNotificacionesRecepcionTx(ctx, tx, complejoID, reservaID, NotifReservaConfirmada,
 		"Reserva confirmada", "La solicitud de reserva fue aprobada."); err != nil {
 		return DuenoReservaDetail{}, err
@@ -519,6 +525,16 @@ func (r *PostgresRepository) RechazarComprobanteTx(ctx context.Context, complejo
 		if err := insertNotificacionTx(ctx, tx, *locked.JugadorID, &complejoID, &reservaID, NotifComprobanteRechazado, "Reserva rechazada", msg); err != nil {
 			return DuenoReservaDetail{}, err
 		}
+	}
+	if locked.DuenoID != duenoUserID {
+		if err := insertNotificacionTx(ctx, tx, locked.DuenoID, &complejoID, &reservaID, NotifComprobanteRechazado,
+			"Reserva rechazada", "Recepción rechazó una solicitud de reserva."); err != nil {
+			return DuenoReservaDetail{}, err
+		}
+	}
+	if err := insertNotificacionesRecepcionTx(ctx, tx, complejoID, reservaID, NotifComprobanteRechazado,
+		"Reserva rechazada", "La solicitud fue rechazada y el horario quedó liberado."); err != nil {
+		return DuenoReservaDetail{}, err
 	}
 
 	detail, err := getDuenoReservaDetail(ctx, tx, complejoID, reservaID)

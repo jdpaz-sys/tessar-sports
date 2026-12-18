@@ -60,7 +60,7 @@ export const CONFIG_ESTADO_RESERVA: Record<
   },
   POR_VALIDAR: {
     etiqueta: "En validación",
-    resumen: "El administrador del complejo está verificando tu operación.",
+    resumen: "El complejo está revisando tu solicitud.",
     badgeClass: "border-amber-300 bg-amber-50 text-[#0B2239]",
   },
   CONFIRMADA: {
@@ -74,8 +74,8 @@ export const CONFIG_ESTADO_RESERVA: Record<
     badgeClass: "border-[#124696]/25 bg-[#124696]/10 text-[#124696]",
   },
   RECHAZADA: {
-    etiqueta: "Comprobante observado",
-    resumen: "El administrador no pudo validar el comprobante enviado.",
+    etiqueta: "Reserva rechazada",
+    resumen: "El complejo rechazó la solicitud y liberó el horario.",
     badgeClass: "border-red-200 bg-red-50 text-red-600",
   },
   EXPIRADA: {
@@ -232,8 +232,9 @@ export function ReservaDetallePanel({
     data?: JugadorReservaDetail;
     error?: string;
   }>();
-  const detalle = consultaDetalle?.data ?? null;
+  const detalle = consultaDetalle?.data?.id === reservaId.toLowerCase() ? consultaDetalle.data : null;
   const cargando = consultaDetalle?.clave !== claveDetalle;
+  const estadoConsultadoRef = useRef<EstadoReservaJugador | undefined>(undefined);
   const error =
     consultaDetalle?.clave === claveDetalle
       ? (consultaDetalle.error ?? "")
@@ -281,12 +282,16 @@ export function ReservaDetallePanel({
   }, []);
 
   useEffect(() => {
+    if (cancelando || enviandoComprobante) return;
     const controller = new AbortController();
 
     void obtenerDetalleMiReserva(reservaId, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
+          const estadoAnterior = estadoConsultadoRef.current;
+          estadoConsultadoRef.current = res.estado;
           setConsultaDetalle({ clave: claveDetalle, data: res });
+          if (estadoAnterior && estadoAnterior !== res.estado) onActualizada?.();
         }
       })
       .catch((err: unknown) => {
@@ -303,16 +308,23 @@ export function ReservaDetallePanel({
       });
 
     return () => controller.abort();
-  }, [reservaId, claveDetalle]);
+  }, [reservaId, claveDetalle, onActualizada, cancelando, enviandoComprobante]);
 
   useEffect(() => {
-    if (detalle?.estado !== "POR_VALIDAR") return;
+    if (detalle?.estado !== "POR_VALIDAR" && detalle?.estado !== "PENDIENTE_PAGO") return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         setIntento((n) => n + 1);
       }
     }, 20_000);
-    return () => window.clearInterval(timer);
+    const actualizarAlVolver = () => {
+      if (document.visibilityState === "visible") setIntento((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", actualizarAlVolver);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", actualizarAlVolver);
+    };
   }, [detalle?.estado]);
 
   async function copiarCodigoQr(valor: string) {
@@ -339,6 +351,7 @@ export function ReservaDetallePanel({
       avisoFueraDeVentana,
     })
       .then((actualizada) => {
+        estadoConsultadoRef.current = actualizada.estado;
         setDetalle(actualizada);
         onActualizada?.();
       })
@@ -420,9 +433,12 @@ export function ReservaDetallePanel({
   const adelantoValidado = detalle.comprobantes.some(
     (comprobante) => comprobante.estado_revision === "APROBADO"
   );
+  const solicitudTerminada = ["RECHAZADA", "EXPIRADA", "CANCELADA"].includes(detalle.estado);
   const etiquetaSaldo = detalle.saldo_pagado_at
     ? "Pago en cancha registrado"
-    : saldoPorPagar > 0
+    : solicitudTerminada
+      ? "Saldo pactado originalmente"
+      : saldoPorPagar > 0
       ? codigoTicket ? "Pendiente de pago en cancha" : "Pago previsto en cancha"
       : codigoTicket && detalle.monto_adelanto > 0 && adelantoValidado
         ? "Pago completo"
@@ -449,7 +465,7 @@ export function ReservaDetallePanel({
     detalle.estado !== "PENDIENTE_PAGO" &&
     ahoraVistaMs > msLimiteCancelacion;
 
-  const ultimoRechazo = detalle.comprobantes.find(
+  const ultimoRechazo = detalle.motivo_rechazo ?? detalle.comprobantes.find(
     (c) => c.estado_revision === "RECHAZADO" && c.motivo_rechazo
   )?.motivo_rechazo;
 
@@ -502,15 +518,11 @@ export function ReservaDetallePanel({
 
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error} Se muestra el último estado consultado.</p>}
 
-      {modoPagina && (
-        <div>
-          <span
-            className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-extrabold ${estadoCfg.badgeClass}`}
-          >
-            {estadoCfg.etiqueta}
-          </span>
-        </div>
-      )}
+      <div role="status">
+        <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-extrabold ${estadoCfg.badgeClass}`}>
+          {estadoCfg.etiqueta}
+        </span>
+      </div>
 
       {/* Encabezado de complejo, cancha y horario en America/Lima */}
       <header className="space-y-1.5">
@@ -665,21 +677,22 @@ export function ReservaDetallePanel({
             />
             <div className="space-y-1">
               <h3 className="text-sm font-extrabold">
-                Ticket QR en espera de confirmación del administrador
+                {detalle.monto_adelanto > 0 ? "Comprobante recibido · En revisión" : "Solicitud recibida · En revisión"}
               </h3>
               <p className="text-xs leading-relaxed text-slate-700">
                 El complejo recibió tu solicitud
                 {detalle.por_validar_desde
                   ? ` (${formatDateTimeLima(detalle.por_validar_desde)})`
                   : ""}{" "}
-                {detalle.monto_adelanto > 0 ? "y está revisando tu comprobante." : "sin adelanto."} Al confirmar la reserva, el complejo habilitará tu QR de ingreso.
+                {detalle.monto_adelanto > 0 ? "y está revisando tu comprobante." : "sin adelanto."} Espera la respuesta del complejo. Te avisaremos cuando se resuelva la solicitud y, si se confirma, podrás abrir tu QR de ingreso.
               </p>
+              {detalle.monto_adelanto > 0 && <p className="text-xs font-semibold text-slate-700">El adelanto está pendiente de validación.</p>}
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 rounded-xl bg-white/90 p-3 text-xs tabular-nums ring-1 ring-amber-200">
             <div>
               <span className="font-semibold text-slate-600">
-                Adelanto solicitado
+                {detalle.monto_adelanto > 0 ? "Adelanto por validar" : "Sin adelanto"}
               </span>
               <p className="text-sm font-extrabold text-[#0B2239]">
                 {formatSoles(detalle.monto_adelanto)}
@@ -709,11 +722,13 @@ export function ReservaDetallePanel({
           requiereCasillaPolitica
           onEnviandoCambio={setEnviandoComprobante}
           onEstadoActualizado={(actualizada) => {
+            estadoConsultadoRef.current = actualizada.estado;
             setDetalle(actualizada);
             onActualizada?.();
           }}
           operacionBloqueada={cancelando}
           onComprobanteEnviado={(respuesta) => {
+            estadoConsultadoRef.current = respuesta.estado_reserva;
             setDetalle((actual) => actual && {
               ...actual,
               estado: respuesta.estado_reserva,
@@ -736,6 +751,12 @@ export function ReservaDetallePanel({
           {ultimoRechazo && (
             <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600 wrap-anywhere">
               Motivo informado por el complejo: {ultimoRechazo}
+            </p>
+          )}
+          {detalle.estado === "RECHAZADA" && (
+            <p className="text-xs leading-relaxed text-slate-700">
+              Esta solicitud terminó. Puedes solicitar otro horario disponible.
+              {detalle.monto_adelanto > 0 && " Si ya realizaste una transferencia, consulta al complejo antes de efectuar otro pago."}
             </p>
           )}
           {detalle.motivo_cancelacion && (
@@ -844,7 +865,7 @@ export function ReservaDetallePanel({
             <dd>{formatSoles(detalle.monto_total)}</dd>
           </div>
           <div className="flex justify-between text-slate-700">
-            <dt>Adelanto de la reserva</dt>
+            <dt>{adelantoValidado ? "Adelanto validado" : "Adelanto pactado"}</dt>
             <dd className="font-semibold">{formatSoles(detalle.monto_adelanto)}</dd>
           </div>
           {importeSaldo && (
@@ -858,7 +879,7 @@ export function ReservaDetallePanel({
         {detalle.comprobantes.length > 0 && (
           <div className="space-y-2 border-t border-slate-200 pt-3">
             <p className="text-xs font-bold text-[#0B2239]">
-              Comprobante registrado
+              Comprobantes enviados
             </p>
             {detalle.comprobantes.map((comp) => (
               <div

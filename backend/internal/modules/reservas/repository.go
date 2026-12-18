@@ -1024,6 +1024,17 @@ func (r *PostgresRepository) GetJugadorReservaDetail(ctx context.Context, reserv
 	}
 	out.Comprobantes = comprobantes
 
+	if out.Estado == EstadoRechazada {
+		// La solicitud sin adelanto no tiene comprobante; su motivo queda en la auditoría.
+		const motivoSQL = `SELECT motivo FROM reserva_auditoria
+			WHERE reserva_id = $1 AND complejo_id = $2 AND estado_nuevo = 'RECHAZADA'
+			AND accion IN ('SOLICITUD_RECHAZADA', 'COMPROBANTE_RECHAZADO')
+			ORDER BY created_at DESC LIMIT 1`
+		if err := r.pool.QueryRow(ctx, motivoSQL, out.ID, out.Complejo.ID).Scan(&out.MotivoRechazo); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return JugadorReservaDetail{}, time.Time{}, fmt.Errorf("error consultando motivo de rechazo: %w", err)
+		}
+	}
+
 	if out.Estado == EstadoPendientePago {
 		metodos, err := listActiveMetodosPagoPublico(ctx, r.pool, out.Complejo.ID)
 		if err != nil {

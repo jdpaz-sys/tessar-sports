@@ -52,7 +52,7 @@ async function ContenidoDetalle({ params }: DetalleReservaPageProps) {
         </div>
       ) : (
         <div className="mx-auto max-w-2xl">
-          <ReservaDetallePanel reservaId={id.trim()} modoPagina />
+          <ReservaDetallePanel key={id.trim()} reservaId={id.trim()} modoPagina />
         </div>
       )}
     </JugadorAuthGate>

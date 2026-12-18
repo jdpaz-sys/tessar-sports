@@ -130,7 +130,7 @@ const notificacionScopeSQL = `
 			WHERE a.usuario_id = $1 AND a.complejo_id = $2 AND a.activo
 			  AND u.activo AND u.rol = 'RECEPCIONISTA'
 		) AND tipo IN ('` + NotifReservaPorValidar + `', '` + NotifComprobantePorValidar + `',
-			'` + NotifReservaConfirmada + `', '` + NotifReservaCancelada + `', '` + NotifReservaReprogramada + `',
+			'` + NotifReservaConfirmada + `', '` + NotifComprobanteRechazado + `', '` + NotifReservaCancelada + `', '` + NotifReservaReprogramada + `',
 			'` + NotifReservaNoShow + `', '` + NotifCobroEnCanchaPendiente + `')
 		AND EXISTS (SELECT 1 FROM reservas r WHERE r.id = notificaciones.reserva_id AND r.complejo_id = $2)
 		ELSE TRUE

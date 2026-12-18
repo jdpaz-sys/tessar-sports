@@ -72,6 +72,12 @@ function etiquetaAccionTarjeta(item: JugadorReservaItem): {
   if (item.estado === "PENDIENTE_PAGO") {
     return { texto: "Subir comprobante", icono: "subir" };
   }
+  if (item.estado === "POR_VALIDAR") {
+    return { texto: "Seguir solicitud", icono: "ver" };
+  }
+  if (item.estado === "RECHAZADA") {
+    return { texto: "Ver motivo", icono: "ver" };
+  }
   if (item.estado === "CONFIRMADA" && item.codigo_qr) {
     return { texto: "Ver Ticket QR", icono: "qr" };
   }
@@ -666,14 +672,14 @@ function MisReservasJugador() {
                               (item.estado === "POR_VALIDAR" ||
                                 item.estado === "CONFIRMADA") ? (
                               <>
-                                Saldo en puerta:{" "}
+                                {item.estado === "POR_VALIDAR" ? "Pago previsto en cancha:" : "Saldo en puerta:"}{" "}
                                 <strong className="text-[#0B2239]">
                                   {formatSoles(item.saldo_pendiente)}
                                 </strong>
                               </>
                             ) : (
                               <>
-                                Adelanto:{" "}
+                                Adelanto pactado:{" "}
                                 <strong className="text-[#0B2239]">
                                   {formatSoles(item.monto_adelanto)}
                                 </strong>

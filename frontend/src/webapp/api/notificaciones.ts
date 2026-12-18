@@ -169,6 +169,7 @@ export function resolverDestinoNotificacion(
       case "COMPROBANTE_POR_VALIDAR":
         return { href: VALIDAR_ROUTE + query, label: "Validar pago" };
       case "RESERVA_CONFIRMADA":
+      case "COMPROBANTE_RECHAZADO":
       case "RESERVA_CANCELADA":
       case "RESERVA_REPROGRAMADA":
       case "RESERVA_NO_SHOW":
@@ -183,6 +184,9 @@ export function resolverDestinoNotificacion(
     if (rol === "JUGADOR") return { href: rutaDetalleReserva(item.reserva_id), label: "Ver reserva" };
     if (rol === "DUENO") {
       const tipoReserva = item.tipo.toUpperCase();
+      if (tipoReserva === "RESERVA_POR_VALIDAR") {
+        return { href: `/dueno/validar?reserva=${encodeURIComponent(item.reserva_id)}`, label: "Revisar solicitud" };
+      }
       if (tipoReserva.includes("POR_VALIDAR") || tipoReserva.includes("SLA_VALIDACION")) {
         return { href: `/dueno/validar?reserva=${encodeURIComponent(item.reserva_id)}`, label: "Validar pago" };
       }
